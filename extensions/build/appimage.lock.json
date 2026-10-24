@@ -1,0 +1,30 @@
+{
+  "upstream_base": "34dde4fce394652c00d8f7af9ac2ce37dab1ed92",
+  "sdk_image": "mltframework/shotcut-build@sha256:75f7cb2998b194864578b8c3bec13b621bd3bb5da9508ad993c16c3a4244b738",
+  "qt": "6.10.3",
+  "mlt_commit": "0926a754fcb85b0a1a61a89c56e2a03ff3ea8270",
+  "ffmpeg_commit": "c867e135494d97b27158d17837d254bbbb8d4f7b",
+  "assets": [
+    {
+      "file": "shotcut-portable.txz",
+      "url": "https://github.com/mltframework/shotcut/releases/download/v26.9.27/shotcut-linux-x86_64-26.9.27.txz",
+      "sha256": "849da6bbd24737f9edd07ba185b46982f2fb330981c05e1752809e85bcbb7e7b"
+    },
+    {
+      "file": "appimagetool.AppImage",
+      "url": "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage",
+      "sha256": "95cbe7cce9717fce90c484e34052ee7c7f1d7635b33c12525b4776826a7d29b6"
+    },
+    {
+      "file": "runtime-x86_64",
+      "url": "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
+      "sha256": "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+    },
+    {
+      "file": "mlt.tar.gz",
+      "url": "https://codeload.github.com/mltframework/mlt/tar.gz/0926a754fcb85b0a1a61a89c56e2a03ff3ea8270",
+      "sha256": "7541ff40635c82b4d669185debb84c54c333a50a63b39917e0bb542a1f44459a"
+    }
+  ],
+  "shotcut_version": "26.10.22"
+}

@@ -20,6 +20,7 @@
 #include "Logger.h"
 #include "controllers/filtercontroller.h"
 #include "dialogs/longuitask.h"
+#include "extensions/transitions/videotransition.h"
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "proxymanager.h"
@@ -1985,6 +1986,12 @@ void RemoveTransitionByTrimInCommand::undo()
     if (m_clipIndex > 0) {
         LOG_DEBUG() << "trackIndex" << m_trackIndex << "clipIndex" << m_clipIndex << "delta"
                     << m_delta;
+        Mlt::Producer saved(MLT.profile(), "xml-string", m_xml.toUtf8().constData());
+        if (Extensions::readState(saved).service == "speedzoom_transition") {
+            if (!m_model.restoreClipTransition(m_trackIndex, m_clipIndex, saved, true))
+                LOG_ERROR() << "Could not restore serialized custom transition";
+            return;
+        }
         m_model.addTransitionByTrimOut(m_trackIndex, m_clipIndex - 1, m_delta);
         // Copy properties from old transition to new transition
         auto clipInfo = m_model.getClipInfo(m_trackIndex, m_clipIndex);
@@ -2052,6 +2059,12 @@ void RemoveTransitionByTrimOutCommand::undo()
     if (m_clipIndex > 0) {
         LOG_DEBUG() << "trackIndex" << m_trackIndex << "clipIndex" << m_clipIndex << "delta"
                     << m_delta;
+        Mlt::Producer saved(MLT.profile(), "xml-string", m_xml.toUtf8().constData());
+        if (Extensions::readState(saved).service == "speedzoom_transition") {
+            if (!m_model.restoreClipTransition(m_trackIndex, m_clipIndex, saved, false))
+                LOG_ERROR() << "Could not restore serialized custom transition";
+            return;
+        }
         m_model.addTransitionByTrimIn(m_trackIndex, m_clipIndex, m_delta);
         // Copy properties from old transition to new transition
         auto clipInfo = m_model.getClipInfo(m_trackIndex, m_clipIndex);

@@ -1,0 +1,109 @@
+# NanoTank Shotcut – Entwicklungsstand
+
+Stand: 24.10.2026. Aktive Entwicklung ausschließlich in **NanoTank/shotcut**,
+Branch **feature/speedzoom**, auf Basis von `main` bei
+`34dde4fce394652c00d8f7af9ac2ce37dab1ed92` (22.10.2026).
+`master` und `main` wurden nicht verändert. Kein automatischer Merge.
+
+## Verbindliche Repository-Zuordnung
+
+Alle zukünftigen Eigenentwicklungen einschließlich nativer MLT-Dienste liegen
+in diesem Fork. Ihre aktive Quelle ist `extensions/`. `NanoTank/ShotcutPlugins`
+und dessen PR #1 sind historische Übernahmequellen und werden später archiviert;
+sie werden von unserem Build nicht als bewegliche Abhängigkeit verwendet.
+Die organisatorische Festlegung und die Architekturentscheidung sind in
+[extensions/docs/ARCHITECTURE.md](extensions/docs/ARCHITECTURE.md) dokumentiert.
+
+Lokaler aktiver Checkout in der bestehenden Entwicklungsumgebung:
+`~/Projekte/Shotcut-SpeedZoom/fork/shotcut`.
+Der übergeordnete Checkout gehört weiterhin zum alten Repository und enthält
+noch nicht veröffentlichte frühere Versuche. Neue Arbeit dort nicht fortsetzen
+und diese Versuche nicht ungeprüft übernehmen.
+
+## Implementiert: P0
+
+- Nativer MLT-Videoübergang `speedzoom_transition` im gemeinsamen Modul
+  `libmltnanotank.so`, mit Zugriff auf beide Videostreams und Wechselpunkt.
+- Auswahl in Shotcuts normalen Übergangseigenschaften; Wechsel zurück zu
+  Dissolve, Cut und Wipes; Audio-Transition bleibt erhalten.
+- Undo/Redo für Dienst-/Parameterwechsel und framebezogene Daueränderungen.
+- Wiederherstellung eigener Übergänge nach Entfernen durch Trimmen von beiden
+  Seiten, einschließlich Audio, Parametern und Live-Mix-Referenzen.
+- Korrekte erneute Serialisierung des wiederhergestellten Mix-Tractors.
+- Isolierter lokaler Build und eigener AppImage-Build für den **aktuellen Fork**.
+- Gepinnter SDK-Container, offizielle portable Abhängigkeitsbasis, exakter
+  MLT-Headerquellstand, AppImage-Packwerkzeuge und Buildmanifest.
+- GitHub-Actions-Workflow für getestete Review-Artefakte; kein automatisches
+  Release, Upstream-Update oder Merge.
+
+**P0 ist ein harter A/B-Schnitt, noch kein sichtbarer Zoom.** P1 (Zoom 1–12,
+Zoommaximum/Clipwechsel, deterministische Kurve ohne Blur) und P2 (Blur, Kurven,
+Presets, Optimierungen) sind nicht implementiert. Es gibt keine wirkungslosen
+Zoom-/Blur-Regler im P0-Panel.
+
+## Tatsächlich ausgeführte Prüfungen
+
+- Vollständiger lokaler Fork-Build mit Host-Qt 6.10.2 und MLT 7.36.1.
+  Fehlende Entwicklungspakete ausschließlich im Projekt entpackt.
+- Vollständiger SDK-Build mit Qt 6.10.3 und MLT 7.41.0 im offiziellen
+  Shotcut-Container mit festem OCI-Digest.
+- CTest in beiden Builds: Zeitlogik, native Instanziierung/Frame-Auswahl und
+  echter Playlist-/Mix-Tractor-Graph erfolgreich. Assertions bleiben auch
+  unter RelWithDebInfo aktiv.
+- Graph-Test: 50 wiederholte Dienstewechsel, Audio-Objektidentität, zufällige
+  Seeks mit Bildanforderung, XML-Klon und Erhalt geänderter In-/Out-Grenzen.
+- Lokale reale FFV1/PCM-Renders mit Rot-/Blauclips und 440-/880-Hz-Tönen:
+  25 Kombinationen aus 1/2/3/24/25 Frames und fünf Wechselpunkten erfolgreich.
+  Audio der 25-Frame-Fälle bytegleich zum normalen Luma-/Mix-Baseline-Export.
+- Zusätzlicher Export eines durch den C++-Helfer ausgetauschten echten Mixes:
+  Audio ebenfalls bytegleich.
+- Isolierter nativer Transition-Test unter Valgrind: **0 Fehler, 0 verbleibende
+  Allokationen**. Kein solcher Nachweis für sämtliche geladenen Fremdmodule.
+- Tatsächlicher Qt-Anwendungstest lokal und aus der extrahierten eigenen
+  AppImage: Überlappung erzeugen, normales Eigenschaften-Widget auswählen,
+  Wechselpunkt, Undo/Redo, Größenänderung, Entfernen/Undo von beiden Seiten,
+  eingebettete Vorschau starten/stoppen, speichern und erneut öffnen: erfolgreich.
+- Danach tatsächlicher Export des gespeicherten vollständigen Shotcut-Projekts:
+  75 Frames, Wechsel auf Frame 30, alle dekodierten Farben geprüft: erfolgreich.
+- Eigene AppImage **erzeugt** (etwa 239 MiB); Test ohne FUSE nach Extraktion.
+  Dieselben 25 Renderfälle mit dem gepackten MLT-/FFmpeg-Modul erfolgreich.
+
+Der Anwendungstest benötigt eine nicht restriktive Host-Umgebung: Unter der
+Sandbox blockierte die Audio-Anbindung beim Projektwechsel. Tests wurden dort
+nicht als bestanden gewertet und auf dem Host mit isolierten Daten wiederholt.
+Ein frischer Erfolg-Marker ist Pflicht; der Upstream-Watchdog kann einen
+Kindprozess-Fehler beim Prozess-Exit verdecken.
+
+Die AppImage wurde aus ihren entpackten Inhalten getestet. Ein normaler
+FUSE-/Desktopstart sowie physische Mausbedienung mit eigenen Testclips wurden
+noch nicht interaktiv abgenommen. GitHub Actions sind vorbereitet; deren
+entferntes Ergebnis ist getrennt vom lokalen Erfolg zu beurteilen.
+
+## Artefakte und Wiederaufnahme
+
+- Build-/Testbefehle: [extensions/README.md](extensions/README.md).
+- AppImage und Prüfsumme: `out/`, nicht versioniert.
+- Manifest: `out/nanotank-build.json`; benennt Commit, Dirty-Status,
+  SDK-/Assethashes und originale Quellenliste der Laufzeit.
+- Lokale Logs: `build/local/`, `build/sdk-build.log`,
+  `build/package-render-test.log`, `build/package-application-test.log`.
+- Anwendungstestprojekte/-logs: `appdata/application-test-*/`.
+- Quellen-/Buildentscheidungen: `extensions/docs/ARCHITECTURE.md`.
+- Übernahmeprüfung: `extensions/docs/PR1-REVIEW.md`.
+
+## Nächste Schritte
+
+1. PR prüfen und die AppImage unter Kubuntu interaktiv mit zwei Testclips
+   abnehmen. Keine produktiven Projekte für erste Versuche verwenden.
+2. Actions-Build nach PR-Eröffnung verfolgen; erst bestandene Review-Artefakte
+   explizit für eine Release-Veröffentlichung freigeben.
+3. P1 im selben Fork/Build ergänzen: eigene Bildbuffer, bilinearer Zoom um die
+   Bildmitte, 1–12, Wechsel im Peak-Frame, feste Kurve ohne Blur.
+4. Pixel-/Alpha-/Speichertests für P1 erweitern, danach 1080p/4K und
+   25/30/50/60 FPS einschließlich sehr kurzer Übergänge prüfen.
+5. Erst anschließend P2 und Leistungsoptimierungen.
+
+MLT und FFmpeg werden für diese AppImage nicht aus Quellen neu kompiliert,
+sondern als festgelegte offizielle Binärbasis wiederverwendet. Deren Quellstände
+sind identifiziert; die offiziellen vollständigen Buildskripte bleiben erhalten.
+Die produktive Shotcut-AppImage und deren Konfiguration wurden nicht verändert.

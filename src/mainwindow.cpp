@@ -49,6 +49,7 @@
 #include "docks/recentdock.h"
 #include "docks/subtitlesdock.h"
 #include "docks/timelinedock.h"
+#include "extensions/transitions/videotransition.h"
 #include "gpuinfo.h"
 #include "hdrpreviewwindow.h"
 #include "jobqueue.h"
@@ -92,6 +93,7 @@
 #include "widgets/toneproducerwidget.h"
 #include "widgets/trackpropertieswidget.h"
 #include "widgets/video4linuxwidget.h"
+#include <QPointer>
 #ifdef Q_OS_WIN
 #include "windowstools.h"
 #endif
@@ -4427,6 +4429,55 @@ QWidget *MainWindow::loadProducerWidget(Mlt::Producer *producer)
         if (!m_timelineDock->selection().isEmpty()) {
             int trackIndex = m_timelineDock->selection().first().y();
             int clipIndex = m_timelineDock->selection().first().x();
+            QPointer<LumaMixTransition> transitionWidget(lumaMixTransition);
+            connect(lumaMixTransition,
+                    &LumaMixTransition::videoTransitionRequested,
+                    this,
+                    [this, trackIndex, clipIndex, transitionWidget](const Extensions::State &after) {
+                        auto model = m_timelineDock->model();
+                        auto info = model->getClipInfo(trackIndex, clipIndex);
+                        if (!info || !info->producer)
+                            return;
+                        auto parent = info->producer->parent();
+                        const auto before = Extensions::readState(parent);
+                        auto apply = [this, model, trackIndex, clipIndex, transitionWidget](
+                                         const Extensions::State &state) {
+                            if (transitionWidget)
+                                transitionWidget->stopPreview();
+                            MLT.pause();
+                            auto consumer = MLT.consumer();
+                            if (consumer)
+                                consumer->stop(); // Wait for outstanding image callbacks.
+                            auto target = model->getClipInfo(trackIndex, clipIndex);
+                            bool ok = false;
+                            if (target && target->producer) {
+                                auto parent = target->producer->parent();
+                                if (parent.get("shotcut:transition"))
+                                    ok = Extensions::applyState(parent, MLT.profile(), state);
+                            }
+                            if (consumer)
+                                consumer->start();
+                            if (ok) {
+                                emit model->modified();
+                                onProducerModified();
+                            }
+                            if (transitionWidget)
+                                transitionWidget->refreshVideoTransition();
+                            return ok;
+                        };
+                        undoStack()->push(new Extensions::ChangeCommand(apply, before, after));
+                    });
+            connect(undoStack(),
+                    &QUndoStack::indexChanged,
+                    lumaMixTransition,
+                    [this, trackIndex, clipIndex, transitionWidget]() {
+                        auto info = m_timelineDock->model()->getClipInfo(trackIndex, clipIndex);
+                        if (transitionWidget && info && info->producer) {
+                            auto parent = info->producer->parent();
+                            if (parent.get("shotcut:transition"))
+                                transitionWidget->setTransitionProducer(parent);
+                        }
+                    });
             connect(lumaMixTransition,
                     &LumaMixTransition::resizeTransitionRequested,
                     this,

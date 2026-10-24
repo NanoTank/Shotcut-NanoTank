@@ -659,6 +659,12 @@ int main(int argc, char **argv)
             a.mainWindow->open(a.mainWindow->untitledFileName());
         }
 
+#ifdef SPEEDZOOM_ENABLE_SELFTEST
+        if (qEnvironmentVariableIsSet("SPEEDZOOM_SELFTEST")) {
+            extern void speedzoomSelfTest(MainWindow *);
+            speedzoomSelfTest(a.mainWindow);
+        }
+#endif
         result = a.exec();
 
         if (EXIT_RESTART == result || EXIT_RESET == result) {

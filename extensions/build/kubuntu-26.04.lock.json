@@ -1,0 +1,71 @@
+{
+  "host_packages": {
+    "qt6-base-dev": "6.10.2+dfsg-7",
+    "libqt6core6t64": "6.10.2+dfsg-7",
+    "libqt6gui6": "6.10.2+dfsg-7",
+    "libmlt-dev": "7.36.1-1ubuntu3.1",
+    "libmlt++-dev": "7.36.1-1ubuntu3.1",
+    "libqt6charts6": "6.10.2-1",
+    "libqt6multimedia6": "6.10.2-2",
+    "libqt6websockets6": "6.10.2-1",
+    "libxkbcommon0": "1.13.1-11.13.1-1"
+  },
+  "local_packages": [
+    {
+      "package": "libfftw3-dev",
+      "version": "3.3.10-2fakesync1build3",
+      "file": "libfftw3-dev_3.3.10-2fakesync1build3_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/main/f/fftw3/libfftw3-dev_3.3.10-2fakesync1build3_amd64.deb",
+      "sha256": "6cc74000944d3e8b0da9349ff49024e47996770745d194b2419eed43c59ce300"
+    },
+    {
+      "package": "libxkbcommon-dev",
+      "version": "1.13.1-1",
+      "file": "libxkbcommon-dev_1.13.1-1_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon-dev_1.13.1-1_amd64.deb",
+      "sha256": "dff586e787d464b6b9870d1f0958d97a296af0e3900ecaae1ba17616199936e9"
+    },
+    {
+      "package": "qt6-base-private-dev",
+      "version": "6.10.2+dfsg-7",
+      "file": "qt6-base-private-dev_6.10.2+dfsg-7_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/universe/q/qt6-base/qt6-base-private-dev_6.10.2%2bdfsg-7_amd64.deb",
+      "sha256": "40b7622de60eb36866a5800b7a3a84b86f564306d7d2f332d826ed530e4e0c42"
+    },
+    {
+      "package": "qt6-charts-dev",
+      "version": "6.10.2-1",
+      "file": "qt6-charts-dev_6.10.2-1_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/universe/q/qt6-charts/qt6-charts-dev_6.10.2-1_amd64.deb",
+      "sha256": "2c7e92137b30a8be202d2cf5dbba780b0cc177175990f83dc7717bebec2df688"
+    },
+    {
+      "package": "qt6-l10n-tools",
+      "version": "6.10.2-1",
+      "file": "qt6-l10n-tools_6.10.2-1_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/universe/q/qt6-tools/qt6-l10n-tools_6.10.2-1_amd64.deb",
+      "sha256": "004c954d75272bf75fbf63d1590bd37cccdd284471c3240b7ebc342aa12e4acf"
+    },
+    {
+      "package": "qt6-multimedia-dev",
+      "version": "6.10.2-2",
+      "file": "qt6-multimedia-dev_6.10.2-2_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/universe/q/qt6-multimedia/qt6-multimedia-dev_6.10.2-2_amd64.deb",
+      "sha256": "663d3c8629452a17e4796f51f9f1a2cfc20d23c55d7cd26f67a982dabe5042a6"
+    },
+    {
+      "package": "qt6-tools-dev",
+      "version": "6.10.2-1",
+      "file": "qt6-tools-dev_6.10.2-1_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/universe/q/qt6-tools/qt6-tools-dev_6.10.2-1_amd64.deb",
+      "sha256": "d68dfb5c4c76b9e39257cbaca2c41d54241c452e7850177cdcdfd98a1df20ce1"
+    },
+    {
+      "package": "qt6-websockets-dev",
+      "version": "6.10.2-1",
+      "file": "qt6-websockets-dev_6.10.2-1_amd64.deb",
+      "url": "https://de.archive.ubuntu.com/ubuntu/pool/universe/q/qt6-websockets/qt6-websockets-dev_6.10.2-1_amd64.deb",
+      "sha256": "42d6f8b331d652e52d406b11c92622b330f4ee7b9544d757f8fea0a732288309"
+    }
+  ]
+}

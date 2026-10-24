@@ -507,7 +507,14 @@ void MltXmlChecker::checkGpuEffects(const QString &mlt_service)
 
 void MltXmlChecker::checkCpuEffects(const QString &mlt_service)
 {
-    const bool isCpuOnlyService = mlt_service.startsWith("qtblend")
+    if (mlt_service == "speedzoom_transition") {
+        Mlt::Transition probe(MLT.profile(), "speedzoom_transition");
+        if (!probe.is_valid())
+            m_xml.raiseError(
+                QObject::tr("This project requires the native SpeedZoom transition module."));
+    }
+    const bool isCpuOnlyService = mlt_service == "speedzoom_transition"
+                                  || mlt_service.startsWith("qtblend")
                                   || mlt_service.startsWith("frei0r.cairoblend")
                                   || mlt_service.startsWith("choppy");
     if (!isCpuOnlyService)

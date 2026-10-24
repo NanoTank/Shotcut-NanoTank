@@ -27,6 +27,7 @@
 
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QSignalBlocker>
 
 static const int kLumaComboDissolveIndex = 0;
 static const int kLumaComboCutIndex = 1;
@@ -52,6 +53,24 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         item->setToolTip(item->text());
     }
 
+    m_speedZoomIndex = ui->lumaCombo->count();
+    ui->lumaCombo->addItem(tr("SpeedZoom")); // Appended after wipes, preserving old indices.
+    Mlt::Transition probe(MLT.profile(), "speedzoom_transition");
+    if (Settings.playerGPU() || !probe.is_valid()) {
+        auto item = ui->lumaCombo->item(m_speedZoomIndex);
+        item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+        item->setToolTip(tr("Requires CPU processing and the native SpeedZoom module."));
+    }
+    connect(ui->speedZoomPoint, &QDoubleSpinBox::editingFinished, this, [this]() {
+        auto state = Extensions::readState(m_producer);
+        if (state.service != "speedzoom_transition")
+            return;
+        const double point = ui->speedZoomPoint->value() / 100.0;
+        if (qAbs(state.properties.value("switch_point", "0.5").toDouble() - point) < 0.000001)
+            return;
+        state.properties["switch_point"] = QString::number(point, 'g', 12);
+        emit videoTransitionRequested(state);
+    });
     QScopedPointer<Mlt::Transition> transition(getTransition("luma"));
     if (transition && transition->is_valid()) {
         QString resource = transition->get("resource");
@@ -110,6 +129,7 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         QString::fromLatin1("<a href=\"https://shotcut.org/resources/#transitions\">%1</a>")
             .arg(ui->getCustomLabel->text()));
     updateDuration();
+    refreshVideoTransition();
 }
 
 LumaMixTransition::~LumaMixTransition()
@@ -235,6 +255,46 @@ void LumaMixTransition::updateCustomLumaLabel(Mlt::Transition &transition)
 
 void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
 {
+    const auto current = Extensions::readState(m_producer);
+    if (index == m_speedZoomIndex || current.service == "speedzoom_transition") {
+        Extensions::State next;
+        if (index == m_speedZoomIndex) {
+            next.service = "speedzoom_transition";
+            next.properties["switch_point"] = "0.5";
+            next.properties["speedzoom_version"] = "1";
+        } else {
+            next.service = "luma";
+            next.properties["alpha_over"] = "1";
+            next.properties["fix_background_alpha"] = "1";
+            next.properties["softness"] = QString::number(ui->softnessSlider->value() / 100.0);
+            next.properties["invert"] = ui->invertCheckBox->isChecked() ? "1" : "0";
+            if (index == kLumaComboCutIndex) {
+                next.properties["resource"] = "color:#808080";
+                next.properties["softness"] = "0";
+                next.properties["invert"] = "0";
+            } else if (index == kLumaComboCustomIndex) {
+                const auto file = QFileDialog::getOpenFileName(this,
+                                                               tr("Open File"),
+                                                               Settings.openPath());
+                if (file.isEmpty()) {
+                    refreshVideoTransition();
+                    return;
+                }
+                next.properties["resource"] = file;
+            } else if (index > m_maxStockIndex) {
+                next.properties["resource"]
+                    = ui->lumaCombo->item(index)->data(Qt::UserRole).toString();
+            } else if (index > kLumaComboCustomIndex) {
+                next.properties["resource"]
+                    = QStringLiteral("%luma%1.pgm").arg(index - 2, 2, 10, QChar('0'));
+            }
+            if (!next.properties.value("resource").isEmpty())
+                next.properties["progressive"] = "1";
+        }
+        emit videoTransitionRequested(next);
+        refreshVideoTransition();
+        return;
+    }
     if (index == kLumaComboDissolveIndex || index == kLumaComboCutIndex) {
         on_invertCheckBox_clicked(false);
         ui->invertCheckBox->setChecked(false);
@@ -328,4 +388,64 @@ void LumaMixTransition::on_favoriteButton_clicked()
     if (!dir.exists(transitions)) {
         dir.mkdir(transitions);
     }
+}
+
+void LumaMixTransition::stopPreview()
+{
+    if (m_preview)
+        m_preview->stop();
+}
+
+void LumaMixTransition::refreshVideoTransition()
+{
+    const auto state = Extensions::readState(m_producer);
+    const bool speed = state.service == "speedzoom_transition";
+    const QSignalBlocker listBlock(ui->lumaCombo), pointBlock(ui->speedZoomPoint),
+        sliderBlock(ui->softnessSlider), spinnerBlock(ui->softnessSpinner),
+        invertBlock(ui->invertCheckBox);
+    ui->speedZoomPanel->setVisible(speed);
+    if (speed) {
+        ui->lumaCombo->setCurrentRow(m_speedZoomIndex);
+        ui->speedZoomPoint->setValue(state.properties.value("switch_point", "0.5").toDouble()
+                                     * 100.0);
+        ui->invertCheckBox->setDisabled(true);
+        ui->softnessSlider->setDisabled(true);
+        ui->softnessSpinner->setDisabled(true);
+        ui->customLumaLabel->hide();
+        ui->favoriteButton->hide();
+    } else {
+        const QString resource = state.properties.value("resource");
+        int row = kLumaComboDissolveIndex;
+        const bool cut = resource.startsWith("color:");
+        if (cut)
+            row = kLumaComboCutIndex;
+        else if (resource.contains("%luma"))
+            row = resource.mid(resource.indexOf("%luma") + 5, 2).toInt() + 2;
+        else if (!resource.isEmpty()) {
+            row = kLumaComboCustomIndex;
+            for (int i = m_maxStockIndex + 1; i < m_speedZoomIndex; ++i)
+                if (ui->lumaCombo->item(i)->data(Qt::UserRole).toString() == resource)
+                    row = i;
+        }
+        ui->lumaCombo->setCurrentRow(row);
+        const int value = cut ? qRound(QColor(resource.mid(6)).redF() * 100.0)
+                              : qRound(state.properties.value("softness", "0.2").toDouble() * 100.0);
+        ui->softnessSlider->setValue(value);
+        ui->softnessSpinner->setValue(value);
+        ui->softnessLabel->setText(cut ? tr("Position") : tr("Softness"));
+        ui->softnessSlider->setEnabled(row != kLumaComboDissolveIndex);
+        ui->softnessSpinner->setEnabled(row != kLumaComboDissolveIndex);
+        ui->invertCheckBox->setEnabled(row != kLumaComboDissolveIndex && !cut);
+        ui->invertCheckBox->setChecked(state.properties.value("invert").toInt());
+        QScopedPointer<Mlt::Transition> transition(getTransition("luma"));
+        if (transition)
+            updateCustomLumaLabel(*transition);
+    }
+}
+
+void LumaMixTransition::setTransitionProducer(Mlt::Producer producer)
+{
+    stopPreview();
+    m_producer = producer;
+    refreshVideoTransition();
 }

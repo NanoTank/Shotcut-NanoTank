@@ -123,6 +123,7 @@ public:
     int clipIndex(int trackIndex, int position);
     void setClipGroup(int trackIndex, int position, int group);
     void relinkTransitions(int trackIndex, int clipIndex);
+    bool restoreClipTransition(int trackIndex, int clipIndex, Mlt::Producer &saved, bool trimIn);
     bool trimClipInValid(int trackIndex, int clipIndex, int delta, bool ripple);
     bool trimClipOutValid(int trackIndex, int clipIndex, int delta, bool ripple);
     bool transitionOverlapValid(int fromTrack, int toTrack, int clipIndex, int position, bool ripple);

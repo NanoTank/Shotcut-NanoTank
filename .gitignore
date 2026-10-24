@@ -56,3 +56,25 @@ CuteLogger/libCuteLogger.dll
 docs/qml-api/
 shotcut.code-workspace
 .qtcreator/
+
+# Fork build, SDK, application data and package artifacts
+/.local-sdk/
+/appdata/
+/staging/
+/vendor/
+/out/
+*.AppImage
+*.appimage
+**/squashfs-root/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+/.aws/
+/.codex/
+/.agents/
+/.ssh/
+
+# Version the extension build drivers, not generated root build trees.
+!extensions/build/
+!extensions/build/**

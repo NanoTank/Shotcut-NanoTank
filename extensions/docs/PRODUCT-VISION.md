@@ -131,6 +131,17 @@ folgen jetzt direkt. Die zuvor gewünschte Threadskalierungsreihe ist zurückges
 Erst anschließend volle Regression, echte Video-/Audioexporte, Persistenz/Undo und
 AppImage-Prüfungen. Kein automatischer Merge oder Release.
 
+## ScrollText: verbindliche Spezifikation und Phase-0-Grenze (25.10.2026)
+
+Die neue ScrollText-Spezifikation v1.0 ersetzt die früher offene Abspann-/Ticker-
+Konzeptfrage. Vorgesehen ist ein eigener transparenter Rich-Text-Clip mit vier
+Richtungen, konstanter Quellzeitgeschwindigkeit, nahtlosem Loop/Abstand, WYSIWYG,
+HTML-Import/-Export, eingebettetem Dokument, Persistenz und Undo/Redo. Später
+Region/Balken und sichere Daueranpassung, dann Regression/AppImage gemäß A–J.
+Aktuell ausdrücklich nur Phase 0 autorisiert. Architekturentscheidung unter
+SCROLLTEXT-ARCHITECTURE.md; Phase 1 benötigt neue Freigabe. SpeedZoom unverändert.
+Die folgenden älteren Abspann-Konzeptnotizen sind durch diese Spezifikation ersetzt.
+
 ## 3. Abspann / Ticker / Laufschrift – eigenständiges Thema
 
 **Konzeptphase; nicht als implementiert betrachten.**

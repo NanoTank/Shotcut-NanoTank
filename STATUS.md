@@ -1,3 +1,18 @@
+# ScrollText – ausschließlich Phase 0 abgeschlossen (25.10.2026)
+
+PR #3 ist inzwischen gemergt; origin/main steht auf 8c5c25239167e37319999eada39d548ee858c9a4.
+Eigener Branch feature/scrolltext ab diesem Stand; lokales main unverändert.
+SpeedZoom nicht verändert. Vollständige neue ScrollText-Spezifikation gelesen,
+nur Architektur geprüft und kleiner isolierter Qt-Rendernachweis ausgeführt.
+Entscheidung und offene Nachweise: extensions/docs/SCROLLTEXT-ARCHITECTURE.md.
+Eigener MLT-Producer mit QTextDocument bevorzugt; keine vollständige Integration.
+Stopp nach Phase 0, weitere Umsetzung erst nach ausdrücklicher Freigabe.
+Phase-0-Dokumentation wird auf ausdrücklichen Auftrag lokal gesichert.
+Keine Implementierung, keine weiteren Builds/Tests, kein Push, Merge oder Release.
+Die darunterstehenden SpeedZoom-Mergevorbereitungen sind historisch.
+
+---
+
 # SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
 
 NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:

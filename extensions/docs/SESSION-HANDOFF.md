@@ -1,3 +1,53 @@
+# ScrollText – ausschließlich Phase 0 abgeschlossen (25.10.2026)
+
+PR #3 ist inzwischen gemergt; origin/main steht auf 8c5c25239167e37319999eada39d548ee858c9a4.
+Eigener Branch feature/scrolltext ab diesem Stand; lokales main unverändert.
+SpeedZoom nicht verändert. Vollständige neue ScrollText-Spezifikation gelesen,
+nur Architektur geprüft und kleiner isolierter Qt-Rendernachweis ausgeführt.
+Entscheidung und offene Nachweise: extensions/docs/SCROLLTEXT-ARCHITECTURE.md.
+Eigener MLT-Producer mit QTextDocument bevorzugt; keine vollständige Integration.
+Stopp nach Phase 0, weitere Umsetzung erst nach ausdrücklicher Freigabe.
+Phase-0-Dokumentation wird auf ausdrücklichen Auftrag lokal gesichert.
+Keine Implementierung, keine weiteren Builds/Tests, kein Push, Merge oder Release.
+Die darunterstehenden SpeedZoom-Mergevorbereitungen sind historisch.
+
+
+## Übergabe für Phase 1A – noch nicht zur Umsetzung freigegeben
+
+**Ziel nach neuer Freigabe:** kleinster eigener MLT-Producer mit nachgewiesener
+Transparenz, Quellzeit und sicherer Qt-Lebensdauer; noch kein vollständiger Editor.
+
+- Geprüfte Entscheidung: nanotank_scrolltext, QTextDocument/QPainter, eingebettetes
+  HTML und eigener scrolltext.*-Namensraum. qtext-Producer ist kein HTML-Renderer;
+  qtext-Filter und bisheriger Farbclip-/Filterpanel-Workflow genügen nicht allein.
+- Der isolierte Qt-Nachweis bestand Alpha/Clipping, Unicode, rationale Zeit,
+  reproduzierbare Richtungs-/Loopframes und blockierte Ressourcen. Er ist kein
+  Nachweis eines MLT-Services, Exports, Threadmodells oder Timeline-Roundtrips.
+- Zuerst Qt-/C++-Anbindung und C-Factory-Brücke im vorhandenen Modul prüfen;
+  Headless-Initialisierung vor Renderworker, Affinität/Shutdown und parallele
+  Frameanforderungen absichern. Serieller Worker je Producer ist ein Vorschlag,
+  dessen Lebensdauer und Lockreihenfolge noch praktisch zu validieren sind.
+- Absolute Quellposition über mlt_producer_frame() einfrieren, rationale FPS nutzen;
+  echte Parent/Cut-/Trim-/Splitfälle testen. Keine Geschwindigkeit aus Cliplänge.
+- Anschließend sichtbaren Ausschnitt/Alpha in einem echten MLT-Overlay über
+  bewegtem Hintergrund prüfen, Audio unverändert. HTML-Ressourcen auch im
+  Renderer verweigern; lange Dokumente nur bei Layoutänderung neu layouten.
+- Einstiegspunkte: extensions/mlt/factory.c und extensions/CMakeLists.txt;
+  gepinnte MLT-Quellen modules/qt/{producer_qtext,filter_qtext,common}.cpp und
+  framework/mlt_producer.c; danach src/openotherdialog.{cpp,ui},
+  MainWindow::loadProducerWidget(), src/abstractproducerwidget.h,
+  src/qmltypes/qmlrichtext.{h,cpp}, src/commands/{filtercommands,timelinecommands}.
+- Neue Quellen/Tests unter extensions/mlt/scrolltext/ bzw. extensions/tests/;
+  SpeedZoom nicht verändern. Erst nach Kernnachweis UI/Import/Undo schrittweise
+  ergänzen. Keine automatische Dauer-/Rippleaktion oder Projektmigration einführen.
+
+Vollständiger Architekturvertrag und offen gebliebene Tests:
+[SCROLLTEXT-ARCHITECTURE.md](SCROLLTEXT-ARCHITECTURE.md).
+Der lokale Probequellcode und seine Ergebnisse liegen ignoriert unter
+build/scrolltext-phase0/; sie gehören nicht in diesen Dokumentationscommit.
+
+---
+
 # SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
 
 NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:

@@ -131,3 +131,10 @@ auch für die Exportprüfung. Kein Host-FFmpeg und keine zusätzliche Paketquell
 sind im Pakettest erforderlich. Actions protokolliert FFmpeg-Version sowie
 Render-/Anwendungstests und lädt diese auch bei Fehlern als Diagnose hoch.
 Der entfernte Erfolg wird nach Abschluss des neuen Laufs hier ergänzt.
+
+Der erste korrigierte Actions-Lauf baute und entpackte die AppImage erfolgreich,
+zeigte danach aber die fehlende Host-Bibliothek `libva.so.2`. Der Ubuntu-24.04-
+Runner erhält deshalb ausdrücklich `libva2`, `libva-drm2` und `libva-x11-2` aus
+seinem Distributionsarchiv; die aufgelösten Paketversionen werden protokolliert.
+Diese Host-Pakete sind nicht per Versionsnummer fixiert; FFmpeg und seine
+gebündelten Bibliotheken bleiben über den Runtime-Hash festgelegt.

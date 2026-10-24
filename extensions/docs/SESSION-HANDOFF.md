@@ -1,8 +1,9 @@
 # SpeedZoom P2 – aktueller Einstieg (24.10.2026)
 
 Checkout `~/Projekte/ShotcutNanoTank`, Branch `feature/speedzoom-p2`, Basis
-`main` nach Merge von PR #2 (`f67db69`). Die korrigierte P2-Definition begleitet die gesamte Bewegung (kein ±20-%-Fenster),
-mit Geschwindigkeit in Sekunden und adaptiv 4–24 Samples.
+`main` nach Merge von PR #2 (`f67db69`). Die aktuelle P2-Fassung nimmt Shutter-Zooms ausschließlich aus der echten
+P1-Kurve innerhalb gültiger Phasen. 55 % aktueller Bildkern, 45 % Belichtung,
+adaptiv 4–24 Samples. Kein unabhängiger Span oder 1x-Clamping mehr.
 P1 wurde von NanoTank unter Kubuntu
 abgenommen. P2 fügt nur radialen Motion Blur hinzu; keine Kurven/Presets/Blend.
 `STATUS.md` und die P2-Architektur lesen; sie enthalten Ergebnisse und Grenzen.
@@ -10,11 +11,12 @@ abgenommen. P2 fügt nur radialen Motion Blur hinzu; keine Kurven/Presets/Blend.
 - Native P1-/P2-Tests: `ctest --test-dir build/local --output-on-failure`.
 - Blur-off ist bytegleich zur eingefrorenen P1-Referenz in `tests/reference_p1.c`.
 - `python3 extensions/tests/render.py` bzw. mit `--bundle` für das Paket:
-  P1-Oracle plus P2-Geschwindigkeit/Richtung/Audio bei allen vier FPS.
+  P1-Oracle plus phasenbegrenzte Belichtung/Richtung/Audio bei allen vier FPS.
 - Qt-Anwendungstest mit isolierten Daten außerhalb restriktiver Sandbox:
   `python3 extensions/tests/application.py` (oder `--appdir`); echte normale/
   niedrige EncodeJobs, OS-Priorität und identische Video-/Audio-Prüfsummen.
-- `visual.py --bundle ...` erzeugt 3-Sekunden-/8×-Videos und Storyboard, `benchmark.py --bundle ...
+- `visual.py --bundle ...` erzeugt 3-Sekunden-/8×-Videos sowie alle 19 frühen
+  Vergleichsframes, early-review.html und early-tracking.csv; Kern folgt P1. `benchmark.py --bundle ...
   --exports` misst Decode+Transition und exportiert kurze HD-/4K-Fälle.
 - Reiner Kernel: `build/local/extensions/extension_blur_image
   build/local/extensions --benchmark`; JSON-Zeilen, keine Echtzeitgarantie.

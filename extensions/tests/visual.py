@@ -5,6 +5,8 @@ Rows of comparison.png: blur 0/60/100%; 3 seconds, zoom 8x, peak 50%.
 This supports visual inspection; it is not an automatic perceptual acceptance test.
 """
 import argparse
+import csv
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -23,9 +25,28 @@ env=dict(os.environ,MLT_REPOSITORY=str(bundle/'lib/mlt-7'),MLT_DATA=str(bundle/'
 ffmpeg=bundle/'ffmpeg'
 def run(command,**kwargs):
     subprocess.run([str(x) for x in command],check=True,stdin=subprocess.DEVNULL,**kwargs)
-for name,source in [('a','testsrc2=size=960x540:rate=25:duration=4'),
-                    ('b','smptehdbars=size=960x540:rate=25:duration=4')]:
-    run([ffmpeg,'-v','error','-y','-f','lavfi','-i',source,'-c:v','ffv1',work/f'{name}.mkv'])
+# A high-contrast landmark has an objectively trackable zoomed core. A second
+# card mirrors the geometry and changes colors, exposing the actual A/B cut.
+width,height=960,540
+for name in ['a','b']:
+    data=bytearray()
+    for y in range(height):
+        for x in range(width):
+            xx=x if name=='a' else width-1-x
+            radius=math.hypot(xx-479.5,y-269.5)
+            color=(12,16,22)
+            if xx%40<2 or y%40<2: color=(30,42,55)
+            if any(abs(radius-r)<2 for r in [20,60,100,160,220]):color=(20,160,230)
+            if abs(xx-479.5)<2 or abs(y-269.5)<2:color=(30,70,150)
+            if 576<=xx<=584 and 130<=y<=410:color=(255,255,255)
+            if 350<=xx<=365 and 185<=y<=220:color=(230,40,100)
+            if 440<=xx<=500 and 310<=y<=320:color=(240,180,20)
+            if name=='b':color=(color[2],color[0],color[1])
+            data.extend(color)
+    ppm=work/f'{name}.ppm';ppm.write_bytes(b'P6\n960 540\n255\n'+data)
+    run([ffmpeg,'-v','error','-y','-loop','1','-i',ppm,'-t','4','-r','25',
+         '-c:v','ffv1','-pix_fmt','bgra',work/f'{name}.mkv'])
+centers={}
 for strength in [0,60,100]:
     mlt=ET.Element('mlt',producer='tractor')
     ET.SubElement(mlt,'profile',frame_rate_num='25',frame_rate_den='1',width='960',height='540',
@@ -51,6 +72,46 @@ for strength in [0,60,100]:
     run([ffmpeg,'-v','error','-y','-i',work/f'blur-{strength}.mkv','-vf',
          "select='eq(n,0)+eq(n,9)+eq(n,22)+eq(n,35)+eq(n,37)+eq(n,53)+eq(n,74)',scale=320:180,tile=7x1",
          '-frames:v','1',work/f'row-{strength}.png'])
+    # Save every frame in the first quarter, not just a few peak screenshots.
+    run([ffmpeg,'-v','error','-y','-i',work/f'blur-{strength}.mkv','-frames:v','19',
+         '-start_number','0',work/f'early-{strength}-%02d.png'])
+    process=subprocess.Popen([str(ffmpeg),'-v','error','-i',str(work/f'blur-{strength}.mkv'),
+                              '-frames:v','19','-pix_fmt','rgb24','-f','rawvideo','-'],stdout=subprocess.PIPE)
+    positions=[]
+    for frame in range(19):
+        pixels=process.stdout.read(width*height*3)
+        assert len(pixels)==width*height*3, 'Early comparison frame missing'
+        marks=[x for x in range(width//2+50,width)
+               if min(pixels[(height//2*width+x)*3:(height//2*width+x)*3+3])>=128]
+        assert marks, f'Current landmark disappeared: {strength=} {frame=}'
+        positions.append(sum(marks)/len(marks))
+    process.stdout.close();assert process.wait(timeout=30)==0
+    centers[strength]=positions
+    early_select='+'.join(f'eq(n,{n})' for n in [0,3,6,9,12,15,18])
+    run([ffmpeg,'-v','error','-y','-i',work/f'blur-{strength}.mkv','-vf',
+         f"select='{early_select}',scale=320:180,tile=7x1",'-frames:v','1',work/f'early-row-{strength}.png'])
 run([ffmpeg,'-v','error','-y','-i',work/'row-0.png','-i',work/'row-60.png','-i',work/'row-100.png',
      '-filter_complex','vstack=inputs=3','-frames:v','1',work/'comparison.png'])
 print(f'Visual review sequences and comparison: {work}')
+
+run([ffmpeg,'-v','error','-y','-i',work/'early-row-0.png','-i',work/'early-row-60.png',
+     '-i',work/'early-row-100.png','-filter_complex','vstack=inputs=3','-frames:v','1',work/'early-comparison.png'])
+with (work/'early-tracking.csv').open('w',newline='') as report:
+    writer=csv.writer(report);writer.writerow(['frame','seconds','P1_scale','center_0','center_60','center_100','error_60','error_100'])
+    for n in range(19):
+        writer.writerow([n,n/25,1+7*(n/37)**2,centers[0][n],centers[60][n],centers[100][n],
+                         centers[60][n]-centers[0][n],centers[100][n]-centers[0][n]])
+html=['<!doctype html><meta charset="utf-8"><title>SpeedZoom early zoom review</title>',
+      '<style>body{font-family:sans-serif;background:#222;color:white}td img{width:30vw}th,td{text-align:center}</style>',
+      '<h1>3 seconds / 8x / switch 50%: every frame of the first 25%</h1>',
+      '<p>Columns: P1 (blur 0), blur 60, blur 100. White landmark core tracked at half intensity.</p>',
+      '<table><tr><th>Frame / P1 zoom</th><th>0%</th><th>60%</th><th>100%</th></tr>']
+for n in range(19):
+    html.append(f'<tr><td>{n} / {1+7*(n/37)**2:.4f}x</td>'+''.join(
+        f'<td><img src="early-{strength}-{n:02d}.png"></td>' for strength in [0,60,100])+'</tr>')
+html.append('</table>');(work/'early-review.html').write_text('\n'.join(html))
+for strength in [60,100]:
+    assert all(abs(a-b)<=2 for a,b in zip(centers[0],centers[strength])), 'Visible zoom core lags P1'
+    assert all(b>=a for a,b in zip(centers[strength],centers[strength][1:])), 'Visible zoom core regresses'
+    assert centers[strength][-1]-centers[strength][0]>150, 'Missing early zoom progress'
+print('PASS: all 19 early frames, blur 60/100 current landmark core tracks P1 within 2 pixels')

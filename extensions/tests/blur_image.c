@@ -52,32 +52,50 @@ static uint8_t *render(mlt_transition transition,
     mlt_frame_close(frames[1]);
     return result;
 }
+static double reference_scale(double time, int count, int peak, double zoom)
+{
+    double t = time <= peak ? time / peak : (count - 1 - time) / (count - 1 - peak);
+    return 1 + (zoom - 1) * t * t;
+}
 static void oracle(const uint8_t *source,
                    const uint8_t *actual,
                    int w,
                    int h,
-                   double scale,
-                   double amount,
-                   int outgoing)
+                   int n,
+                   int count,
+                   double point,
+                   double zoom,
+                   double strength)
 {
+    int peak = (int) floor(point * (count - 1) + 0.5);
+    if (peak < 1)
+        peak = 1;
+    if (peak > count - 2)
+        peak = count - 2;
+    int b = n >= peak;
+    double half = strength * fmin(0.45 * 25, 0.25 * (b ? count - 1 - n : n));
+    double first = b ? peak : 0, last = b ? count - 1 : peak;
+    double start = fmax(first, fmin(n - half, last - 2 * half)), end = start + 2 * half;
+    int samples = (int) ceil(4
+                             + 24
+                                   * fabs(log(reference_scale(end, count, peak, zoom)
+                                              / reference_scale(start, count, peak, zoom))));
+    samples = samples < 4 ? 4 : samples > 24 ? 24 : samples;
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             double alpha = 0, color[3] = {0, 0, 0};
-            int samples = (int) ceil(4 + 8 * amount);
-            if (samples < 4)
-                samples = 4;
-            if (samples > 24)
-                samples = 24;
             for (int sample = 0; sample < samples; ++sample) {
-                double reciprocal
-                    = fmin(1.0, exp((outgoing ? 1 : -1) * amount * sample / (samples - 1)) / scale);
-                double sx = (x - (w - 1) * 0.5) * reciprocal + (w - 1) * 0.5;
-                double sy = (y - (h - 1) * 0.5) * reciprocal + (h - 1) * 0.5;
+                double time = sample ? start + (end - start) * (sample - 1) / (samples - 2) : n;
+                double shutter_weight = sample ? 0.45 / (samples - 1) : 0.55;
+                double scale = reference_scale(time, count, peak, zoom);
+                double sx = (x - (w - 1) * 0.5) / scale + (w - 1) * 0.5;
+                double sy = (y - (h - 1) * 0.5) / scale + (h - 1) * 0.5;
                 int x0 = (int) sx, y0 = (int) sy;
                 for (int dy = 0; dy < 2; ++dy)
                     for (int dx = 0; dx < 2; ++dx) {
                         int xx = x0 + dx < w ? x0 + dx : x0, yy = y0 + dy < h ? y0 + dy : y0;
-                        double weight = (dx ? sx - x0 : 1 - sx + x0) * (dy ? sy - y0 : 1 - sy + y0);
+                        double weight = shutter_weight * (dx ? sx - x0 : 1 - sx + x0)
+                                        * (dy ? sy - y0 : 1 - sy + y0);
                         const uint8_t *p = source + 4 * (yy * w + xx);
                         alpha += weight * p[3];
                         for (int c = 0; c < 3; ++c)
@@ -85,10 +103,43 @@ static void oracle(const uint8_t *source,
                     }
             }
             const uint8_t *p = actual + 4 * (y * w + x);
-            assert(fabs(p[3] - alpha / samples) < 0.501);
+            assert(fabs(p[3] - alpha) < 0.501);
             for (int c = 0; c < 3; ++c)
                 assert(fabs(p[c] - (alpha > 0 ? color[c] / alpha : 0)) < 0.502);
         }
+}
+static double marker_center(const uint8_t *image, int w)
+{
+    double sum = 0;
+    int count = 0;
+    for (int x = w / 2; x < w; ++x)
+        if (image[4 * x] >= 128) {
+            sum += x;
+            ++count;
+        }
+    assert(count > 0);
+    return sum / count;
+}
+static void early_zoom_test(mlt_transition current, mlt_transition p1)
+{
+    const int w = 961, h = 1;
+    uint8_t source[w * 4];
+    for (int x = 0; x < w; ++x) {
+        source[4 * x] = source[4 * x + 1] = source[4 * x + 2] = x >= 576 && x <= 584 ? 255 : 0;
+        source[4 * x + 3] = 255;
+    }
+    for (int strength = 60; strength <= 100; strength += 40) {
+        double previous = 0;
+        for (int n = 0; n < 19; ++n) {
+            uint8_t *sharp = render(p1, source, source, w, h, n, 75, 0.5, 8, 0);
+            uint8_t *blur = render(current, source, source, w, h, n, 75, 0.5, 8, strength / 100.0);
+            double a = marker_center(sharp, w), b = marker_center(blur, w);
+            assert(fabs(a - b) <= 2.0 && b >= previous);
+            previous = b;
+            free(sharp);
+            free(blur);
+        }
+    }
 }
 static void test(mlt_transition current, mlt_transition p1, int w, int h, int opaque)
 {
@@ -129,7 +180,7 @@ static void test(mlt_transition current, mlt_transition p1, int w, int h, int op
                             free(reference);
                         } else {
                             int use_b = speedzoom_use_b_frame(n, 0, count - 1, point);
-                            oracle(use_b ? b : a, actual, w, h, scale, amount, !use_b);
+                            oracle(use_b ? b : a, actual, w, h, n, count, point, z, blur);
                         }
                         free(actual);
                     }
@@ -239,6 +290,7 @@ int main(int argc, char **argv)
         mlt_factory_close();
         return 0;
     }
+    early_zoom_test(current, p1);
     clock_t start = clock();
     test(current, p1, 19, 11, 0);
     test(current, p1, 19, 11, 1);

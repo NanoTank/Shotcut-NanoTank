@@ -183,42 +183,57 @@ zusätzlichen Parameter unter den vorhandenen Parametern im reservierten Panel.
 
 ### Korrigierte P2-Bewegungsdefinition (24.10.2026)
 
-Die ursprüngliche ±20-%-Fensterdefinition ist nach manueller Abnahme aufgehoben.
-Der Blur folgt der gesamten Zoombewegung. Für Peak k, FPS f und Z=Zoom gelten
-`TA=k/f`, `TB=(N-1-k)/f`. Innerhalb der aktiven Phase ist t der P1-Phasenfortschritt
-(0 am äußeren Endpunkt, 1 am Wechsel). Die tatsächliche absolute Ableitung des
-quadratischen Zooms ist `v=t*2*(Z-1)/Tphase`. Bei asymmetrischen Phasen wären die
-beiden einseitigen Peak-Geschwindigkeiten verschieden. Um einen sichtbaren
-Stärkesprung am Schnitt zu vermeiden, wird kontinuierlich zum schnelleren Peak
-angeglichen: `vEffective=t*((1-t)*2*(Z-1)/Tphase+t*2*(Z-1)/min(TA,TB))`.
-Die Stärke ist auf beiden Seiten monoton und am Schnitt identisch maximal.
-Dauer und FPS gehen tatsächlich in Sekunden ein; doppelte Dauer reduziert den
-Blur. Z=1, äußere Endframes, <=2 Frames oder Amount=0 ergeben exakt keinen Blur.
+Die P1-Zoomkurve und der Switch-Frame bleiben unverändert. Der zuvor aus der
+Geschwindigkeit berechnete unabhängige logarithmische Span wird nicht mehr zur
+Positionierung von Samples verwendet: Er überschritt früh die tatsächlich
+zurückgelegte Bewegung und klemmte viele Samples auf 1x. Das überdeckte die
+aktuelle Vergrößerung. Die alte Fassung scheitert am neuen Marker-Regressionsfall.
 
-Der räumliche Shutter-Span in logarithmischen Zoom-Einheiten ist
-`span=amount*2.5*vEffective/(vEffective+4)` (Amount 0–1). Das ist eine bewusst
-kräftige räumliche Näherung, keine physikalisch exakte Kamera-Belichtungszeit.
-Beim Referenzfall 75 Frames/25 FPS/Z=8/50 % liegt der maximale Span ungefähr
-bei 1,76 (100 %) bzw. 1,05 (60 %). Der Faktor 2,5 ist die feste Gestaltungsgrenze,
-4 Zoom-Einheiten/s die weiche Geschwindigkeitskalibrierung; keine neue UI-Kurve.
+`speedzoom_blur()` gibt jetzt eine simulierte Belichtungs-Halbbreite in Frames
+zurück: `amount * min(0.45*fps, 0.25*distanceFromOuterEndpoint)`. Sie ist an jedem
+inneren Bewegungsframe positiv, ohne künstliches Einsetzfenster. Die Zeitgrenze
+ist in Sekunden; die zusätzliche Fortschrittsgrenze verhindert einen gegenüber
+der bereits verfügbaren Bewegung zu großen Shutter. Anfang/Ende, Z=1, <=2 Frames
+und Amount=0 bleiben ohne Blur.
 
-Für Sample j=0..S-1 gilt `reciprocal=min(1,exp(+/-span*j/(S-1))/scale)`.
-Plus für A stellt frühere, kleinere Zooms dar (Bewegung nach außen, innere Spur);
-minus für B stellt größere Zooms dar (Bewegung nach innen, äußere Spur). Samples
-bleiben vollständig im Quellbild. Logarithmischer Bereich statt des früheren
-linearen Faktors 0,35 erzeugt wesentlich längere Spuren. S ist adaptiv auf
-`clamp(ceil(4+8*span),4,24)` begrenzt. Die Abtastung ist zeitlich deterministisch;
-keine Zufallsjitter oder Bildhistorie, kein Crossfade. Sehr lange Spuren können
-bei harten Kontrasten weiterhin diskrete Sample-Echos zeigen.
+Der Belichtungszeitraum liegt vollständig in [in, peak] für A bzw. [peak, out]
+für B. Er wird am Wechsel als Ganzes in die gültige Phase verschoben und nie über
+sie hinaus extrapoliert. So bleiben auch direkt am Schnitt kräftige Spuren:
+A verwendet nahe dem Peak die gültige Vergangenheit, B die gültige simulierte
+Zukunft seiner Zoom-out-Phase. Im Phaseninneren liegt die Belichtung um den
+aktuellen Frame. Chronologische Sample-Zooms steigen für A und fallen für B.
+Es werden keine historischen Videoframes abgerufen, sondern das ausgewählte
+aktuelle Quellbild räumlich entlang dieser Bewegung integriert. Kein A/B-Blend.
 
-Wie P1: ein eigener MLT-Pool-Ausgabebuffer, gepacktes straight RGBA8. Blur 0
-verwendet unverändert den eingefrorenen P1-Resampler und wird bytegenau getestet.
-Im Blurpfad werden RGB mit Alpha multipliziert akkumuliert und abschließend
-einmal entpremultipliziert; opake Quellen verwenden den geprüften schnellen Weg.
-Bis zu acht MLT-Zeilenaufträge teilen nur unveränderliche Eingabe. Der Frame
-besitzt Snapshots von Zoom, Span und Richtung, auch bei späteren Parameteränderungen.
-Keine eigenen Threads oder Vollbild-Zwischenpuffer. Die Mitte und homogene
-Farbflächen können einen harten Inhaltswechsel nicht vollständig kaschieren.
+`speedzoom_sample_scale()` ist ausschließlich die kontinuierliche Auswertung der
+unveränderten P1-Formel für gebrochene Samplezeiten. Bei ganzzahligen Zeiten wird
+Gleichheit mit P1 getestet. Samplekoordinaten sind `1/sampleScale` und benötigen
+kein Clamping auf 1x. An inneren Frames wird der äußere 1x-Endpunkt nie erreicht.
+
+55 % Gewicht liegen fest auf dem aktuellen P1-Zoomzustand, 45 % werden gleichmäßig
+über die simulierte Belichtung verteilt. Damit kann die Summe kleinerer Zooms
+den aktuellen Bildkern nicht dominieren. Im frühen zentrierten Abschnitt ist
+die gewichtete mittlere Vergrößerung wegen der konvexen Kurve mindestens P1.
+Die adaptive Zahl (inklusive aktuellem Kernsample) ist
+`clamp(ceil(4+24*abs(log(lastSampleScale/firstSampleScale))),4,24)`.
+Der Logarithmus dient nur der Abtastdichte, nicht einer erfundenen Zoomposition.
+
+Wie P1: ein MLT-Pool-Ausgabebuffer, straight RGBA8, unveränderliche Quellpixel.
+Blur 0 benutzt exakt den ursprünglichen Double-Resampler. Der Blurpfad integriert
+Premultiplied-RGB/Alpha mit den Shutter-Gewichten und normalisiert einmal. Opake
+Quellen nutzen den schnellen Pfad. Der Frame besitzt einen begrenzten Snapshot
+mit Samplekoordinaten und Gewichten; spätere Parameteränderungen beeinflussen
+ihn nicht. Bis zu acht disjunkte MLT-Zeilenaufträge, keine eigenen Threads oder
+Vollbild-Zwischenpuffer. Die Mitte und große Farbflächen können den Inhaltswechsel
+weiterhin sichtbar lassen; Crossfade bleibt P3 vorbehalten.
+
+Der visuelle Test verwendet ein statisches Detail-/Ringraster mit weißem Marker
+für 3 s / 8x / 50 %. Alle 19 Frames des ersten Viertels werden bei 0/60/100 %
+verlustlos gespeichert. Der weiße Halbhelligkeitskern muss sich monoton bewegen
+und innerhalb von zwei Pixeln zur P1-Position bleiben. Bilder, CSV und HTML-Bericht
+werden in CI als Diagnoseartefakt gesichert. Das ist eine gezielte geometrische
+Regressionsprüfung plus visuell inspizierte Bildfolge, keine automatische
+ästhetische Abnahme beliebiger Inhalte.
 
 ### Linux-Auftragspriorität ohne Host-Wrapper
 

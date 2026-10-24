@@ -70,7 +70,9 @@ jobs:
             build/render-package/results.json
             build/render-package/blur-results.json
             build/p2-visual/*.mp4
-            build/p2-visual/comparison.png
+            build/p2-visual/*.png
+            build/p2-visual/early-tracking.csv
+            build/p2-visual/early-review.html
             build/package-*.log
             appdata/application-test-*/application.log
             appdata/application-test-*/shotcut-log.txt

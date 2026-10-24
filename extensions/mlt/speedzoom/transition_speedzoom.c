@@ -4,11 +4,7 @@
 #include <stdio.h>
 /* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
 
-typedef struct
-{
-    double scale, blur;
-    int outgoing;
-} animation;
+typedef speedzoom_shutter animation;
 
 typedef struct
 {
@@ -16,7 +12,7 @@ typedef struct
     uint8_t *output;
     int width, height, opaque;
     int samples;
-    float reciprocal[24];
+    float reciprocal[24], weight[24], total_weight;
 } blur_job;
 
 // Adaptive, bounded shutter samples, fused with zoom. Disjoint row slices share only
@@ -53,7 +49,7 @@ static int render_blur(int id, int index, int jobs, void *cookie)
                                     (1 - fx) * fy[sample],
                                     fx * fy[sample]};
                 for (int i = 0; i < 4; ++i) {
-                    float a = weights[i] * (job->opaque ? 1.0f : p[i][3]);
+                    float a = weights[i] * job->weight[sample] * (job->opaque ? 1.0f : p[i][3]);
                     if (!job->opaque)
                         alpha += a;
                     for (int c = 0; c < 3; ++c)
@@ -61,12 +57,12 @@ static int render_blur(int id, int index, int jobs, void *cookie)
                 }
             }
             uint8_t *dst = job->output + 4 * (y * job->width + x);
-            float reciprocal_alpha = job->opaque ? 1.0f / job->samples
+            float reciprocal_alpha = job->opaque ? 1.0f / job->total_weight
                                      : alpha > 0 ? 1.0f / alpha
                                                  : 0;
             for (int c = 0; c < 3; ++c)
                 dst[c] = (uint8_t) fminf(255.0f, colors[c] * reciprocal_alpha + 0.5f);
-            dst[3] = job->opaque ? 255 : (uint8_t) fminf(255.0f, alpha / job->samples + 0.5f);
+            dst[3] = job->opaque ? 255 : (uint8_t) fminf(255.0f, alpha / job->total_weight + 0.5f);
         }
     }
     return 0;
@@ -93,9 +89,8 @@ static int get_image(mlt_frame frame,
     uint8_t *output = mlt_pool_alloc(size);
     if (!output)
         return 1;
-    if (stored->blur > 0.0) {
-        blur_job job
-            = {*image, output, *width, *height, 1, speedzoom_blur_samples(stored->blur), {0}};
+    if (stored->samples > 0) {
+        blur_job job = {*image, output, *width, *height, 1, stored->samples, {0}, {0}, 0};
         // Most video is opaque. One scan avoids needless alpha products at every
         // shutter tap, while transparent input retains full premultiplied math.
         for (int pixel = 0; pixel < size / 4; ++pixel) {
@@ -105,11 +100,9 @@ static int get_image(mlt_frame frame,
             }
         }
         for (int sample = 0; sample < job.samples; ++sample) {
-            double shutter = stored->blur * sample / (job.samples - 1);
-            // Sample earlier zoom positions: larger source radii for zoom-in,
-            // smaller radii for zoom-out. Never sample
-            // outside the source: even zooms close to 1 keep valid edge pixels.
-            job.reciprocal[sample] = fmin(1.0, exp(stored->outgoing ? shutter : -shutter) / scale);
+            job.reciprocal[sample] = stored->reciprocal[sample];
+            job.weight[sample] = stored->weight[sample];
+            job.total_weight += job.weight[sample];
         }
         if (*height < 128)
             render_blur(0, 0, 1, &job);
@@ -161,16 +154,14 @@ static mlt_frame process(mlt_transition transition, mlt_frame a_frame, mlt_frame
     if (scale > 1.0) {
         animation *snapshot = mlt_pool_alloc(sizeof(animation));
         if (snapshot) {
-            snapshot->scale = scale;
             const mlt_profile profile = mlt_service_profile(MLT_TRANSITION_SERVICE(transition));
-            snapshot->blur = speedzoom_blur(position,
-                                            in,
-                                            out,
-                                            point,
-                                            mlt_properties_get_double(properties, "motion_blur"),
-                                            mlt_properties_get_double(properties, "zoom"),
-                                            profile ? mlt_profile_fps(profile) : 25.0);
-            snapshot->outgoing = selected == a_frame;
+            *snapshot = speedzoom_make_shutter(position,
+                                               in,
+                                               out,
+                                               point,
+                                               mlt_properties_get_double(properties, "motion_blur"),
+                                               mlt_properties_get_double(properties, "zoom"),
+                                               profile ? mlt_profile_fps(profile) : 25);
             char key[64];
             snprintf(key, sizeof(key), "_speedzoom_scale_%p", (void *) snapshot);
             mlt_properties_set_data(MLT_FRAME_PROPERTIES(selected),

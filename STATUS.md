@@ -1,3 +1,49 @@
+# SpeedZoom P2 – Shutter folgt der tatsächlichen Zoomkurve
+
+Stand: 24.10.2026, weiterhin `feature/speedzoom-p2` und PR #3, kein Merge.
+Die erneute manuelle Abnahme meldete bei 3 s / 8x / 50 % / Blur 100 % einen
+optischen Zoomverzug. Die früheren Standberichte darunter sind historisch.
+
+- Ursache bestätigt: Der unabhängige Span konnte schon früh größer als die
+  zurückgelegte Bewegung sein. Viele frühere Samples wurden auf 1x geklemmt und
+  überlagerten dadurch den aktuellen Zoom. Die bisherige Binärversion scheitert
+  am neuen weißen Marker-Regressionsfall (`build/p2-shutter-old-regression.log`).
+- Neue Samples werden aus der unveränderten P1-Kurve über einen simulierten
+  Belichtungszeitraum berechnet. Sie bleiben vollständig in der jeweiligen
+  A-/B-Phase; kein Extrapolieren oder Clamping von Zoomfaktoren auf 1x.
+- Halbbreite: Amount × min(0,45 s, 25 % Abstand zum äußeren Phasenendpunkt).
+  Ganze Belichtung am Schnitt innerhalb der Phase verschieben, nicht Samples
+  über den Clipwechsel ziehen. A-Zooms steigen, B-Zooms fallen chronologisch.
+- 55 % aktueller Zoomkern, 45 % Bewegungsintegration; adaptive 4–24 Samples.
+  Kein künstlich verspäteter Blur-Beginn; frühe mittlere Vergrößerung mindestens
+  P1. Blur 0 bleibt bytegleich P1, Zoom 1/Endpunkte/<=2 Frames scharf.
+- Weißer Marker, Ringe und Raster statt alleiniger Farbflächen: alle 19 frühen
+  Frames des Referenzfalls mit Blur 0/60/100 % exportiert. Kernpositionen bei
+  60/100 % jeweils maximal 0,5 Pixel von P1 entfernt, monotoner Fortschritt
+  von x=580 zu x=746,5. Der alte Algorithmus besteht dieselbe Prüfung nicht.
+- Bildfolge tatsächlich visuell inspiziert: klare Vergrößerung von Anfang an
+  entsprechend P1, gleichzeitig wachsende radiale Spuren. Frame 1 folgt bereits
+  der P1-Bewegung von 0,5 Pixel; die langsame P1-Anfangskurve wurde nicht geändert.
+- CTest 5/5 erfolgreich (2,07 s), neue geometrische Frühphasenprüfung, getrennte
+  Richtungen, Phasengrenzen, echte Curve-Samples, asymmetrische Wechselpunkte,
+  Alpha/Ränder/kurze Übergänge, P1-Referenz und Snapshot-/Seek-Prüfungen.
+- Vollständiger Qt-Anwendungs-/Auftragstest inklusive normaler/niedriger
+  Priorität, Undo/Redo und Speichern/Öffnen erfolgreich
+  (`build/p2-shutter-application.log`). Linux-Exportkorrektur unverändert.
+- Vollständige P1-/P2-Paket-Renderprüfung bei 25/30/50/60 FPS erfolgreich
+  (`build/p2-shutter-render-rgb.log`). Der erste neue Export-Oracle-Vergleich
+  überschritt mit zusätzlich subsampelter YUV-Referenz die Toleranz (6,27/255).
+  P2-Referenz und Ergebnis nun beide verlustlos RGB; der native RGBA-Oracle
+  bestand bereits. Die bisherigen YUV-/P1-Exportfälle bleiben erhalten.
+- Valgrind: 0 Fehler, 0 Bytes verbleibend, 2112933 Allokationen/Freigaben,
+  31,027 s CPU. Address-/UndefinedBehavior-/LeakSanitizer ohne Meldung,
+  3,557 s CPU (`build/p2-shutter-valgrind.log`, `build/p2-shutter-asan.log`).
+- Visuelle Artefakte: `build/p2-visual/early-comparison.png`,
+  `early-review.html`, `early-tracking.csv`, Einzelbilder für alle 19 Frames,
+  vollständige Videos 0/60/100 %. CPU-/RSS-Nachprüfung und neue AppImage-CI folgen.
+
+Historischer Stand der vorherigen P2-Korrektur folgt.
+
 # SpeedZoom P2 – korrigierte Bewegungsdefinition und Exportpriorität
 
 Stand: 24.10.2026, weiterhin `feature/speedzoom-p2` / PR #3, Basis `f67db69`.

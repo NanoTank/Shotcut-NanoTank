@@ -1,3 +1,22 @@
+# SpeedZoom P1 – aktueller Einstieg (24.10.2026)
+
+Checkout `~/Projekte/ShotcutNanoTank`, Branch `feature/speedzoom-p1`, Basis
+`main` nach Merge von PR #1 (`5560c98`). Native Bildtransformation und UI sind
+implementiert. `STATUS.md` und den P1-Abschnitt in `ARCHITECTURE.md` lesen.
+Lokaler Build ist nach Umzug neu konfiguriert; archivierte `*-before-move`-Caches
+nicht wiederverwenden. SDK-Pfade `/work` sind absichtlich containerbezogen.
+
+P1-Tests: `ctest --test-dir build/local --output-on-failure`,
+`python3 extensions/tests/render.py`, `python3 extensions/tests/application.py`.
+Qt-Test außerhalb restriktiver Sandbox mit isolierten Appdaten ausführen.
+Valgrind-Pixeltest: `valgrind --error-exitcode=99 --leak-check=full
+build/local/extensions/extension_zoom_image build/local/extensions`.
+Keine produktive Installation oder deren Einstellungen verändern.
+
+AppImage-CI vollständig bis zum Testartefakt verfolgen. Kein Merge/Release.
+Identität für Autor UND Committer: NanoTank mit der festgelegten Noreply-Adresse.
+Historische P0-Hinweise folgen; Merge-/Branch-/Pfadangaben darin sind überholt.
+
 # Wiederaufnahme einer Codex-/ChatGPT-Sitzung
 
 1. Im Checkout **NanoTank/shotcut** arbeiten. `git remote -v` und

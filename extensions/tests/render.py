@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 """Real MLT/FFmpeg render oracle. Artifacts remain under build/render-test."""
 import argparse
 import json
@@ -34,7 +35,7 @@ MELT=BUNDLE/'bin/melt' if BUNDLE else Path('/usr/bin/melt')
 
 def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], check=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, **kwargs).stdout
+                          stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, **kwargs).stdout
 
 for name, color, frequency in [('a', 'red', 440), ('b', 'blue', 880)]:
     run([FFMPEG, '-v', 'error', '-y', '-f', 'lavfi', '-i',
@@ -42,15 +43,16 @@ for name, color, frequency in [('a', 'red', 440), ('b', 'blue', 880)]:
          f'sine=frequency={frequency}:sample_rate=48000:duration=2',
          '-c:v', 'ffv1', '-c:a', 'pcm_s16le', WORK / f'{name}.mkv'])
 
-def render(service, point, frames=25):
-    tag = f'{service}-{point}-{frames}'
+def render(service, point, frames=25, zoom=3, fps=25):
+    tag = f'{service}-{point}-{frames}-{zoom}-{fps}'
     mlt = ET.Element('mlt', producer='tractor')
-    ET.SubElement(mlt, 'profile', frame_rate_num='25', frame_rate_den='1',
+    ET.SubElement(mlt, 'profile', frame_rate_num=str(fps), frame_rate_den='1',
                   width='160', height='90', progressive='1', sample_aspect_num='1',
                   sample_aspect_den='1', display_aspect_num='16', display_aspect_den='9', colorspace='709')
     for name in ['a', 'b']:
         p = ET.SubElement(mlt, 'producer', id=name, **{'in': '0', 'out': str(frames-1)})
         ET.SubElement(p, 'property', name='mlt_service').text = 'avformat'
+        ET.SubElement(p, 'property', name='threads').text = '1'
         ET.SubElement(p, 'property', name='resource').text = str(WORK / f'{name}.mkv')
     tractor = ET.SubElement(mlt, 'tractor', id='tractor', **{'in': '0', 'out': str(frames-1)})
     for name in ['a', 'b']:
@@ -58,17 +60,17 @@ def render(service, point, frames=25):
     for kind in ['mix', service]:
         t = ET.SubElement(tractor, 'transition', **{'in': '0', 'out': str(frames-1)})
         props = {'a_track': '0', 'b_track': '1', 'mlt_service': kind}
-        props.update({'start': '-1', 'sum': '1'} if kind == 'mix' else {'switch_point': str(point)})
+        props.update({'start': '-1', 'sum': '1'} if kind == 'mix' else {'switch_point': str(point), 'zoom': str(zoom)})
         for key, value in props.items():
             ET.SubElement(t, 'property', name=key).text = value
     path = WORK / f'{tag}.mlt'
     ET.ElementTree(mlt).write(path)
     output = WORK / f'{tag}.mkv'
-    try:
-        run([MELT, path, '-consumer', f'avformat:{output}',
-             'vcodec=ffv1', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'], env=env, timeout=45)
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError(exc.stderr.decode(errors='replace')) from exc
+    with (WORK / f'{tag}-melt.log').open('wb') as log:
+        subprocess.run([str(MELT), str(path), '-consumer', f'avformat:{output}',
+                        'vcodec=ffv1', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'],
+                       env=env, stdin=subprocess.DEVNULL, stdout=log,
+                       stderr=subprocess.STDOUT, check=True, timeout=45)
     rgb = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
     audio = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:a:0', '-f', 's16le', '-'])
     if len(rgb) != frames * 160 * 90 * 3:
@@ -107,3 +109,36 @@ if not BUNDLE:
     if outputs[0] != outputs[1] or not any(outputs[1]):
         raise RuntimeError('Replacing the video service changed mix audio')
     print('PASS: real playlist mix, XML clone, service replacement and export preserve audio byte-for-byte')
+
+# Patterned export oracle: a smooth RGB ramp reveals the centered crop/scale.
+# Both inputs use the same pattern; the earlier colored cases prove clip selection.
+ppm = WORK / 'ramp.ppm'
+ppm.write_bytes(b'P6\n160 90\n255\n' + bytes(
+    value for y in range(90) for x in range(160)
+    for value in (x, y*2, (x+y)//2)))
+for name, frequency in [('a',440),('b',880)]:
+    run([FFMPEG, '-v','error','-y','-loop','1','-i',ppm,'-f','lavfi','-i',
+         f'sine=frequency={frequency}:sample_rate=48000:duration=2',
+         '-t','2','-r','25','-c:v','ffv1','-pix_fmt','yuv444p','-c:a','pcm_s16le', WORK/f'{name}.mkv'])
+for fps in [25,30,50,60]:
+    reference, _ = render('speedzoom_transition',0.5,13,1,fps)
+    for point, zoom in [(0.25,3),(0.5,12),(0.75,4.5)]:
+        rgb, _ = render('speedzoom_transition',point,13,zoom,fps)
+        peak = math.floor(point*12+0.5)
+        for n in range(13):
+            t = n/peak if n <= peak else (12-n)/(12-peak)
+            scale = 1+(zoom-1)*t*t
+            for y in range(4,86,9):
+                for x in range(4,156,11):
+                    sx = (x-79.5)/scale+79.5
+                    sy = (y-44.5)/scale+44.5
+                    x0,y0 = int(sx),int(sy)
+                    fx,fy = sx-x0,sy-y0
+                    for c in range(3):
+                        expected = sum(reference[(yy*160+xx)*3+c]*weight
+                            for xx,yy,weight in [(x0,y0,(1-fx)*(1-fy)),
+                            (x0+1,y0,fx*(1-fy)),(x0,y0+1,(1-fx)*fy),(x0+1,y0+1,fx*fy)])
+                        actual = rgb[(n*160*90+y*160+x)*3+c]
+                        if abs(actual-expected)>6:
+                            raise RuntimeError(f'Zoom export mismatch: {fps=} {point=} {zoom=} {n=} {actual=} {expected=}')
+print('PASS: patterned zoom export oracle at 25/30/50/60 FPS, asymmetric peaks and zoom 1/3/4.5/12')

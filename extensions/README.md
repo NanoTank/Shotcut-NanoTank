@@ -1,8 +1,8 @@
 # NanoTank-Erweiterungen
 
 Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.
-Aktuelle Entwicklungsphase: **SpeedZoom P0** (framegenauer A/B-Schnitt).
-Zoom, Blur, zusätzliche Kurven und Presets folgen erst nach der P0-Prüfung.
+Aktuelle Entwicklungsphase: **SpeedZoom P1** (sichtbarer zentrierter Zoom, Faktor 1–12).
+Blur, zusätzliche Kurven und Presets folgen später.
 Der vorhandene Übergang wird über die normalen Übergangseigenschaften bedient;
 es gibt keinen zusätzlichen Filter-Workflow.
 
@@ -70,14 +70,14 @@ Nur eine gewünschte AppImage im Glob belassen oder den Dateinamen ausdrücklich
 angeben. Normaler Mount-/Desktopstart und die Bedienung mit eigenen Testclips
 sind zusätzliche lokale Abnahmeschritte.
 
-## Bedienung von P0
+## Bedienung von P1
 
 1. Zwei Clips auf derselben Videospur überlappen.
 2. Übergangsregion auswählen und ihre normalen Eigenschaften öffnen.
-3. **SpeedZoom** auswählen und den Wechselpunkt ändern.
+3. **SpeedZoom** auswählen, Zoomfaktor und Wechselpunkt ändern.
 4. Bei Bedarf auf Dissolve, Cut oder einen vorhandenen Wipe zurückwechseln.
 
-P0 liefert einen harten Bildwechsel; es zeigt noch keinen Zoom. Der separate
+P1 zoomt zum Bildwechsel hinein und danach wieder heraus. Der separate
 Audioübergang bleibt bestehen. SpeedZoom wird im GPU-Modus oder bei fehlendem
 nativem Modul nicht zur Neuauswahl angeboten. Fehlende Module werden beim Öffnen
 eines entsprechenden Projekts als Fehler erkannt.

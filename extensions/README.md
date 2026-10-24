@@ -1,3 +1,61 @@
+# Aktuell: SpeedZoom P2 abgenommen, PR #3 zur Merge-Prüfung
+
+NanoTank hat die Review-AppImage mit eigenen Clips erfolgreich abgenommen.
+Keine weiteren Funktions-/Performanceänderungen. Fertige Quellen, Tests und
+Dokumentation gehören in PR #3; Merge ausschließlich durch NanoTank auf GitHub.
+
+Kubuntu: **Einstellungen → Player → „Alte Videoausgabe verwenden“** aktivieren
+und Shotcut neu starten. Der Eintrag kann noch “Use Old Video Output” heißen.
+Deutscher Katalog ist ladbar; neue SpeedZoom-Texte sind teilweise unübersetzt.
+Bedienung, Prüfnachweise und Paketdaten: [USER-REVIEW.md](docs/USER-REVIEW.md).
+Alle älteren Einträge darunter sind historisch.
+
+---
+
+# Aktuell: SpeedZoom-Reviewpaket bereit (24.10.2026)
+
+**Neue Funktionen vor Performanceoptimierung.** Begonnene einfache Optimierungen
+sind pixelidentisch abgeschlossen; weitere Performanceexperimente zurückgestellt.
+Funktionale Regression und AppImage-Prüfung bestanden. Genaues Paket,
+Prüfsumme, verbleibende Grenzen und isolierter Start:
+[USER-REVIEW.md](docs/USER-REVIEW.md).
+
+Clips überlappen → normale Eigenschaften → SpeedZoom. Keine Versionsauswahl;
+gentle/reference/extreme und Custom, Werte frei editierbar. Kein Merge/Release.
+Die folgenden Einträge sind historisch; aktuelle Testergebnisse stehen in STATUS.
+
+---
+
+# Aktuell: SpeedZoom ausschließlich mit freigegebenem AE-Warp (24.10.2026)
+
+Clips überlappen → normale Übergangseigenschaften → **SpeedZoom**.
+Keine Versionswahl. gentle/reference/extreme auswählen und Werte frei anpassen;
+weitere Werte unter Advanced. Neue Übergänge starten mit reference.
+Alte V1-Projekte werden zu Custom übernommen; die Bildwirkung ändert sich
+bewusst. Der Hinweis im Panel und PRODUCT-VISION.md beschreiben diese Migration.
+
+Native extreme-Bildwirkung ist visuell abgenommen. Referenz eingefroren,
+UI/Migration gezielt geprüft. Erste Messung und begrenzter nächster Plan:
+[AE-WARP-PERFORMANCE.md](docs/AE-WARP-PERFORMANCE.md). Noch keine größere
+Optimierung oder volle CI/AppImage-Matrix dieser Phase.
+Die folgenden älteren Bedien-/Buildberichte sind historisch.
+
+---
+
+# Aktuell: nativer AE-Warp-v2-Prüfstand (24.10.2026)
+
+Offline-v2 ist visuell freigegeben. In den normalen SpeedZoom-Eigenschaften
+**Style → AE Warp v2** wählen, dann gentle/reference/extreme; einzelne Werte
+sind danach frei änderbar (Custom). Weitere Parameter unter Advanced.
+Bestehende Projekte bleiben beim Legacy-Stil. Kein zusätzlicher Filter/Track.
+
+Kleiner isolierter nativer Stand gebaut; große Matrix/AppImage noch ausstehend.
+Vergleich: `build/ae-warp-native/index.html`. Details und tatsächliche
+Testnachweise stehen am Anfang von STATUS.md und SESSION-HANDOFF.md.
+Der folgende ältere P2-Text beschreibt Legacy, nicht die neue v2-Bildwirkung.
+
+---
+
 # NanoTank-Erweiterungen
 
 Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.

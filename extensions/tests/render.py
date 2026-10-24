@@ -1,182 +1,108 @@
 #!/usr/bin/python3
 # Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
-"""Real MLT/FFmpeg render oracle. Artifacts remain under build/render-test."""
-import argparse
-import json
-import math
-import os
+"""Real AE-Warp exports against the frozen native oracle; independently compare audio."""
+import argparse,json,os,subprocess,xml.etree.ElementTree as ET
 from pathlib import Path
-import subprocess
-import xml.etree.ElementTree as ET
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--bundle', type=Path)
-parser.add_argument('--build', type=Path, default=Path('build/local'))
-args = parser.parse_args()
-ROOT = Path(__file__).resolve().parents[2]
-BUNDLE = args.bundle.resolve() if args.bundle else None
-BUILD = (ROOT/args.build).resolve()
-WORK = ROOT/'build/render-package' if BUNDLE else ROOT/'build/render-local'
-WORK.mkdir(parents=True,exist_ok=True)
-env=dict(os.environ,MLT_REPOSITORY=str(BUNDLE/'lib/mlt-7' if BUNDLE else BUILD/'extensions/repository'),
-         MLT_DATA=str(BUNDLE/'share/mlt-7') if BUNDLE else '/usr/share/mlt-7',
-         MLT_PROFILES_PATH=str(BUNDLE/'share/mlt-7/profiles') if BUNDLE else '/usr/share/mlt-7/profiles',
-         QT_QPA_PLATFORM='offscreen',
-         XDG_CONFIG_HOME=str(ROOT/'appdata/render/config'),
-         XDG_DATA_HOME=str(ROOT/'appdata/render/data'),
-         XDG_CACHE_HOME=str(ROOT/'appdata/render/cache'))
-for name in ['LD_LIBRARY_PATH','QT_PLUGIN_PATH','QML2_IMPORT_PATH']:
-    env.pop(name,None)
-if BUNDLE:
-    env['LD_LIBRARY_PATH']=str(BUNDLE/'lib')
-    env['QT_PLUGIN_PATH']=str(BUNDLE/'lib/qt6')
-FFMPEG = str(BUNDLE/'ffmpeg') if BUNDLE else 'ffmpeg'
-MELT=BUNDLE/'bin/melt' if BUNDLE else Path('/usr/bin/melt')
-
-def run(args, **kwargs):
-    return subprocess.run([str(x) for x in args], check=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, **kwargs).stdout
-
-for name, color, frequency in [('a', 'red', 440), ('b', 'blue', 880)]:
-    run([FFMPEG, '-v', 'error', '-y', '-f', 'lavfi', '-i',
-         f'color=c={color}:s=160x90:r=25:d=2', '-f', 'lavfi', '-i',
-         f'sine=frequency={frequency}:sample_rate=48000:duration=2',
-         '-c:v', 'ffv1', '-c:a', 'pcm_s16le', WORK / f'{name}.mkv'])
-
-def render(service, point, frames=25, zoom=3, fps=25, blur=0, rgb=False):
-    tag = f'{service}-{point}-{frames}-{zoom}-{fps}-blur{blur}' + ('-rgb' if rgb else '')
-    mlt = ET.Element('mlt', producer='tractor')
-    ET.SubElement(mlt, 'profile', frame_rate_num=str(fps), frame_rate_den='1',
-                  width='160', height='90', progressive='1', sample_aspect_num='1',
-                  sample_aspect_den='1', display_aspect_num='16', display_aspect_den='9', colorspace='709')
-    for name in ['a', 'b']:
-        p = ET.SubElement(mlt, 'producer', id=name, **{'in': '0', 'out': str(frames-1)})
-        ET.SubElement(p, 'property', name='mlt_service').text = 'avformat'
-        ET.SubElement(p, 'property', name='threads').text = '1'
-        ET.SubElement(p, 'property', name='resource').text = str(WORK / f'{name}.mkv')
-    tractor = ET.SubElement(mlt, 'tractor', id='tractor', **{'in': '0', 'out': str(frames-1)})
-    for name in ['a', 'b']:
-        ET.SubElement(tractor, 'track', producer=name)
-    for kind in ['mix', service]:
-        t = ET.SubElement(tractor, 'transition', **{'in': '0', 'out': str(frames-1)})
-        props = {'a_track': '0', 'b_track': '1', 'mlt_service': kind}
-        props.update({'start': '-1', 'sum': '1'} if kind == 'mix' else {'switch_point': str(point), 'zoom': str(zoom), 'motion_blur': str(blur)})
-        for key, value in props.items():
-            ET.SubElement(t, 'property', name=key).text = value
-    path = WORK / f'{tag}.mlt'
-    ET.ElementTree(mlt).write(path)
-    output = WORK / f'{tag}.mkv'
-    with (WORK / f'{tag}-melt.log').open('wb') as log:
-        subprocess.run([str(MELT), str(path), '-consumer', f'avformat:{output}',
-                        'vcodec=ffv1', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'] + (['pix_fmt=bgra'] if rgb else []),
-                       env=env, stdin=subprocess.DEVNULL, stdout=log,
-                       stderr=subprocess.STDOUT, check=True, timeout=45)
-    rgb = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
-    audio = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:a:0', '-f', 's16le', '-'])
-    if len(rgb) != frames * 160 * 90 * 3:
-        raise RuntimeError(f'Wrong frame count: {tag}: {len(rgb)}')
-    return rgb, audio
-
-baseline, baseline_audio = render('luma', 0.5)
-results = []
-for frames in [1, 2, 3, 24, 25]:
-    for point in [0.0, 0.2, 0.5, 0.8, 1.0]:
-        rgb, audio = render('speedzoom_transition', point, frames)
-        k = 0 if frames == 1 else 1 if frames == 2 else max(1, min(frames-2, math.floor(point*(frames-1)+0.5)))
-        for n in range(frames):
-            offset = (n * 160 * 90 + 45 * 160 + 80) * 3
-            red, green, blue = rgb[offset:offset+3]
-            correct = blue > 200 and red < 30 if n >= k else red > 200 and blue < 30
-            if not correct:
-                raise RuntimeError(f'{frames=} {point=} {n=} {k=}: unexpected pixel {(red,green,blue)}')
-        if frames == 25 and audio != baseline_audio:
-            raise RuntimeError('Video transition changed independent mix audio')
-        if frames > 2 and not any(audio):
-            raise RuntimeError('Rendered audio is silent')
-        results.append({'frames': frames, 'switch_point': point, 'first_b': k})
-print(f'PASS: {len(results)} real FFV1/PCM renders; frame-exact A/B; audio equals luma/mix baseline')
-(WORK / 'results.json').write_text(json.dumps(results, indent=2)+'\n')
-
-if not BUNDLE:
-    run([BUILD/'extensions/extension_graph', BUILD/'extensions/repository', WORK], env=env)
-    outputs = []
-    for kind in ['luma','speed']:
-        output = WORK/f'graph-{kind}.mkv'
-        run([MELT, WORK/f'graph-{kind}.mlt', '-consumer', f'avformat:{output}',
-             'vcodec=ffv1','acodec=pcm_s16le','real_time=-1','threads=1'],env=env,timeout=45)
-        audio = run([FFMPEG,'-v','error','-i',output,'-map','0:a:0','-f','s16le','-'])
-        outputs.append(audio)
-    if outputs[0] != outputs[1] or not any(outputs[1]):
-        raise RuntimeError('Replacing the video service changed mix audio')
-    print('PASS: real playlist mix, XML clone, service replacement and export preserve audio byte-for-byte')
-
-# Patterned export oracle: a smooth RGB ramp reveals the centered crop/scale.
-# Both inputs use the same pattern; the earlier colored cases prove clip selection.
-ppm = WORK / 'ramp.ppm'
-ppm.write_bytes(b'P6\n160 90\n255\n' + bytes(
-    value for y in range(90) for x in range(160)
-    for value in (x, y*2, (x+y)//2)))
-for name, frequency in [('a',440),('b',880)]:
-    run([FFMPEG, '-v','error','-y','-loop','1','-i',ppm,'-f','lavfi','-i',
-         f'sine=frequency={frequency}:sample_rate=48000:duration=2',
-         '-t','2','-r','25','-c:v','ffv1','-pix_fmt','yuv444p','-c:a','pcm_s16le', WORK/f'{name}.mkv'])
-for fps in [25,30,50,60]:
-    reference, _ = render('speedzoom_transition',0.5,13,1,fps)
-    for point, zoom in [(0.25,3),(0.5,12),(0.75,4.5)]:
-        rgb, _ = render('speedzoom_transition',point,13,zoom,fps)
-        peak = math.floor(point*12+0.5)
-        for n in range(13):
-            t = n/peak if n <= peak else (12-n)/(12-peak)
-            scale = 1+(zoom-1)*t*t
-            for y in range(4,86,9):
-                for x in range(4,156,11):
-                    sx = (x-79.5)/scale+79.5
-                    sy = (y-44.5)/scale+44.5
-                    x0,y0 = int(sx),int(sy)
-                    fx,fy = sx-x0,sy-y0
-                    for c in range(3):
-                        expected = sum(reference[(yy*160+xx)*3+c]*weight
-                            for xx,yy,weight in [(x0,y0,(1-fx)*(1-fy)),
-                            (x0+1,y0,fx*(1-fy)),(x0,y0+1,(1-fx)*fy),(x0+1,y0+1,fx*fy)])
-                        actual = rgb[(n*160*90+y*160+x)*3+c]
-                        if abs(actual-expected)>6:
-                            raise RuntimeError(f'Zoom export mismatch: {fps=} {point=} {zoom=} {n=} {actual=} {expected=}')
-print('PASS: patterned zoom export oracle at 25/30/50/60 FPS, asymmetric peaks and zoom 1/3/4.5/12')
-
-# Spatial peak transport is checked against a separate scalar reference. Use
-# lossless RGB on both sides; preserve the preceding YUV/P1 tests unchanged.
-# High contrast point/edge fixtures exercise long trails; a monotonic ramp can
-# legitimately produce no additional highlights after attenuation.
-ppm = WORK/'streak-detail.ppm'
-ppm.write_bytes(b'P6\n160 90\n255\n'+bytes(
-    value for y in range(90) for x in range(160)
-    for value in ((255,180,80) if (x%17<3 and y%19<3) else
-                  (20,160,255) if x in [85,86] and 37<y<53 else (3,5,8))))
-for name, frequency in [('a',440),('b',880)]:
-    run([FFMPEG,'-v','error','-y','-loop','1','-i',ppm,'-f','lavfi','-i',
-         f'sine=frequency={frequency}:sample_rate=48000:duration=2',
-         '-t','2','-r','25','-c:v','ffv1','-pix_fmt','bgra','-c:a','pcm_s16le',WORK/f'{name}.mkv'])
-from warp_reference import warp_reference
-blur_results = []
-for fps in [25,30,50,60]:
-    for point, zoom, strength in [(0.25,1,1),(0.25,3,0.6),(0.5,6,1),(0.75,12,1)]:
-        sharp, sharp_audio = render('speedzoom_transition',point,13,zoom,fps,0,rgb=True)
-        blurred, blurred_audio = render('speedzoom_transition',point,13,zoom,fps,strength,rgb=True)
-        assert sharp_audio == blurred_audio, 'Blur changed mix audio'
-        changed, maximum = 0, 0
-        for n in range(13):
-            frame = slice(n*160*90*3,(n+1)*160*90*3)
-            if n in [0,12] or zoom==1:
-                assert sharp[frame] == blurred[frame], f'Sharp endpoint changed: {fps=} {n=}'
-                continue
-            changed += sharp[frame] != blurred[frame]
-            expected = warp_reference(sharp[frame],160,90,n,13,point,zoom,strength,fps)
-            error = max(abs(a-b) for a,b in zip(expected,blurred[frame]))
-            maximum = max(maximum,error)
-            # Single precision coordinates, floor at each recursive pass and
-            # independent decode/MLT color conversion may differ by a few levels.
-            assert error <= 4, f'Spatial export mismatch {fps=} {point=} {zoom=} {n=} {error=}'
-        if zoom>1: assert changed>0, 'Streak has no visible pixel effect'
-        blur_results.append(dict(fps=fps,zoom=zoom,switch_point=point,motion_blur=strength,max_error=maximum))
-(WORK/'blur-results.json').write_text(json.dumps(blur_results,indent=2)+'\n')
-print('PASS: spatial streak export reference, sharp endpoints, unchanged audio at 25/30/50/60 FPS')
+ROOT=Path(__file__).resolve().parents[2]
+parser=argparse.ArgumentParser()
+parser.add_argument('--bundle',type=Path)
+parser.add_argument('--build',type=Path)
+parser.add_argument('--smoke-size',help='One five-frame extreme export, e.g. 1920x1080')
+args=parser.parse_args()
+bundle=args.bundle.resolve() if args.bundle else None
+build=(args.build or ROOT/('build/sdk' if bundle else 'build/local')).resolve()
+work=ROOT/('build/render-package' if bundle else 'build/render-local')
+if args.smoke_size:work=work.with_name(work.name+'-'+args.smoke_size)
+work.mkdir(parents=True,exist_ok=True)
+(work/'results.json').write_text('[]\n')
+ffmpeg=bundle/'ffmpeg' if bundle else Path('/usr/bin/ffmpeg')
+melt=bundle/'bin/melt' if bundle else Path('/usr/bin/melt')
+module=bundle/'lib/mlt-7' if bundle else build/'extensions'
+repository=module if bundle else build/'extensions/repository'
+env=dict(os.environ,MLT_REPOSITORY=str(repository),MLT_DATA=str(bundle/'share/mlt-7') if bundle else '/usr/share/mlt-7',MLT_PROFILES_PATH=str(bundle/'share/mlt-7/profiles') if bundle else '/usr/share/mlt-7/profiles',QT_QPA_PLATFORM='offscreen',XDG_CONFIG_HOME=str(ROOT/'appdata/warp-render/config'),XDG_DATA_HOME=str(ROOT/'appdata/warp-render/data'))
+for key in ('LD_LIBRARY_PATH','QT_PLUGIN_PATH','QML2_IMPORT_PATH','QML_IMPORT_PATH'):env.pop(key,None)
+if bundle:
+ env['LD_LIBRARY_PATH']=str(bundle/'lib')
+ env['QT_PLUGIN_PATH']=str(bundle/'lib/qt6')
+ env['QML2_IMPORT_PATH']=str(bundle/'lib/qml')
+# The portable launcher computes paths using host readlink/dirname before it
+# installs its own library path. Do not expose bundled libsystemd to those tools.
+ffmpeg_env=dict(env);ffmpeg_env.pop('LD_LIBRARY_PATH',None)
+if not bundle:ffmpeg_env=env
+version=subprocess.check_output([str(ffmpeg),'-version'],env=ffmpeg_env)
+(work/'ffmpeg-version.txt').write_bytes(version)
+def run(command,**kwargs):
+ command=list(map(str,command))
+ return subprocess.run(command,env=ffmpeg_env if command[0]==str(ffmpeg) else env,check=True,stdin=subprocess.DEVNULL,**kwargs)
+def decode(path,kind):
+ command=[ffmpeg,'-v','error','-i',path]
+ command+=['-map','0:v:0','-pix_fmt','rgba','-f','rawvideo','-'] if kind=='video' else ['-map','0:a:0','-f','s16le','-']
+ return subprocess.check_output(list(map(str,command)),env=ffmpeg_env)
+presets=json.loads((ROOT/'extensions/tests/approved-warp-v2/manifest.json').read_text())['presets']
+w,h=map(int,args.smoke_size.split('x')) if args.smoke_size else (160,90)
+assert w>0 and h>0
+framebytes=w*h*4
+fps_values=(30,) if args.smoke_size else (25,30,50,60)
+source_duration=5/30 if args.smoke_size else 2
+source_cache={};audio_cache={}
+for fps in fps_values:
+ for side in ('a','b'):
+  target=work/f'{side}-{fps}.mkv'
+  run([ffmpeg,'-v','error','-y','-f','lavfi','-i',f'{"testsrc2" if side=="a" else "testsrc"}=size={w}x{h}:rate={fps}:duration={source_duration}','-f','lavfi','-i',f'sine=frequency={440 if side=="a" else 880}:sample_rate=48000:duration={source_duration}','-c:v','ffv1','-pix_fmt','bgra','-c:a','pcm_s16le',target])
+  source_cache[fps,side]=decode(target,'video')
+def export(name,fps,count,point,properties,service='speedzoom_transition'):
+ root=ET.Element('mlt',producer='tractor')
+ ET.SubElement(root,'profile',frame_rate_num=str(fps),frame_rate_den='1',width=str(w),height=str(h),progressive='1',sample_aspect_num='1',sample_aspect_den='1',display_aspect_num='16',display_aspect_den='9',colorspace='709')
+ for side in ('a','b'):
+  producer=ET.SubElement(root,'producer',id=side,**{'in':'0','out':str(count-1)})
+  for k,v in {'mlt_service':'avformat','resource':str(work/f'{side}-{fps}.mkv'),'threads':'1'}.items():ET.SubElement(producer,'property',name=k).text=v
+ tractor=ET.SubElement(root,'tractor',id='tractor',**{'in':'0','out':str(count-1)})
+ for side in ('a','b'):ET.SubElement(tractor,'track',producer=side)
+ for kind in ('mix',service):
+  t=ET.SubElement(tractor,'transition',**{'in':'0','out':str(count-1)})
+  props=dict(mlt_service=kind,a_track='0',b_track='1')
+  props.update(dict(start='-1',sum='1') if kind=='mix' else dict(switch_point=str(point),**properties))
+  for k,v in props.items():ET.SubElement(t,'property',name=k).text=str(v)
+ xml=work/f'{name}.mlt';ET.ElementTree(root).write(xml)
+ target=work/f'{name}.mkv'
+ with (work/f'{name}.log').open('wb') as log:
+  run([melt,xml,'-consumer',f'avformat:{target}','vcodec=ffv1','pix_fmt=bgra','acodec=pcm_s16le','real_time=-1','threads=1'],stdout=log,stderr=subprocess.STDOUT,timeout=45)
+ video=decode(target,'video');audio=decode(target,'audio')
+ assert len(video)==count*framebytes,(name,'incomplete video',len(video))
+ assert audio,(name,'missing audio samples')
+ # The normal MLT baseline may emit silence for one/two-frame source windows.
+ # Require exact baseline identity there; longer tone fixtures must be audible.
+ if count>2:assert any(audio),(name,'silent audio')
+ return video,audio
+def properties(settings):return dict(warp_style='ae-warp-v2',speedzoom_version='2',**{'warp_'+k:v for k,v in settings.items() if k not in ('switch','tile_extent')})
+cases=[]
+for fps in fps_values:
+ count=round(fps*26/30)
+ for name,settings in presets.items():cases.append((f'{fps}-{name}',fps,count,.5,properties(settings)))
+ custom=dict(presets['reference'],a_start=.8,a_end=6,b_start=.2,b_end=1.2,blur=.6,warp=.7,edge='clamp')
+ cases.append((f'{fps}-custom',fps,count,.25,properties(custom)))
+for count in (1,2,3):cases.append((f'short-{count}',30,count,.5,properties(presets['extreme'])))
+for point in (0,1):cases.append((f'switch-{point}',30,26,point,properties(presets['reference'])))
+for blur in (0,.85):cases.append((f'migrate-{blur}',30,26,.75,dict(speedzoom_version=1,zoom=4.5,motion_blur=blur)))
+if args.smoke_size:cases=[('30-extreme',30,5,.5,properties(presets['extreme']))]
+results=[]
+for name,fps,count,point,props in cases:
+ key=fps,count
+ if key not in audio_cache:
+  _,audio_cache[key]=export(f'audio-baseline-{fps}-{count}',fps,count,point,{},'luma')
+ video,audio=export(name,fps,count,point,props)
+ assert audio==audio_cache[key],(name,'video transition changed audio')
+ rawpaths=[work/f'oracle-{side}.rgba' for side in ('a','b','output')]
+ for side,path in zip(('a','b'),rawpaths):path.write_bytes(source_cache[fps,side][:count*framebytes])
+ command=[build/'extensions/extension_warp_oracle',module,w,h,count,*rawpaths,f'switch_point={point}']+[f'{k}={v}' for k,v in props.items()]
+ # The driver defaults to explicit v2; clear that marker for legacy fixtures.
+ if 'warp_style' not in props:command.append('warp_style=legacy')
+ run(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=45)
+ expected=rawpaths[2].read_bytes();assert len(expected)==len(video)
+ maximum=max(abs(a-b) for a,b in zip(expected,video))
+ assert maximum<=1,(name,'frozen export oracle mismatch',maximum)
+ for path in rawpaths:path.unlink()
+ results.append(dict(name=name,fps=fps,frames=count,switch=point,max_channel_error=maximum,audio_identical=True))
+ (work/'results.json').write_text(json.dumps(results,indent=2)+'\n')
+ print('PASS',name,'frozen oracle max',maximum,'audio identical',flush=True)
+print('PASS:',len(results),'real moving-video/audio exports;',w,'x',h,'FPS',fps_values,flush=True)

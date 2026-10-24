@@ -1,3 +1,72 @@
+# Aktuelle technische Grenze: Funktionalität vor Performance (24.10.2026)
+
+Zwei kleine pixelidentische Optimierungen sind abgeschlossen. warp_job hält
+48 vorberechnete Sample-Metadaten (Levelzeiger, Skala, Mixgewichte). Bildzentrum
+und Koordinatensummen werden wiederverwendet. fmod wird nur außerhalb der ersten
+positiven Spiegelperiode aufgerufen; dieselbe Reflexions-/Rundungsfolge bleibt.
+Kein globaler Cache, keine reziproken Näherungen, keine neuen Matheflags oder
+geänderten Shutter-/Mipmap-/Presetwerte. Weiterhin acht disjunkte Zeilenslices.
+Weitere Thread-/CUDA-/Performanceexperimente sind ausdrücklich zurückgestellt.
+
+V2-Regression verwendet den eingefrorenen nativen Renderer als separates Oracle:
+182 Frames je Änderung, Rand-/Alpha-/Seekfälle, echte Exporte aller Presets,
+Custom und Migration bei 25/30/50/60 FPS; Audio gegen normale Mix-Baseline.
+Gepackte Anwendung und echte JobQueue ebenfalls geprüft. AppImage-Provenienz
+enthält einen Quellfingerabdruck für dirty Review-Builds; Paketname enthält ihn.
+Keine privaten Identitätsdaten oder Quellclips. Details in USER-REVIEW.md.
+
+---
+
+# SpeedZoom ausschließlich AE-Warp (24.10.2026, aktuelle Entscheidung)
+
+Native extreme-Bildwirkung freigegeben. Keine Versionswahl mehr; der einzige
+Produktionsrenderer ist warp_v2.c, dessen Mathematik unverändert bleibt.
+Die Property `warp_style=ae-warp-v2` bleibt interne Formatkennung, keine UI-Wahl.
+Neue Dienste haben speedzoom_version=2. Neue UI-Übergänge verwenden reference.
+
+warp_v2_read_settings() ist die gemeinsame zustandslose Auflösung für Renderer
+und UI. Alte Version/zoom/motion_blur ohne aufgelöste V2-Werte ergeben Migration
+v1-to-v2-1: A 1→Zoom, B 1/Zoom→1, Blur übernommen, übrige reference-Werte.
+Vorhandene V2-Properties haben Vorrang. readState liefert kanonische V2-Werte,
+Custom und Herkunftskennung; applyState speichert sie über den normalen Undo-/
+XML-Pfad. Nur lesendes Öffnen verändert keine Datei und keinen Live-Dienst.
+Die frühere Zusage bytegleicher V1-Ausgabe ist durch die ausdrückliche neue
+Produktentscheidung ersetzt; UI und Produktvision benennen geänderte Bildwirkung.
+
+Dependency-Audit: alte Bildfunktionen waren dateilokal, keine externen Aufrufer.
+Produktions-Legacy-Code entfernt. Altes Timing und historische Pixeltestquellen
+bleiben erhalten, aber die alte P1-/P2-Pixelwirkung ist kein aktueller CTest-Vertrag.
+Neuer unabhängiger Vertrag gegen eingefrorenen Renderer inklusive Migration.
+
+Referenzsicherung und nächste Performancegrenze: AE-WARP-PERFORMANCE.md.
+Die folgenden Einträge sind historische Entscheidungen und wurden hier ersetzt.
+
+---
+
+# Native AE-Warp-v2: Integrationsentscheidung (24.10.2026)
+
+Die in PRODUCT-VISION.md dokumentierte visuelle Prototypfreigabe ist erteilt.
+`warp_style=ae-warp-v2` aktiviert den portierten Renderer; ohne diese Kennung
+bleibt Legacy unverändert. `warp_*`-Properties speichern aufgelöste Einstellungen,
+`warp_preset` ist nur die UI-Kennung gentle/reference/extreme/custom. Der bestehende
+State-/Undo-/XML-Pfad trägt alle Properties; Presetwahl ist ein einzelner Befehl.
+Dauer bleibt In/Out, Wechselpunkt bleibt `switch_point`. UI im normalen
+LumaMixTransition-Panel, keine zusätzlichen Filter/Spuren/externen Fenster.
+
+`warp_v2.c` übernimmt Settings-Kurven, 48 Samples, Premultiplied-Float-Mipmaps und
+kalibriertes Linsenmodell des akzeptierten Python-v2. Quellen bleiben unverändert;
+MLT liefert das aktuelle bewegte Quellframe. Die Belichtungsintegration betrifft
+wie im Prototyp die Transformation, ohne neue Quellzeit-Seeks. Das optische
+Linsenmodell und die Shutter-Phase sind die akzeptierten Prototypwerte, keine
+Behauptung über Adobes interne Implementierung. Randspiegelung virtuell;
+Mipmaps je Frame lokal. Zunächst Referenztreue, noch keine Performancegarantie.
+
+Native PNG-Parität <=1/255 und kleiner echter bewegter Videoexport geprüft;
+Details, Grenzen, Logs und nächster manueller Prüfschritt im aktuellen STATUS.
+Die folgenden P2-Abschnitte beschreiben den weiterhin vorhandenen Legacy-Code.
+
+---
+
 # Fork-Architektur und Buildentscheidungen
 
 ## Ausgangsbasis

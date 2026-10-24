@@ -1,5 +1,7 @@
+// Copyright (C) 2026 NanoTank.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "extensions/transitions/videotransition.h"
+#include "extensions/mlt/speedzoom/warp_v2.h"
 #include <MltField.h>
 #include <MltService.h>
 #include <MltTractor.h>
@@ -32,6 +34,26 @@ State readState(Mlt::Producer &producer)
         if (value && !key.startsWith('_') && key != "mlt_service" && key != "mlt_type"
             && key != "in" && key != "out" && key != "a_track" && key != "b_track")
             state.properties.insert(key, QString::fromUtf8(value));
+    }
+    if (state.service == "speedzoom_transition") {
+        mlt_properties properties = MLT_TRANSITION_PROPERTIES(video->get_transition());
+        warp_snapshot snapshot = {};
+        const bool migrated = warp_v2_is_legacy(properties);
+        warp_v2_read_settings(properties, &snapshot);
+        state.properties["warp_style"] = "ae-warp-v2";
+        state.properties["speedzoom_version"] = "2";
+        if (migrated) {
+            state.properties["warp_migration"] = "v1-to-v2-1";
+            state.properties["warp_preset"] = "custom";
+        } else if (!state.properties.contains("warp_preset")) {
+            state.properties["warp_preset"] = state.properties.contains("warp_a_start")
+                                                  ? "custom"
+                                                  : "reference";
+        }
+        for (int i = 0; i < WARP_PARAMETER_COUNT; ++i)
+            state.properties[QStringLiteral("warp_%1").arg(warp_parameters[i].key)]
+                = QString::number(snapshot.values[i], 'g', 15);
+        state.properties["warp_edge"] = snapshot.mirror ? "mirror" : "clamp";
     }
     return state;
 }

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 NanoTank.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "extensions/transitions/videotransition.h"
 #include <Mlt.h>
@@ -50,12 +51,20 @@ int main(int argc, char **argv)
         speed.service = "speedzoom_transition";
         speed.properties["switch_point"] = "0.2";
         speed.properties["speedzoom_version"] = "1";
+        speed.properties["zoom"] = "4.5";
+        speed.properties["motion_blur"] = "0.85";
         QUndoStack undo;
         auto apply = [&](const Extensions::State &s) {
             return Extensions::applyState(parent, profile, s);
         };
         undo.push(new Extensions::ChangeCommand(apply, normal, speed));
         assert(Extensions::readState(parent).service == speed.service);
+        const auto migrated = Extensions::readState(parent);
+        assert(migrated.properties.value("warp_migration") == "v1-to-v2-1");
+        assert(migrated.properties.value("warp_style") == "ae-warp-v2");
+        assert(migrated.properties.value("warp_a_end").toDouble() == 4.5);
+        assert(qAbs(migrated.properties.value("warp_b_start").toDouble() - 1 / 4.5) < 1e-14);
+        assert(migrated.properties.value("warp_blur").toDouble() == .85);
         undo.undo();
         assert(Extensions::readState(parent).service == "luma");
         undo.redo();
@@ -109,7 +118,18 @@ int main(int argc, char **argv)
         const auto state = Extensions::readState(loaded);
         assert(state.service == speed.service && state.properties.value("switch_point") == "0.2");
         assert(Extensions::applyState(loaded, profile, normal));
+        assert(state.properties.value("warp_migration") == "v1-to-v2-1");
+        assert(state.properties.value("warp_preset") == "custom");
         assert(Extensions::applyState(loaded, profile, state));
+        const auto canonical = Extensions::readState(loaded);
+        assert(canonical.properties == state.properties);
+        Mlt::Consumer migratedXml(profile, "xml", "string");
+        migratedXml.set("store", "shotcut");
+        migratedXml.connect(loaded);
+        migratedXml.start();
+        Mlt::Producer reloaded(profile, "xml-string", migratedXml.get("string"));
+        assert(reloaded.is_valid());
+        assert(Extensions::readState(reloaded).properties == canonical.properties);
         // Existing model trim functions set all transition in/out points this way.
         auto resized = Extensions::videoTransition(loaded);
         resized->set_in_and_out(0, 9);

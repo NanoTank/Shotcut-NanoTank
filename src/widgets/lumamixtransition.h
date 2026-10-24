@@ -80,6 +80,11 @@ private:
     int m_maxStockIndex;
 #ifdef SHOTCUT_OWN_EXTENSIONS
     int m_speedZoomIndex;
+    class QComboBox *m_warpPreset;
+    class QComboBox *m_warpEdge;
+    QWidget *m_warpPanel;
+    class QLabel *m_warpMigration;
+    QList<class QDoubleSpinBox *> m_warpControls;
 #endif
     ProducerPreviewWidget *m_preview;
     Mlt::Producer m_previewProducer;

@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <sys/resource.h>
 #endif
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDomDocument>
 #include <QDoubleSpinBox>
@@ -155,26 +156,124 @@ void speedzoomSelfTest(MainWindow *window)
             require(state().properties.value("switch_point").toDouble() == 0.5, "undo switch point");
             window->undoStack()->redo();
             require(state().properties.value("switch_point").toDouble() == 0.2, "redo switch point");
-            auto zoom = widget->findChild<QDoubleSpinBox *>("speedZoomFactor");
+            require(!widget->findChild<QComboBox *>("warpStyle"), "no version selector");
+            auto presets = widget->findChild<QComboBox *>("warpPreset");
+            require(presets && presets->currentIndex() == 1, "reference default preset");
+            for (int index : {0, 2, 1}) {
+                const auto before = state();
+                require(QMetaObject::invokeMethod(presets,
+                                                  "activated",
+                                                  Qt::DirectConnection,
+                                                  Q_ARG(int, index)),
+                        "choose preset");
+                const auto after = state();
+                require(after.properties.value("warp_a_end").toDouble()
+                            == (index == 0   ? 1.8
+                                : index == 2 ? 8
+                                             : 3),
+                        "preset A geometry");
+                require(after.properties.value("warp_b_start").toDouble()
+                            == (index == 0   ? .65
+                                : index == 2 ? .125
+                                             : .25),
+                        "preset B geometry");
+                require(after.properties.value("switch_point").toDouble() == .2,
+                        "preset keeps overlap switch");
+                window->undoStack()->undo();
+                require(state().properties == before.properties, "atomic preset undo");
+                window->undoStack()->redo();
+                require(state().properties == after.properties, "atomic preset redo");
+            }
+            auto zoom = widget->findChild<QDoubleSpinBox *>("warp_a_end");
             require(zoom && zoom->value() == 3.0, "default zoom");
             zoom->setValue(4.5);
             require(QMetaObject::invokeMethod(zoom, "editingFinished", Qt::DirectConnection),
                     "edit zoom");
-            require(state().properties.value("zoom").toDouble() == 4.5, "zoom persisted");
+            require(state().properties.value("warp_a_end").toDouble() == 4.5, "zoom persisted");
             window->undoStack()->undo();
-            require(state().properties.value("zoom").toDouble() == 3.0, "undo zoom");
+            require(state().properties.value("warp_a_end").toDouble() == 3.0, "undo zoom");
             window->undoStack()->redo();
-            require(state().properties.value("zoom").toDouble() == 4.5, "redo zoom");
-            auto blur = widget->findChild<QDoubleSpinBox *>("speedZoomBlur");
-            require(blur && blur->value() == 60.0, "default motion blur");
-            blur->setValue(85.0);
+            require(state().properties.value("warp_a_end").toDouble() == 4.5, "redo zoom");
+            auto blur = widget->findChild<QDoubleSpinBox *>("warp_blur");
+            require(blur && blur->value() == 1.0, "default motion blur");
+            blur->setValue(.85);
             require(QMetaObject::invokeMethod(blur, "editingFinished", Qt::DirectConnection),
                     "edit blur");
-            require(state().properties.value("motion_blur").toDouble() == 0.85, "blur persisted");
+            require(state().properties.value("warp_blur").toDouble() == 0.85, "blur persisted");
             window->undoStack()->undo();
-            require(state().properties.value("motion_blur").toDouble() == 0.6, "undo blur");
+            require(state().properties.value("warp_blur").toDouble() == 1.0, "undo blur");
             window->undoStack()->redo();
-            require(state().properties.value("motion_blur").toDouble() == 0.85, "redo blur");
+            require(state().properties.value("warp_blur").toDouble() == 0.85, "redo blur");
+            if (qEnvironmentVariableIsSet("SPEEDZOOM_WARP_SELFTEST")) {
+                require(!widget->findChild<QComboBox *>("warpStyle"), "no version selector");
+                require(!widget->findChild<QDoubleSpinBox *>("speedZoomFactor")
+                            && !widget->findChild<QDoubleSpinBox *>("speedZoomBlur"),
+                        "no legacy controls");
+                auto preset = widget->findChild<QComboBox *>("warpPreset");
+                auto aEnd = widget->findChild<QDoubleSpinBox *>("warp_a_end");
+                require(preset && aEnd, "warp properties controls");
+                require(state().properties.value("warp_style") == "ae-warp-v2",
+                        "only warp algorithm");
+                for (int index : {0, 2, 1}) {
+                    QMetaObject::invokeMethod(preset,
+                                              "activated",
+                                              Qt::DirectConnection,
+                                              Q_ARG(int, index));
+                    require(state().properties.value("warp_a_end").toDouble()
+                                == (index == 0   ? 1.8
+                                    : index == 2 ? 8
+                                                 : 3),
+                            "preset geometry");
+                    require(state().properties.value("switch_point").toDouble() == .2,
+                            "preset preserves switch");
+                }
+                aEnd->setValue(4.25);
+                require(state().properties.value("warp_a_end").toDouble() == 4.25,
+                        "immediate custom parameter");
+                require(preset->currentIndex() == 3, "custom indicator");
+                window->undoStack()->undo();
+                require(aEnd->value() == 3 && preset->currentIndex() == 1, "undo restores preset");
+                window->undoStack()->redo();
+                require(aEnd->value() == 4.25, "redo restores custom");
+                const auto file = qEnvironmentVariable("SPEEDZOOM_SELFTEST_OUTPUT");
+                require(!file.isEmpty() && window->saveXML(file, false), "save warp project");
+                window->setWindowModified(false);
+                require(window->open(file), "reopen warp project");
+                QTimer::singleShot(500, window, [window, file, track]() {
+                    try {
+                        auto info = window->timelineDock()->model()->getClipInfo(track, 1);
+                        require(info && info->producer, "reopened warp transition");
+                        auto parent = info->producer->parent();
+                        const auto state = Extensions::readState(parent);
+                        require(state.properties.value("warp_style") == "ae-warp-v2"
+                                    && state.properties.value("warp_a_end").toDouble() == 4.25
+                                    && state.properties.value("warp_preset") == "custom",
+                                "warp XML round trip");
+                        auto widget = qobject_cast<LumaMixTransition *>(
+                            window->loadProducerWidget(info->producer));
+                        require(widget, "reopened warp properties");
+                        require(widget->findChild<QDoubleSpinBox *>("warp_a_end")->value() == 4.25,
+                                "reopened warp UI");
+                        require(QMetaObject::invokeMethod(widget,
+                                                          "startPreview",
+                                                          Qt::DirectConnection),
+                                "warp preview starts");
+                        widget->stopPreview();
+                        QFile marker(file + ".warp-passed");
+                        require(marker.open(QIODevice::WriteOnly), "warp success marker");
+                        marker.write(
+                            "PASS: native warp properties/presets/custom/undo/XML/preview\n");
+                        qInfo("PASS: focused native warp UI integration");
+                        window->setWindowModified(false);
+                        QCoreApplication::exit(0);
+                    } catch (const std::exception &error) {
+                        qCritical("Warp selftest failed: %s", error.what());
+                        window->setWindowModified(false);
+                        QCoreApplication::exit(2);
+                    }
+                });
+                return;
+            }
             // Exercise real viewport clicks after scrolling, including layout changes
             // and command refreshes. A type change must not move the click target.
             auto panel = widget->findChild<QWidget *>("speedZoomPanel");
@@ -283,9 +382,11 @@ void speedzoomSelfTest(MainWindow *window)
                     require(state.service == "speedzoom_transition", "reopened native service");
                     require(state.properties.value("switch_point").toDouble() == 0.2,
                             "reopened native parameters");
-                    require(state.properties.value("zoom").toDouble() == 4.5, "reopened zoom");
-                    require(state.properties.value("motion_blur").toDouble() == 0.85,
-                            "reopened blur");
+                    require(state.properties.value("warp_a_end").toDouble() == 4.5, "reopened zoom");
+                    require(state.properties.value("warp_preset") == "custom"
+                                && state.properties.value("warp_style") == "ae-warp-v2",
+                            "reopened custom preset and algorithm");
+                    require(state.properties.value("warp_blur").toDouble() == 0.85, "reopened blur");
                     window->setWindowModified(false);
                     queueExportTests(window, file);
                 } catch (const std::exception &error) {

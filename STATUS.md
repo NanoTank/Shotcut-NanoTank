@@ -1,3 +1,192 @@
+# SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
+
+NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:
+Effekt funktioniert, Bildqualität freigegeben. Die native extreme-Abnahme und
+vereinfachte Bedienung sind bestätigt. Keine weitere Funktions-/Performancearbeit.
+Merge nach main ausschließlich durch NanoTank auf GitHub; kein automatischer Merge.
+
+**Bekannte Kubuntu-Grenze:** Für dieses Review-Paket ist unter
+Einstellungen → Player **„Alte Videoausgabe verwenden“ / “Use Old Video Output”**
+erforderlich; anschließend Shotcut neu starten. Neue Videoausgabe nicht als
+funktionsfähig/behoben ausweisen. Produktive Einstellungen werden nicht verändert.
+
+**Deutsche Sprache geprüft:** Der enthaltene shotcut_de.qm-Katalog lädt auch mit
+de_DE-Fallback. „Übergang“ und „Vorschau“ werden deutsch angezeigt. Neue SpeedZoom-
+Texte (Preset, Custom, Advanced, Skalen/Blur) und Use Old Video Output fehlen im
+Katalog und fallen auf Englisch zurück. Keine vollständige deutsche Übersetzung
+behaupten; diese Prüfung verändert weder Algorithmus noch Oberfläche.
+Lokaler Nachweis: build/ae-warp-german-check.json.
+
+Fertiger Umfang: ein nativer AE-Warp-Algorithmus als SpeedZoom; reference als
+Standard, gentle/extreme/Custom, frei editierbare Parameter, normale Clipüberlappung,
+Undo/Redo und XML-Persistenz. Dokumentierte V1→V2-Custom-Migration mit geänderter
+Bildwirkung. Transform-Shutter (48 Samples), Linse, virtuelle Ränder, Alpha und
+kleine bytegleiche Optimierungen; keine Streak-Schicht und kein Crossfade.
+
+Tatsächliche technische Nachweise: je Optimierung 182 RGBA-Frames bytegleich;
+8/8 native Tests lokal und im SDK; 23 Paketexporte bei 25/30/50/60 FPS plus
+HD-/4K-Smokes pixelidentisch zum eingefrorenen Oracle, Audio bytegleich zur
+Luma/Mix-Baseline. Gepackte Qt-Anwendung/JobQueue normal und low vollständig
+geprüft, ASan/UBSan/LSan separat auf Host bestanden. Details in USER-REVIEW.md.
+Host-MLT 7.36.1 hat weiterhin den bekannten Kurzexport-Timeout; Paket-MLT 7.41
+bestand separat. Keine Echtzeitgarantie, keine Thread-/CUDA-Experimente.
+
+Alle fertigen Projektquellen, Testquellen und Dokumentation werden gemeinsam auf
+feature/speedzoom-p2 veröffentlicht. Builddaten, Medien, AppImages, Appdaten und
+private Quellen bleiben ignoriert und außerhalb von Git. Autor/Committer nur
+NanoTank <2279938+NanoTank@users.noreply.github.com>.
+
+PR: https://github.com/NanoTank/shotcut/pull/3.
+Aktuellen Remote-CI-Status und Mergefähigkeit auf dem veröffentlichten PR prüfen;
+lokale Erfolge sind kein vorweggenommener GitHub-CI-Erfolg. Der folgende Verlauf
+ist historisch und ersetzt diese abgeschlossene Benutzerabnahme nicht.
+
+---
+
+# Funktionalität vor Performance – Reviewstand bereit (24.10.2026)
+
+Verbindlich: **Neue Funktionen vor Performanceoptimierung.** Weitere Thread-
+Benchmarks/CUDA/aufwendige Performanceexperimente zurückgestellt; keine neuen
+Algorithmen oder Presetänderungen. Produktvision entsprechend aktualisiert.
+
+- Begonnene einfache Optimierungen abgeschlossen: Sample-Metadaten vorberechnen,
+  Koordinatensummen/Zentrum wiederverwenden, unnötiges fmod vermeiden. Je Änderung
+  alle 182 RGBA-Frames bytegleich zur eingefrorenen nativen Referenz. Samplezahl,
+  Mipmaps, Shutter, Linse und Presets unverändert. Kleine Medianmessung zeigt
+  rund 36–43 % kürzere Kernel-Wandzeit; keine weitere Optimierung begonnen.
+- Native Regression lokal und gepinntes SDK jeweils 8/8. ASan/UBSan/LSan separat
+  auf Host bestanden. Paket: 23 reale Video/Audio-Fälle bei 25/30/50/60 FPS,
+  zusätzlich HD/4K-Smokes: 0 Kanalabweichung zum eingefrorenen Oracle und Audio
+  bytegleich zur Luma/Mix-Baseline. Details/fehlgeschlagene Vorläufe unten verlinkt.
+- Vollständiger echter AppImage-Anwendungstest bestanden: Presets/Custom,
+  Undo/Redo, stabile UI, beidseitiges Trimmen/Wiederherstellen, Save/Reopen,
+  Vorschau und 75-Frame-Export. JobQueue normal/low nice 0/3, vollständiges Video
+  und identisches PCM. appdata/application-test-crl4qy0t/ mit frischem Marker.
+- Review-AppImage: out/Shotcut-NanoTank-01d9028f-wip-d65102ad-x86_64.AppImage
+  SHA-256: d2a596dba6ed11f3abe436b0a27a3bb68cdc04565aa224cd0eba66a85d0652a1
+  Quellstand dirty=true, HEAD 01d9028f; Quellfingerabdruck im Manifest.
+  Nicht nur der alte Commitinhalt. Kein Commit/Push/Remote-CI/Merge/Release.
+- Host-MLT-7.36.1-Kurzexport-Timeout bleibt offen; nicht durch Wiederholen als
+  behoben deklarieren. Getestetes Paket verwendet getrennt MLT 7.41.
+- Neue V2-Export-/Review-Tests ersetzen alte V1-Bildannahmen. FFmpeg-Launcher-
+  Umgebung und kurze Audio-Fixtures korrekt abgegrenzt; fehlerhafte Erstläufe
+  ausdrücklich kein Erfolg. Testquellen und bestehender WIP erhalten.
+
+Einstieg zur Benutzerprüfung: extensions/docs/USER-REVIEW.md.
+Vergleichsseite: build/ae-warp-review/index.html.
+Paket-/Payloadnachweis: build/ae-warp-review/package-verification.json.
+Weitere Optimierung zurückgestellt; nächste Freigabe durch NanoTank nach eigener
+Prüfung des konkreten Review-Pakets. Produktive Installation unverändert.
+
+---
+
+# SpeedZoom: native Abnahme, ein Algorithmus, Performanceplan (24.10.2026)
+
+NanoTank hat extreme mit eigenen bewegten Clips und vollständigem Export visuell
+freigegeben. Keine gestalterischen Änderungen. Neue Produktentscheidung:
+**nur AE-Warp als SpeedZoom**, ohne Versions-/Stilauswahl. Diese Entscheidung
+ersetzt die älteren Legacy-Kompatibilitäts-/Freigabeangaben weiter unten.
+
+- Normale Übergangseigenschaften bieten weiterhin gentle/reference/extreme,
+  Custom und alle V2-Werte. Neuer Übergang startet mit reference.
+- V1-Projekte werden deterministisch zu Custom migriert (v1-to-v2-1): A 1→Zoom,
+  B 1/Zoom→1, bisheriger Blur; Rest reference, Switch/Dauer erhalten. Sichtbare
+  Bildwirkung ändert sich bewusst. UI-Hinweis und Herkunftskennung; alte zoom/
+  motion_blur bleiben erhalten. Bei Änderung werden aufgelöste V2-Werte gespeichert.
+  Renderer und UI verwenden dieselbe Zuordnung; vorhandene V2-Werte haben Vorrang.
+- V1-Abhängigkeiten per rg geprüft: alter Pixelpfad nur statische Funktionen in
+  transition_speedzoom.c, historische Pixeltests erwarten alte Wirkung. Keine
+  externen Produktionsaufrufer. Alten Pixel-/Streak-Code aus Produktionsdatei
+  entfernt; Frameauswahl und historische Testquellen/Timinghilfen bleiben.
+  Alte V1-Pixeltests nicht mehr am neuen Produktionsdienst registriert; neue
+  eingefrorene V2-Vertragsprüfung ersetzt die aufgegebene Bildanforderung.
+- Freigegebener Renderer/Header unverändert eingefroren unter
+  extensions/tests/approved-warp-v2, SHA-256-Prüfung beim Testbuild. Lokaler
+  Modul-/Review-Snapshot: build/ae-warp-approved-20261024. Keine privaten Clips kopiert.
+- Keine Renderer-Performanceänderung. Erste Kernelmessung extreme vor Schnitt:
+  ungefähr 95–99 ms/540p, 374–383 ms/1080p, 1479–1496 ms/4K bei 25/30/60 FPS.
+  Einzelstichproben ohne Decoder/GUI/Encoder; keine Echtzeitgarantie. Pixelkernel
+  dominiert (1080p etwa 94,5 % Wandzeit). Plan und genaue Daten:
+  extensions/docs/AE-WARP-PERFORMANCE.md.
+- Gezielte Prüfungen: 7×26 native RGBA-Frames bytegleich zur eingefrorenen
+  Referenz, außerdem neun Performanceframes bytegleich. CTest-Auswahl 3/3
+  bestanden inklusive Alt-XML-/Migrations-/erneutem XML-Roundtrip und Audio-
+  Serviceidentität. Fokussierter UI-Hosttest mit isolierten Daten bestanden:
+  appdata/warp-ui-9nm1z3ke/project.mlt.warp-passed. Kein Versionsdropdown,
+  Presets/Custom, Undo/Redo, Save/Reopen und Vorschau geprüft.
+
+Nächster Schritt: begrenzte, einzeln verglichene Kerneloptimierungen nach dem
+Performanceplan; erst danach breite Regression, Video/Audio/JobQueue und AppImage.
+Keine Sample-/Blur-/Lens-/Mipmap-Qualitätsreduktion. Bestehender Featurebranch/PR #3,
+kein Commit/Push/Merge/Release, keine Änderung an produktiver Installation.
+Vorhandene andere WIP-Dateien erhalten; Produktvision aktualisiert.
+
+---
+
+# Native AE-Warp-v2-Integration – kleiner Prüfstand (24.10.2026)
+
+NanoTank hat die Offline-Studie v2 einschließlich gentle/reference/extreme ausdrücklich
+visuell freigegeben. PRODUCT-VISION.md ist die verbindliche gestalterische Grundlage.
+Die älteren Aussagen über ausstehende **Prototyp**-Freigabe weiter unten sind überholt.
+Die native Integration benötigt weiterhin ihre eigene manuelle Abnahme.
+
+- Bestehender Branch feature/speedzoom-p2; kein Commit/Push/Merge/Release.
+- Explizite Transition-Property `warp_style=ae-warp-v2`; fehlende/unbekannte
+  Stilkennung bleibt im unveränderten Legacy-Pfad. `zoom`, `motion_blur`,
+  `switch_point` und `speedzoom_version` werden nicht umgedeutet.
+- Native Umsetzung in `extensions/mlt/speedzoom/warp_v2.{c,h}`: freigegebene
+  Kurven, B-Key-Vorlauf, 48 Transform-Belichtungssamples, premultiplizierte
+  Float-Mipmap-Pyramide, bilineare Abtastung, Linse nach Transform, mirror/clamp.
+  Kein Streak-/Advektionslayer, kein Crossfade. Parameter-Snapshot pro Frame.
+- Normale SpeedZoom-Eigenschaften: explizite Stilwahl, drei Presets, separate
+  A/B-Skalen, Blur/Linsenstärke, aufklappbare erweiterte Parameter. Presets schreiben
+  konkrete Werte atomar über den bestehenden Undo-Pfad und erhalten den Switch.
+  Einzeländerung ergibt Custom; Speicherung über normale Transition-Properties.
+  Eigene speicherbare Presets sind noch nicht implementiert.
+- Bewegtes Video: jeder aktuelle A/B-Frame wird verarbeitet. Shutter integriert
+  Transformationen dieses aktuellen Quellframes wie im freigegebenen Prototyp;
+  keine zusätzlichen Decoder-Seeks/subframe Quellzeitinterpolation. Dies ist
+  keine zusätzliche Bewegungsunschärfe der im Quellclip selbst bewegten Objekte.
+- Randbehandlung virtuell gespiegelt, ohne großes Tile-Bild. Automatische
+  Ausdehnung wie in den drei freigegebenen Presets; kein separater nativer
+  Tile-Ausdehnungsregler. Pyramidenallokationen lokal pro Bild, noch nicht optimiert.
+
+Tatsächlich geprüft:
+
+- Isolierter inkrementeller Modul-/Shotcut-Build und Installation nur in staging.
+- `check.py`: bestanden. Einheitliches rotes Alpha-Fixture bleibt für Alpha erhalten;
+  strukturierte Marker prüfen nun Blur/Linse und Konvergenz. 48/96-Sample-Maxima
+  0/1/0/1 pro sichtbarem Kanal; Renderer/Settings/abgenommene PNGs nicht verändert.
+- `warp_parity.py`: alle 30 originalen v2-PNGs der drei Presets bei 640×360,
+  maximal 1/255 Kanalabweichung. Dazu 26 frameveränderliche RGBA-Eingaben mit
+  Alpha/unsichtbarem RGB für reference und Custom (65×37, Switch 25 %, clamp):
+  maximal 1/255 sichtbare premultiplizierte Farb-/Alphaabweichung. Snapshot- und
+  Quellpuffer-Unverändertheit geprüft. Erstversuch verglich undefinierte Straight-
+  RGB-Werte bei Alpha 0; durch Vergleich sichtbarer Farben korrigiert.
+- `warp_video.py`: echter avformat/MLT-Graph mit zwei bewegten FFV1-Clips,
+  26 Frames bei 30 FPS / 160×90, verlustloser BGRA-Export vollständig dekodiert,
+  maximal 1/255 gegen Python-Referenz des jeweiligen Quellframes.
+- Gezielte Legacy-CTest-Auswahl: 5/5 bestanden (Timing, Zoom, Blur, Transition,
+  Graph), 1,41 s. Kein Stress/HD/4K, keine volle Export-/CI-/AppImage-Matrix.
+- Neuer Testtreiber hatte zunächst einen falschen MLT-Repository-API-Aufruf;
+  korrigiert, danach kompiliert und obige Bildprüfungen bestanden.
+- Erster fokussierter UI-Test: Sandbox-Audiofehler und 45-s-Timeout, nicht bestanden.
+  Separater Host-Lauf erfolgreich: frischer `.warp-passed`-Marker, Stilwahl, alle
+  drei Presets, sofortige Custom-Änderung, Undo/Redo, Legacy-Werte erhalten,
+  tatsächliches Save/Reopen und Preview-Start/Stop geprüft. Isolierte Appdaten:
+  `appdata/warp-ui-oqebgj_u/` (application.log und shotcut-log.txt).
+
+Review: `build/ae-warp-native/index.html` (Studie links / nativ rechts),
+`{gentle,reference,extreme}.mp4`, `parity.json`, `moving-native.mp4`,
+`moving.mlt`, `moving-parity.json`; Logs `build/ae-warp-native-{parity,video}.log`.
+Originale Studie und sämtliche anderen vorhandenen WIP-Dateien erhalten;
+`check.py` gezielt ergänzt. PRODUCT-VISION.md unverändert erhalten.
+
+Nächste Grenze: nativen Stand mit eigenen Clips über normale Überlappung prüfen
+lassen. Erst danach Performanceoptimierung und große Matrix. PR #3 nicht mergen.
+
+---
+
 # SpeedZoom P2 – AE-Referenzstudie, visuelle Freigabe ausstehend
 
 Aktueller Auftrag: konkrete AE-Effektkette statt weiterer freier Warp-Interpretation.

@@ -1,140 +1,571 @@
-# Aktuell: AE-Warp-Prototyp vor visueller Freigabe
+# SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
 
-NanoTank verlangt jetzt die tatsächliche Wirkung des konkreten AE-Tutorials.
-Die bisherige Peak-/Advektionsarchitektur gilt dafür als nicht geeignet.
-Zuerst `extensions/prototypes/ae-warp/README.md` lesen. Nur eine kleine Offline-
-Studie; bestehender nativer Code/Projekte bleiben unverändert. A 1→3, B 0,25→1,
-26 Frames / 30 FPS, Transform-Shutter 360°, Mirror Tile 400 %, Lens bis FOV 160.
-Noch unbestätigte Referenzdetails ausdrücklich nicht als rekonstruiert ausgeben.
+NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:
+Effekt funktioniert, Bildqualität freigegeben. Die native extreme-Abnahme und
+vereinfachte Bedienung sind bestätigt. Keine weitere Funktions-/Performancearbeit.
+Merge nach main ausschließlich durch NanoTank auf GitHub; kein automatischer Merge.
 
-**Keine endgültige Integration, Optimierung oder volle CI-/AppImage-Matrix vor
-NanoTanks visueller Freigabe.** Prototyp-Push mit `[skip ci]`, bestehender PR #3,
-kein Merge/Release. Danach Rückwärtskompatibilität über expliziten versionierten
-Stil prüfen; keine automatische Umdeutung bestehender Legacy-Projekte.
-Vergleichsdaten: `build/ae-warp-prototype/index.html` sowie
-`{card,photo}/review.html`, `comparison-loop.mp4` und `review-bundle.zip`.
-Kleine Prüfungen und vier native Baseline-Renders bestanden; acht Offline-
-Varianten gerendert, 248,9 s NumPy bei 640×360 (kein nativer Benchmark).
-Noch kein bestätigter Original-Tutorial-/AE-Framevergleich. Nicht als visuell
-freigegeben oder endgültig integriert ausgeben.
-Die bisherigen Abschnitte/Artefakte darunter sind historische P2-Iterationen,
-keine Abnahme des jetzt verlangten AE-Stils.
+**Bekannte Kubuntu-Grenze:** Für dieses Review-Paket ist unter
+Einstellungen → Player **„Alte Videoausgabe verwenden“ / “Use Old Video Output”**
+erforderlich; anschließend Shotcut neu starten. Neue Videoausgabe nicht als
+funktionsfähig/behoben ausweisen. Produktive Einstellungen werden nicht verändert.
+
+**Deutsche Sprache geprüft:** Der enthaltene shotcut_de.qm-Katalog lädt auch mit
+de_DE-Fallback. „Übergang“ und „Vorschau“ werden deutsch angezeigt. Neue SpeedZoom-
+Texte (Preset, Custom, Advanced, Skalen/Blur) und Use Old Video Output fehlen im
+Katalog und fallen auf Englisch zurück. Keine vollständige deutsche Übersetzung
+behaupten; diese Prüfung verändert weder Algorithmus noch Oberfläche.
+Lokaler Nachweis: build/ae-warp-german-check.json.
+
+Fertiger Umfang: ein nativer AE-Warp-Algorithmus als SpeedZoom; reference als
+Standard, gentle/extreme/Custom, frei editierbare Parameter, normale Clipüberlappung,
+Undo/Redo und XML-Persistenz. Dokumentierte V1→V2-Custom-Migration mit geänderter
+Bildwirkung. Transform-Shutter (48 Samples), Linse, virtuelle Ränder, Alpha und
+kleine bytegleiche Optimierungen; keine Streak-Schicht und kein Crossfade.
+
+Tatsächliche technische Nachweise: je Optimierung 182 RGBA-Frames bytegleich;
+8/8 native Tests lokal und im SDK; 23 Paketexporte bei 25/30/50/60 FPS plus
+HD-/4K-Smokes pixelidentisch zum eingefrorenen Oracle, Audio bytegleich zur
+Luma/Mix-Baseline. Gepackte Qt-Anwendung/JobQueue normal und low vollständig
+geprüft, ASan/UBSan/LSan separat auf Host bestanden. Details in USER-REVIEW.md.
+Host-MLT 7.36.1 hat weiterhin den bekannten Kurzexport-Timeout; Paket-MLT 7.41
+bestand separat. Keine Echtzeitgarantie, keine Thread-/CUDA-Experimente.
+
+Alle fertigen Projektquellen, Testquellen und Dokumentation werden gemeinsam auf
+feature/speedzoom-p2 veröffentlicht. Builddaten, Medien, AppImages, Appdaten und
+private Quellen bleiben ignoriert und außerhalb von Git. Autor/Committer nur
+NanoTank <2279938+NanoTank@users.noreply.github.com>.
+
+PR: https://github.com/NanoTank/shotcut/pull/3.
+Aktuellen Remote-CI-Status und Mergefähigkeit auf dem veröffentlichten PR prüfen;
+lokale Erfolge sind kein vorweggenommener GitHub-CI-Erfolg. Der folgende Verlauf
+ist historisch und ersetzt diese abgeschlossene Benutzerabnahme nicht.
+
 
 ---
 
-# SpeedZoom P2 – Warp-Streak-Korrektur (24.10.2026)
+# Funktionalität vor Performance – Reviewstand bereit (24.10.2026)
 
-Checkout `~/Projekte/ShotcutNanoTank`, ausschließlich `feature/speedzoom-p2` und
-PR #3. Basis main `f67db69`. Kein Merge/Release. NanoTank hat P1 und das letzte
-Zoom-Timing abgenommen; die bisherige weiche 55/45-Integration war visuell zu schwach.
+Verbindlich: **Neue Funktionen vor Performanceoptimierung.** Weitere Thread-
+Benchmarks/CUDA/aufwendige Performanceexperimente zurückgestellt; keine neuen
+Algorithmen oder Presetänderungen. Produktvision entsprechend aktualisiert.
 
-Aktuell: frühe P1-Geometrie plus räumlicher, quellbildabhängiger Peak-Transport;
-zum Peak geht das gesamte Bild in radial verzerrte Streifen über. Kein lesbarer
-P1-Kern als separate Ebene am Peak (bei 100 % vollständig ersetzt). Lange gerichtete Trails, adaptive 3–10 Halbauflösungs-Durchgänge,
-Premultiplied-Alpha und Screen-Komposition. Kein künstlicher Lichtstrahl und
-kein Crossfade. Die gültige P1-Belichtung misst reale Bewegung, extrapoliert aber
-keine historischen Zoomzustände. Architektur enthält Formeln und Grenzen.
+- Begonnene einfache Optimierungen abgeschlossen: Sample-Metadaten vorberechnen,
+  Koordinatensummen/Zentrum wiederverwenden, unnötiges fmod vermeiden. Je Änderung
+  alle 182 RGBA-Frames bytegleich zur eingefrorenen nativen Referenz. Samplezahl,
+  Mipmaps, Shutter, Linse und Presets unverändert. Kleine Medianmessung zeigt
+  rund 36–43 % kürzere Kernel-Wandzeit; keine weitere Optimierung begonnen.
+- Native Regression lokal und gepinntes SDK jeweils 8/8. ASan/UBSan/LSan separat
+  auf Host bestanden. Paket: 23 reale Video/Audio-Fälle bei 25/30/50/60 FPS,
+  zusätzlich HD/4K-Smokes: 0 Kanalabweichung zum eingefrorenen Oracle und Audio
+  bytegleich zur Luma/Mix-Baseline. Details/fehlgeschlagene Vorläufe unten verlinkt.
+- Vollständiger echter AppImage-Anwendungstest bestanden: Presets/Custom,
+  Undo/Redo, stabile UI, beidseitiges Trimmen/Wiederherstellen, Save/Reopen,
+  Vorschau und 75-Frame-Export. JobQueue normal/low nice 0/3, vollständiges Video
+  und identisches PCM. appdata/application-test-crl4qy0t/ mit frischem Marker.
+- Review-AppImage: out/Shotcut-NanoTank-01d9028f-wip-d65102ad-x86_64.AppImage
+  SHA-256: d2a596dba6ed11f3abe436b0a27a3bb68cdc04565aa224cd0eba66a85d0652a1
+  Quellstand dirty=true, HEAD 01d9028f; Quellfingerabdruck im Manifest.
+  Nicht nur der alte Commitinhalt. Kein Commit/Push/Remote-CI/Merge/Release.
+- Host-MLT-7.36.1-Kurzexport-Timeout bleibt offen; nicht durch Wiederholen als
+  behoben deklarieren. Getestetes Paket verwendet getrennt MLT 7.41.
+- Neue V2-Export-/Review-Tests ersetzen alte V1-Bildannahmen. FFmpeg-Launcher-
+  Umgebung und kurze Audio-Fixtures korrekt abgegrenzt; fehlerhafte Erstläufe
+  ausdrücklich kein Erfolg. Testquellen und bestehender WIP erhalten.
 
-- `cmake --build build/local --parallel 6`, `cmake --install build/local`,
-  `ctest --test-dir build/local --output-on-failure`.
-- `python3 extensions/tests/render.py [--bundle ...]`: bisherige P1-YUV-Tests,
-  neue unabhängige räumliche RGB-Referenz, Audio und vier FPS.
-- `python3 extensions/tests/application.py [--appdir ...]`: außerhalb restriktiver
-  Sandbox; echte JobQueue-Exporte normal/niedrig, OS nice=0/3, Video-/Audioidentität,
-  UI-Position, Undo/Redo, Speichern/Öffnen. Nur frischer Marker plus vollständig
-  dekodierbare Dateien gelten als Erfolg. Ein lokaler Lauf lieferte eine leere
-  Low-Datei trotz Exit 0; die Dateiprüfung fing das ab. Wiederholung bestand.
-- `python3 extensions/tests/prepare-visual.py --download`, danach
-  `visual.py --bundle ...`: synthetische und echte fotografische Vergleiche,
-  3 s / 8x / 50 %, 0/60/100, volle erste 25 %, Peak-/Richtungsvergleich.
-  Lokale neue Vergleiche: `build/p2-dissolve-final-visual`, CI: `build/p2-visual`.
-- Frühe weiße Kernposition am hellsten Plateau prüfen; Halbhelligkeitskontur
-  darf durch lange Trails wachsen. Am Peak muss sich der Kern tatsächlich
-  auflösen. Tests weisen die frühere reine Auflage zurück. Normierte radiale
-  Advektion: A schaut nach innen und streckt nach außen, B umgekehrt;
-  dissolve=amount^0.6*phase^6, bei 100 % am Switch exakt 1.
-- Die frühere Fassung cda7eae erhielt den ganzen Kern und ist nach der finalen
-  Zieldefinition überholt. Deren CI/Artefakt ist kein aktueller Abnahmenachweis.
-- `benchmark.py --bundle ... --exports`: FPS-/HD-/4K-Matrix und kurze Exporte.
-  Kernelbenchmark über `extension_blur_image ... --benchmark`. Keine reine
-  Renderwandzeit als interaktive Echtzeitgarantie ausgeben.
-- ASan/UBSan/LSan außerhalb ptrace-Sandbox; Valgrind separat.
-  Native `extension_blur_image <module-dir> --stress` prüft ungerade HD-/4K-
-  Alpha-Puffer bei allen FPS/Wechselpunkten; auch als CTest `extension_blur_stress`. Aktuelle Ergebnisse
-  und AppImage-/Diagnoselinks in STATUS.md prüfen.
+Einstieg zur Benutzerprüfung: extensions/docs/USER-REVIEW.md.
+Vergleichsseite: build/ae-warp-review/index.html.
+Paket-/Payloadnachweis: build/ae-warp-review/package-verification.json.
+Weitere Optimierung zurückgestellt; nächste Freigabe durch NanoTank nach eigener
+Prüfung des konkreten Review-Pakets. Produktive Installation unverändert.
 
-Blur 0 ist bytegleich P1, Zoom 1/Endpunkte/<=2 Frames scharf. Parameter/UI,
-Projektformat und Linux-Exportfix bleiben erhalten: direkte Renderer-Ausführung,
-setpriority im Kind, kein Host-nice mit gebündelter libsystemd. Produktive
-Installation und Einstellungen sowie neue Videoausgabe nicht verändern.
-Dichte helle Motive können Fächer erzeugen; starke Inhaltssprünge bleiben sichtbar.
-Keine P3-Mischung ohne Auftrag. Artefakt vor Abschluss vollständig testen.
-Git-Identität ausschließlich NanoTank mit festgelegter Noreply-Adresse.
+---
 
-## Abgeschlossene Prüfung dieser Fassung
+# SpeedZoom: native Abnahme, ein Algorithmus, Performanceplan (24.10.2026)
 
-Implementierung `4b37580`, AppImage-CI #26 vollständig erfolgreich:
-https://github.com/NanoTank/shotcut/actions/runs/40116582857
+NanoTank hat extreme mit eigenen bewegten Clips und vollständigem Export visuell
+freigegeben. Keine gestalterischen Änderungen. Neue Produktentscheidung:
+**nur AE-Warp als SpeedZoom**, ohne Versions-/Stilauswahl. Diese Entscheidung
+ersetzt die älteren Legacy-Kompatibilitäts-/Freigabeangaben weiter unten.
 
-Getestete AppImage (inklusive SHA-Datei/Manifest):
-https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12570397316
+- Normale Übergangseigenschaften bieten weiterhin gentle/reference/extreme,
+  Custom und alle V2-Werte. Neuer Übergang startet mit reference.
+- V1-Projekte werden deterministisch zu Custom migriert (v1-to-v2-1): A 1→Zoom,
+  B 1/Zoom→1, bisheriger Blur; Rest reference, Switch/Dauer erhalten. Sichtbare
+  Bildwirkung ändert sich bewusst. UI-Hinweis und Herkunftskennung; alte zoom/
+  motion_blur bleiben erhalten. Bei Änderung werden aufgelöste V2-Werte gespeichert.
+  Renderer und UI verwenden dieselbe Zuordnung; vorhandene V2-Werte haben Vorrang.
+- V1-Abhängigkeiten per rg geprüft: alter Pixelpfad nur statische Funktionen in
+  transition_speedzoom.c, historische Pixeltests erwarten alte Wirkung. Keine
+  externen Produktionsaufrufer. Alten Pixel-/Streak-Code aus Produktionsdatei
+  entfernt; Frameauswahl und historische Testquellen/Timinghilfen bleiben.
+  Alte V1-Pixeltests nicht mehr am neuen Produktionsdienst registriert; neue
+  eingefrorene V2-Vertragsprüfung ersetzt die aufgegebene Bildanforderung.
+- Freigegebener Renderer/Header unverändert eingefroren unter
+  extensions/tests/approved-warp-v2, SHA-256-Prüfung beim Testbuild. Lokaler
+  Modul-/Review-Snapshot: build/ae-warp-approved-20261024. Keine privaten Clips kopiert.
+- Keine Renderer-Performanceänderung. Erste Kernelmessung extreme vor Schnitt:
+  ungefähr 95–99 ms/540p, 374–383 ms/1080p, 1479–1496 ms/4K bei 25/30/60 FPS.
+  Einzelstichproben ohne Decoder/GUI/Encoder; keine Echtzeitgarantie. Pixelkernel
+  dominiert (1080p etwa 94,5 % Wandzeit). Plan und genaue Daten:
+  extensions/docs/AE-WARP-PERFORMANCE.md.
+- Gezielte Prüfungen: 7×26 native RGBA-Frames bytegleich zur eingefrorenen
+  Referenz, außerdem neun Performanceframes bytegleich. CTest-Auswahl 3/3
+  bestanden inklusive Alt-XML-/Migrations-/erneutem XML-Roundtrip und Audio-
+  Serviceidentität. Fokussierter UI-Hosttest mit isolierten Daten bestanden:
+  appdata/warp-ui-9nm1z3ke/project.mlt.warp-passed. Kein Versionsdropdown,
+  Presets/Custom, Undo/Redo, Save/Reopen und Vorschau geprüft.
 
-`Shotcut-NanoTank-0d25534a-x86_64.AppImage`, SHA-256
-`23f7c3b81905c60e5c329dded8b9a796171168b81bcd3147e7424f18459fc056`.
-0d25534a ist der synthetische CI-Prüfmerge aus main f67db69 und Feature 4b37580,
-kein tatsächlicher Merge. Manifest sauber. Native Tests 6/6, ASan/UBSan/LSan
-auch mit ungeraden HD-/4K-Puffern, Valgrind 0 Fehler/0 Bytes, volle Exportmatrix
-und 36 Leistungsfälle/acht HD-/4K-Exporte erfolgreich. Zwei echte isolierte
-AppImage-Anwendungs-/Auftragsläufe auf Kubuntu plus komplette Paket-Exportmatrix
-erfolgreich; normale/niedrige Priorität mit vollständiger Video-/Audioidentität.
+Nächster Schritt: begrenzte, einzeln verglichene Kerneloptimierungen nach dem
+Performanceplan; erst danach breite Regression, Video/Audio/JobQueue und AppImage.
+Keine Sample-/Blur-/Lens-/Mipmap-Qualitätsreduktion. Bestehender Featurebranch/PR #3,
+kein Commit/Push/Merge/Release, keine Änderung an produktiver Installation.
+Vorhandene andere WIP-Dateien erhalten; Produktvision aktualisiert.
 
-Lokale Host-MLT-7.36.1-Läufe hatten sporadische Leerausgaben/Timeouts; diese sind
-als fehlgeschlagen dokumentiert und nicht als behoben ausgegeben. Der gebündelte
-Renderer bestand seine gesonderten Pakettests. Node.js fehlt für die nicht
-lokal ausgeführten Upstream-JavaScript-Tests. Präzise Messwerte, Logs und
-weitere Grenzen in STATUS.md. Bei 100 %: 3-s-Referenz etwa 1,1 s/540p,
-3,4 s/1080p, 10,9 s/4K; keine 4K-Echtzeitgarantie. Keine produktiven Änderungen.
+---
 
-CI-Fotografie-/Videodiagnosen:
-https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12569407515
-Lokal `build/p2-final-diagnostics/build/p2-visual/photographic/review.html`.
-Die Bilder am Peak wirklich ansehen: ganze Bildstruktur wird radial transportiert,
-100 % hat dort keinen unverzerrten Kern. Keine P3-Überblendung implementieren.
-PR #3 nicht mergen; visuelle Kubuntu-Abnahme durch NanoTank steht aus.
+# Native AE-Warp-v2-Integration – kleiner Prüfstand (24.10.2026)
 
-Historische P0-Hinweise darunter sind hinsichtlich Branch/Merge/Phase überholt.
+NanoTank hat die Offline-Studie v2 einschließlich gentle/reference/extreme ausdrücklich
+visuell freigegeben. PRODUCT-VISION.md ist die verbindliche gestalterische Grundlage.
+Die älteren Aussagen über ausstehende **Prototyp**-Freigabe weiter unten sind überholt.
+Die native Integration benötigt weiterhin ihre eigene manuelle Abnahme.
 
-# Wiederaufnahme einer Codex-/ChatGPT-Sitzung
+- Bestehender Branch feature/speedzoom-p2; kein Commit/Push/Merge/Release.
+- Explizite Transition-Property `warp_style=ae-warp-v2`; fehlende/unbekannte
+  Stilkennung bleibt im unveränderten Legacy-Pfad. `zoom`, `motion_blur`,
+  `switch_point` und `speedzoom_version` werden nicht umgedeutet.
+- Native Umsetzung in `extensions/mlt/speedzoom/warp_v2.{c,h}`: freigegebene
+  Kurven, B-Key-Vorlauf, 48 Transform-Belichtungssamples, premultiplizierte
+  Float-Mipmap-Pyramide, bilineare Abtastung, Linse nach Transform, mirror/clamp.
+  Kein Streak-/Advektionslayer, kein Crossfade. Parameter-Snapshot pro Frame.
+- Normale SpeedZoom-Eigenschaften: explizite Stilwahl, drei Presets, separate
+  A/B-Skalen, Blur/Linsenstärke, aufklappbare erweiterte Parameter. Presets schreiben
+  konkrete Werte atomar über den bestehenden Undo-Pfad und erhalten den Switch.
+  Einzeländerung ergibt Custom; Speicherung über normale Transition-Properties.
+  Eigene speicherbare Presets sind noch nicht implementiert.
+- Bewegtes Video: jeder aktuelle A/B-Frame wird verarbeitet. Shutter integriert
+  Transformationen dieses aktuellen Quellframes wie im freigegebenen Prototyp;
+  keine zusätzlichen Decoder-Seeks/subframe Quellzeitinterpolation. Dies ist
+  keine zusätzliche Bewegungsunschärfe der im Quellclip selbst bewegten Objekte.
+- Randbehandlung virtuell gespiegelt, ohne großes Tile-Bild. Automatische
+  Ausdehnung wie in den drei freigegebenen Presets; kein separater nativer
+  Tile-Ausdehnungsregler. Pyramidenallokationen lokal pro Bild, noch nicht optimiert.
 
-1. Im Checkout **NanoTank/shotcut** arbeiten. `git remote -v` und
-   `git status --short --branch` prüfen. Aktiver Entwicklungsbranch:
-   `feature/speedzoom`; Ausgangsbasis `main`, nicht `master`.
-2. `STATUS.md`, `extensions/README.md` und `extensions/docs/ARCHITECTURE.md`
-   vollständig lesen. Der ursprüngliche README-Teil darunter stammt von Upstream.
-3. `extensions/docs/PR1-REVIEW.md` nennt übernommene und korrigierte Teile aus
-   `ShotcutPlugins` PR #1. Dieses Repository ist nur noch historische Quelle.
-4. Keine Entwicklungen zurück ins alte Repository kopieren. Alle aktiven nativen
-   Dienste, UI-Helfer, Tests und Buildtreiber haben ihre Quelle in `extensions/`.
-5. Vor P1 zuerst die P0-Tests ausführen und den Stand des Fork-PRs prüfen.
-   P0 schneidet A/B; fehlender Zoom ist derzeit bewusst und kein bestandener P1.
-6. Nach wesentlichen Änderungen Tests, Befunde und Blocker in `STATUS.md`
-   aktualisieren und prüfbare Zwischenstände im Featurebranch committen/pushen.
-   Architekturentscheidungen hier oder in `ARCHITECTURE.md` ergänzen.
-7. `master` nicht verändern, `main` nicht direkt überschreiben, keine
-   automatischen Releases oder Upstream-Merges. Änderungen per PR vorlegen.
+Tatsächlich geprüft:
 
-Die lokalen SDKs, Laufzeitpakete und Artefakte sind ignoriert. Ihre unveränderlichen
-Eingaben stehen in `extensions/build/*.lock.json`. Fehlen lokale Dateien, die
-zugehörigen Vorbereitungsbefehle mit `--download` verwenden; keine systemweite
-Installation als stillschweigende Abkürzung durchführen.
+- Isolierter inkrementeller Modul-/Shotcut-Build und Installation nur in staging.
+- `check.py`: bestanden. Einheitliches rotes Alpha-Fixture bleibt für Alpha erhalten;
+  strukturierte Marker prüfen nun Blur/Linse und Konvergenz. 48/96-Sample-Maxima
+  0/1/0/1 pro sichtbarem Kanal; Renderer/Settings/abgenommene PNGs nicht verändert.
+- `warp_parity.py`: alle 30 originalen v2-PNGs der drei Presets bei 640×360,
+  maximal 1/255 Kanalabweichung. Dazu 26 frameveränderliche RGBA-Eingaben mit
+  Alpha/unsichtbarem RGB für reference und Custom (65×37, Switch 25 %, clamp):
+  maximal 1/255 sichtbare premultiplizierte Farb-/Alphaabweichung. Snapshot- und
+  Quellpuffer-Unverändertheit geprüft. Erstversuch verglich undefinierte Straight-
+  RGB-Werte bei Alpha 0; durch Vergleich sichtbarer Farben korrigiert.
+- `warp_video.py`: echter avformat/MLT-Graph mit zwei bewegten FFV1-Clips,
+  26 Frames bei 30 FPS / 160×90, verlustloser BGRA-Export vollständig dekodiert,
+  maximal 1/255 gegen Python-Referenz des jeweiligen Quellframes.
+- Gezielte Legacy-CTest-Auswahl: 5/5 bestanden (Timing, Zoom, Blur, Transition,
+  Graph), 1,41 s. Kein Stress/HD/4K, keine volle Export-/CI-/AppImage-Matrix.
+- Neuer Testtreiber hatte zunächst einen falschen MLT-Repository-API-Aufruf;
+  korrigiert, danach kompiliert und obige Bildprüfungen bestanden.
+- Erster fokussierter UI-Test: Sandbox-Audiofehler und 45-s-Timeout, nicht bestanden.
+  Separater Host-Lauf erfolgreich: frischer `.warp-passed`-Marker, Stilwahl, alle
+  drei Presets, sofortige Custom-Änderung, Undo/Redo, Legacy-Werte erhalten,
+  tatsächliches Save/Reopen und Preview-Start/Stop geprüft. Isolierte Appdaten:
+  `appdata/warp-ui-oqebgj_u/` (application.log und shotcut-log.txt).
 
-Aktueller Review: [NanoTank/shotcut PR #1](https://github.com/NanoTank/shotcut/pull/1).
-Nicht mit dem historischen PR #1 in `ShotcutPlugins` verwechseln.
-Die neuen [AppImage-Checks](https://github.com/NanoTank/shotcut/actions/workflows/nanotank-linux.yml)
-müssen anhand ihres tatsächlichen letzten Ergebnisses beurteilt werden.
+Review: `build/ae-warp-native/index.html` (Studie links / nativ rechts),
+`{gentle,reference,extreme}.mp4`, `parity.json`, `moving-native.mp4`,
+`moving.mlt`, `moving-parity.json`; Logs `build/ae-warp-native-{parity,video}.log`.
+Originale Studie und sämtliche anderen vorhandenen WIP-Dateien erhalten;
+`check.py` gezielt ergänzt. PRODUCT-VISION.md unverändert erhalten.
 
-Geprüfte lokale Remotes: `origin` zeigt auf `NanoTank/shotcut` (HTTPS zum Lesen,
-SSH zum Pushen). Der vorhandene SSH-Zugang wurde verwendet, weil der CLI-
-HTTPS-Token keine Workflow-Dateien schreiben darf. `upstream` zeigt zum Lesen
-auf `mltframework/shotcut`; seine Push-URL ist lokal auf `DISABLED` gesetzt.
-Keine globalen Git-Einstellungen oder GitHub-Berechtigungen wurden geändert.
+Nächste Grenze: nativen Stand mit eigenen Clips über normale Überlappung prüfen
+lassen. Erst danach Performanceoptimierung und große Matrix. PR #3 nicht mergen.
+
+---
+
+# Sitzungsübergabe – SpeedZoom P2 / AE-Warp-Prototyp
+
+Stand: 24.10.2026. Diese Übergabe ersetzt die früheren, teilweise widersprüchlichen
+P0-/P2-Handoff-Abschnitte. Zuerst `AGENTS.md`, `STATUS.md`,
+`extensions/README.md` und `extensions/docs/ARCHITECTURE.md` lesen.
+Ältere Beschreibungen des P2-Streak-Kernels beschreiben den bestehenden Code,
+**keine visuell akzeptierte Umsetzung der aktuellen AE-Referenz**.
+
+## Auftrag und verbindliche Arbeitsgrenze
+
+Die bisherige native P2-Warp-Implementierung trifft NanoTanks gewünschte
+After-Effects-Referenz weiterhin nicht. Nicht als fertig oder abgenommen melden.
+Zunächst einen kleinen, parametrisierbaren visuellen Prototyp für etwa
+0,7–1 Sekunde entwickeln und anhand desselben Bildmaterials vergleichen:
+getrennte A-/B-Skalierung, echte transformationsbasierte zeitliche
+Bewegungsintegration, radiale Linsenverzerrung und geeignete Randbehandlung.
+Keine zusätzlichen künstlichen Streak-Layer.
+
+**Erst nach ausdrücklicher visueller Freigabe durch NanoTank:** endgültige native
+Integration, Performanceoptimierung und vollständige CI-/AppImage-Testmatrix.
+Bis dahin keinen vollständigen Produktionsbuild starten. PR #3 nicht mergen,
+keinen Release veröffentlichen. Kein Crossfade; dieser bleibt P3.
+Der jüngste Auftrag betrifft ausschließlich diese vollständige Übergabe;
+zusätzliche Tests oder Builds wurden dafür nicht gestartet.
+
+## Git und lokale Kontinuität
+
+- Repository: `NanoTank/shotcut`, Checkout `~/Projekte/ShotcutNanoTank`.
+- Aktiver Branch: `feature/speedzoom-p2`,
+  [PR #3](https://github.com/NanoTank/shotcut/pull/3).
+- HEAD und zuletzt bekannter Origin-Stand:
+  `01d9028f92183b5d8589704b956f2c1a05a64f29`,
+  `Prototype AE-style transform blur, mirrored bounds and optics for visual review [skip ci]`.
+- Lokales `main`: `f67db69d972d8bc6a7bb98f7cda83fafdc20313c` (gemergtes P1/PR #2).
+  Kein neuer Remote-Fetch für diesen Dokumentationsauftrag.
+- Letzter nativer P2-Code: `4b3758082fed4c6ee944de8b1b4c893e451faee5`;
+  danach `22263d6` Dokumentation, dann `01d9028` erste Offline-Studie.
+- Origin Fetch: `https://github.com/NanoTank/shotcut.git`,
+  Push: `git@github.com:NanoTank/shotcut.git`.
+- Upstream Fetch: `https://github.com/mltframework/shotcut.git`, Push `DISABLED`.
+- Nur Featurebranch bearbeiten. `main`/`master` nicht überschreiben,
+  keine History-Umschreibung oder Force-Push.
+- Eigene Commits ausschließlich Autor **und** Committer
+  `NanoTank <2279938+NanoTank@users.noreply.github.com>`.
+  Keine privaten Identitätsdaten in Artefakten oder Dokumentation.
+
+**Unfertiger lokaler Arbeitsstand, noch nicht committet/staged:**
+
+```text
+ M extensions/prototypes/ae-warp/check.py
+ M extensions/prototypes/ae-warp/reference.py
+?? extensions/prototypes/ae-warp/calibrate_lens.py
+?? extensions/prototypes/ae-warp/prepare_reference.py
+?? extensions/prototypes/ae-warp/settings.py
+?? extensions/prototypes/ae-warp/study.py
+```
+
+Dazu kommt die Änderung dieser Handoff-Datei. Diese Dateien unbedingt erhalten;
+ein frischer Checkout von PR #3 enthält die neue Studie noch nicht vollständig.
+Kein `reset --hard`, `clean` oder Überschreiben der WIP-Dateien.
+Native MLT-Verarbeitung, Produktions-UI und Workflows wurden für diese zweite
+Studie nicht verändert. Dokumentationsauftrag führt keinen Commit/Push aus.
+
+## Tatsächliche Referenz und beobachtete Effektkette
+
+NanoTank hat das Original lokal bereitgestellt; **nicht erneut nach einem Link
+fragen**. Datei nur lesen, nicht verändern und nicht ins Repository aufnehmen:
+
+```text
+~/Videos/4K Video Downloader+/Warp Zoom Transition Tutorial in After Effects   Zoom Warp Transition.mkv
+SHA-256: a1dab13acb5d124cdae4a53f00fdce22a8a6c978c5679e0bf8dd144cd9f63b4c
+```
+
+2560×1440, 60 FPS, VP9/AAC, 183,763 s; gezeigte AE-Komposition
+1920×1080 / 30 FPS. Der früher gefundene YouTube-Link war nicht bestätigt;
+maßgeblich ist jetzt die tatsächlich untersuchte lokale Aufnahme.
+Fertige Vorschau ungefähr bei Videozeit **178–183,76 s**. Der AE-Zeitcode
+bleibt während dieser Vorschau stehen; Aufnahmezeit ist nicht Kompositionszeit.
+Motive: Waldstraße (A), See/Turm (B), im Original bewegtes Material.
+
+Visuell belegte Einstellungen:
+
+- A Transform Scale 100→300 %, Kompositionsframes 20→30.
+- B Transform Scale 25→100 %, erster Key zuletzt auf Frame 29 verschoben,
+  letzter auf 40; sichtbarer Clipwechsel bei 30. B ist beim ersten sichtbaren
+  Frame deshalb bereits etwa 56,8 %, nicht 25 %.
+- B: Motion Tile **vor** Transform, Output Width/Height 400 %, Mirror Edges.
+- Transform: Shutter Angle 360°, Composition-Shutter deaktiviert, Bilinear.
+- Optics Compensation auf eigener übergeordneter Einstellungsebene,
+  effektiv **nach** Transform; Reverse Lens Distortion, Horizontal FOV,
+  Zentrum 960/540, Resize Off, Optimal Pixels aus.
+- FOV ungefähr 0→160→0 über Frames 20/30/40; F9/Easy Ease sichtbar.
+  Exakte temporale Lens-Handles und Shutter-Phase nicht ausgelesen.
+- Stark zugespitzte Scale-Geschwindigkeit am Schnitt, entscheidende Bewegung
+  ungefähr zehn Frames vorher und zehn danach.
+
+Nicht alle Zwischenstände beim Editieren sind finale Einstellungen. Beispiele:
+Videozeit 43 s zeigt noch lineare A-Skalierung; 113 s einen Handle während des
+Ziehens. Bei 135 s zeigt A am Kompositionsframe 25 bereits 122,0 %.
+Bei 150 s zeigt B am Frame 37 etwa 97,9 %. Besonders hilfreich:
+165 s und 168 s zeigen denselben pausierten Frame 30 mit FOV 0 bzw. 160.
+
+## Architektur: bestehender Produktionspfad und neuer Prototyp
+
+Bestehender nativer Pfad:
+
+- `extensions/mlt/speedzoom/speedzoom_timing.h`: zeitliche Funktionen.
+- `extensions/mlt/speedzoom/transition_speedzoom.c`: Bildpuffer/Transformation.
+- `extensions/mlt/factory.c`: Dienstregistrierung.
+- `extensions/transitions/videotransition.{cpp,h}`: Zustand, Dienstwechsel,
+  Undo/Redo und Projektparameter.
+- `src/widgets/lumamixtransition.*`: normale Übergangseigenschaften.
+- Audio bleibt ein separater unveränderter Übergang.
+
+Die akzeptierte P1-Zoomkurve und Bedeutung bestehender Parameter dürfen nicht
+heimlich geändert werden. Der AE-Stil hat eine grundsätzlich andere Geometrie
+(A 1→3, B 0,25→1 statt symmetrisch 1→8→1).
+**Geplanter, noch nicht integrierter Kompatibilitätsweg:** expliziter versionierter
+Warp-Stil mit eigenen Properties; fehlende Stil-Property erhält bisherigen
+Legacy-Pfad einschließlich bestehender P2-Projekte. Vorhandene `zoom`,
+`switch_point`, `motion_blur` und Versionskennungen nicht umdeuten.
+Legacy Blur 0 bleibt bytegleich P1. Im ausdrücklich gewählten neuen Stil
+können eigene Geometrie/Linse auch ohne Shutter-Blur aktiv sein.
+
+Bedienung weiterhin normale Clipüberlappung und Übergangseigenschaften.
+Übergangsliste bleibt an ihrer P0-korrigierten Position, Parameter darunter.
+Keine weiteren Filter, Keyframes, Spuren oder separaten Produktionsfenster.
+
+### Gewünschte Parametrisierung
+
+Die spätere UI muss die wesentlichen Größen unabhängig einstellbar machen:
+A-/B-Start- und Endskalierung einschließlich B unter 1×, Motion Blur,
+Warp-/Linsenstärke und Beschleunigung um den Schnitt. Optional erweiterte
+Shutter- und Randparameter. Dauer kommt ausschließlich aus der Überlappung.
+Presets einschließlich referenznah und extrem sind inzwischen ausdrücklich
+gewünscht; frühere Verbote von Presets/Kurven gelten hierfür nicht mehr.
+100 % darf extrem sein, 60 % muss keine bloße abgeschwächte Bildmischung sein.
+
+Vorschlag für spätere Integration: Presets schreiben konkrete Werte atomar
+undo-fähig; manuelle Änderung ergibt Custom, gespeichert werden aufgelöste
+Werte statt nur eines Presetnamens. Dauer und bestehenden Switch Point beim
+Presetwechsel erhalten. UI/Property-Namen und genaue Bereiche noch abstimmen.
+
+### Lokale Offline-Studie v2 – noch WIP
+
+`extensions/prototypes/ae-warp/`:
+
+- `settings.py`: validierte unveränderliche Settings, Presets gentle/reference/extreme.
+- `reference.py`: inverse Bildabtastung, getrennte Scale-Kurven, begrenzte
+  zeitliche Integration, Premultiplied-RGBA, Mipmap-Downsampling,
+  Lens-Mapping nach Transform; kein Max-/Screen-/Advektions-Layer.
+- `study.py`: kleine Renderstudie, Videos/Frames/CSV/HTML und Konfigurationseditor.
+  HTML-Parametereditor rendert nicht live. `reference.py` delegiert nun hierhin.
+- `prepare_reference.py`: lokale Originalausschnitte, Metadaten und Vergleichsclip.
+- `calibrate_lens.py`: optische Anpassung anhand des pausierten FOV-Paars.
+- `check.py`: gezielte Prototypprüfungen, derzeit **fehlgeschlagen**, siehe unten.
+
+Referenz-Preset aktuell: A 1→3, B 0,25→1, Blur/Warp 1,
+FOV 160, Kurven 1, Shutter 360°/Phase −180°, Mirror, automatische Tile-Ausdehnung,
+aktive Phasen je 0,4 der Gesamtlänge, B-Key-Vorlauf 0,1 seiner Phase,
+Switch 0,5. Extrem: A-Ende 8, B-Start 0,125, FOV 174, Shutter 720°/−360°.
+Gentle ist eine schwächere eigenständige Geometrie. **Kein Preset visuell freigegeben.**
+
+Aktuelle Prototypbereiche (keine verbindlichen Produktions-UI-Grenzen):
+Skalierungen 0,01–32, Blur/Warp/Kurven/B-Vorlauf 0–1,
+FOV 0–175°, Shutter Angle 0–1440°, Phase −1440–1440°,
+Rand mirror/clamp; Tile-Ausdehnung 0=automatisch oder 1–128.
+Virtuelle Spiegelung ohne riesige Tile-Bildallokation.
+
+Rekonstruierte scharfe Kurve:
+`F_B(p)=3*cbrt(p)^2−2*p`, `F_A(p)=1−F_B(1−p)`.
+Die Näherung trifft die beobachteten Scale-Werte (A 122,02 %, B 58,47 % vor
+Key-Verschiebung, danach 56,85 % und 97,87 %). Kein Beweis für sämtliche
+internen AE-Handles. Kurvenregler interpolieren aktuell zwischen linear und
+scharfer Kurve. FOV-Zeitkurve Smoothstep und Shutter-Phase sind Annahmen.
+
+Lens-Projektion aktuell `r_source=f*atan(r_output/f)` mit
+`f=calibration*(width/2)/tan(FOV/2)`, FOV 0 ist Identität.
+Einzelpaar-Fit bei FOV 160: f=38,75 px bei 640×360,
+Kalibrierung etwa 0,686757, mittlerer Fehler 2,9577/255 statt 19,6801/255
+mit unkalibriertem Faktor 1. **Keine verifizierte Adobe-Formel und keine
+Validierung aller FOVs**, insbesondere nicht 174°. Kleine Rundungsdifferenz
+zwischen Settings und Fit-Metadaten noch vereinheitlichen.
+
+Scale-Samples bleiben innerhalb der gültigen Phase/des ausgewählten Clips;
+keine Extrapolation über Schnitt oder Zoomphase, keine A/B-Überblendung.
+Lens wird gemäß Effekt-Reihenfolge nach der Scale-Integration angewandt.
+Statische Stills im Prototyp ersetzen noch keine vollständige zeitliche
+Integration bewegter Quellclips; diese Einschränkung beim Vergleich benennen.
+
+## Lokale Ergebnisse und tatsächlicher Prüfstatus
+
+Alle Medien/Outputs unter `build/` sind ignoriert und nicht Teil von Git.
+Tutorialaufnahme und extrahierte Bilder nicht veröffentlichen/committen.
+
+- `build/ae-reference-analysis/`: `source-manifest.json`, saubere
+  `road-source.png` (Video 0 s), `lake-source.png` (5 s),
+  `lens-input.png` (165 s), `lens-output.png` (168 s), `lens-fit.json`,
+  `lens-calibrated.png`, Screenshots und `reference-transition.mp4`.
+  Frühere Viewport-Crops wurden korrigiert: anfangs 648/130/1440/810,
+  spät 700/130/1440/810. Vergleichsexzerpt ab 180,883 s, 26 Frames/30 FPS;
+  Schnittzuordnung nur näherungsweise, kein exakter Source-Timecode.
+- **Aktuelle Studie:** `build/ae-warp-study-v2/index.html`,
+  `presets-loop.mp4`, `original-vs-prototype-loop.mp4`,
+  `gentle.mp4`, `reference.mp4`, `extreme.mp4`, repräsentative PNGs,
+  `parameters.csv`, JSON/Manifest und `review-bundle.zip` (etwa 12 MB).
+- Renderlauf v2 abgeschlossen (Exit 0): 3×26 Frames, 640×360,
+  48 Samples, etwa 121,69 s NumPy-Wandzeit. Endpunkt-/Opaque-Alpha-/Tile-
+  Assertions dieses Renderlaufs bestanden. **Kein nativer Performancewert.**
+- V2 noch nicht systematisch visuell begutachtet und nicht durch NanoTank
+  freigegeben. Original bewegt sich, Kandidat nutzt Stills; Alignment nur grob.
+- `build/ae-warp-study-v2-check.log`: aktueller `check.py`-Lauf **fehlgeschlagen**
+  bei `assert not np.array_equal(base, render(...ref.changed(blur=0)))`.
+  Vermutung: einheitlich roter Rechteck-Fixture füllt nach starker Lens-Abbildung
+  das ganze sichtbare Feld, weshalb Blur keinen Unterschied erzeugt.
+  Mit strukturiertem Markerbild prüfen, Alpha-Fixture separat behalten;
+  Ursache noch nicht bestätigt. Assertion nicht einfach entfernen/aufweichen.
+  Nachfolgende 48/96-Sample-Konvergenzprüfung wurde nicht erreicht.
+- `build/ae-reference-prepare.log` und `build/ae-reference-calibration.log`
+  enthalten die abgeschlossene Extraktion bzw. Kalibrierung.
+- Ältere Studie v1: `build/ae-warp-prototype/index.html`,
+  `{card,photo}/review.html`, Videos und Bundle. Damals kleine Checks und vier
+  native Baselines bestanden; diese Ergebnisse validieren **nicht** WIP v2.
+
+`extensions/prototypes/ae-warp/README.md` ist noch veraltet (Referenz angeblich
+unbestätigt, quartische Kurve, alternative Effekt-Reihenfolgen).
+`compare_mlt.py` erwartet die alte v1-Ausgabestruktur. Nicht blind alte
+README-Befehle auf v2 anwenden. Auch STATUS/Architektur enthalten ältere
+Studienannahmen; diese bei Wiederaufnahme konsistent nachziehen.
+
+## Verworfene beziehungsweise überholte Ansätze
+
+1. Nur P0-Frameauswahl: kein sichtbarer Zoom; durch akzeptierte P1-
+   Bildtransformation mit eigenem Ausgabepuffer ersetzt.
+2. Blur-Fenster nur ±20 % um den Schnitt: optisch zu spät und zu schwach.
+3. Unabhängig berechneter räumlicher Blur-Span mit Clamping vieler Samples
+   auf 1×: überdeckte frühen Zoomfortschritt, deshalb verworfen.
+4. Fester Mix 55 % aktuelles Bild / 45 % Integration: zu wenig gerichtete
+   Bewegung, lesbarer Bildkern wirkte wie Effektauflage.
+5. Highlight-Pooling, rekursives Max/Screen und separate lange Streaks:
+   künstliche Fächer statt Referenzwirkung.
+6. Ganze-Bild-Advektion/radialer Peak-Kollaps mit Auflösungskurve:
+   trotz stärkerer Streifen keine AE-Referenz. Bestehenden Legacy-Code nicht
+   ungefragt entfernen; für den neuen Stil nicht weiter als Grundlage ausbauen.
+7. Symmetrische Geometrie 1→8→1: entspricht nicht A 1→3 / B 0,25→1.
+8. Erste Offline-Annahmen (quartische Kurven, Lens-Faktor 1, beide Reihenfolgen)
+   waren explorativ; inzwischen durch Originalbeobachtungen präzisiert.
+9. Mathematische Tests oder erfolgreiche alte AppImage-CI sind keine visuelle
+   Abnahme. Keine volle CI vor Freigabe als Ersatz für Bildvergleich starten.
+
+## Buildumgebung und Befehle für spätere Arbeit
+
+Jetzt keine Produktionsbuilds oder vollständigen Tests starten. Folgende
+Befehle dienen der nächsten Sitzung, nicht als Aufforderung zum sofortigen Lauf.
+Checkout wurde aus `~/Projekte/Shotcut-SpeedZoom/fork/shotcut` verschoben.
+Keine alten `*-before-move`-Caches oder absoluten Altpfade weiterverwenden.
+SDKs/Builds/Tests ausschließlich isoliert (`.local-sdk`, `build`, `staging`,
+`appdata`, `out`), keine produktive Installation/Einstellungen verändern.
+
+### Kleine Prototypbefehle nach Wiederaufnahme
+
+NumPy und FFmpeg sind vorhanden, keine Systeminstallation erforderlich.
+
+```bash
+python3 extensions/prototypes/ae-warp/prepare_reference.py --video "$HOME/Videos/4K Video Downloader+/Warp Zoom Transition Tutorial in After Effects   Zoom Warp Transition.mkv"
+python3 extensions/prototypes/ae-warp/calibrate_lens.py
+python3 extensions/prototypes/ae-warp/study.py --presets reference --samples 48 --output build/ae-warp-next
+python3 extensions/prototypes/ae-warp/study.py --presets reference --set a_end=6 --set b_start=.2 --set blur=.7 --set warp=.9 --output build/ae-warp-custom
+# Erst Fixture-Problem bearbeiten; derzeit kein grüner Check:
+python3 extensions/prototypes/ae-warp/check.py
+```
+
+Vorhandene Ergebnisse zuerst ansehen statt unnötig erneut rendern.
+`--config` erlaubt JSON, `--frames` kleine Dauerstudien; mehrere Presets mit
+individuellen Overrides sind aktuell nicht vorgesehen.
+
+### Isolierter nativer Build – erst nach visueller Freigabe
+
+Host: Kubuntu, Qt 6.10.2 / MLT 7.36.1,
+`extensions/build/kubuntu-26.04.lock.json`. Nicht mit AppImage-SDK mischen.
+Der Upstream-Preset `cc-debug` verlangt Qt 6.10.3 und ist nicht der passende
+lokale Weg für die hier verwendeten privaten Qt-Header.
+
+```bash
+# Nur falls SDK fehlt; Download ist keine Systeminstallation:
+extensions/build/local.sh --download
+cmake --build build/local --parallel 6
+cmake --install build/local
+python3 extensions/build/repository.py
+extensions/build/run-local.sh
+```
+
+Runner nutzt `staging/bin/shotcut` und isolierte Anwendungsdaten (`appdata`
+oder `SHOTCUT_NANOTANK_APPDATA`). Alte Videoausgabe funktionierte bei NanoTanks
+Kubuntu-Abnahme; neue Ausgabe anfangs schwarz. Diesen funktionierenden Weg
+bewahren, Untersuchung des neuen Backends separat halten.
+
+AppImage: gepinntes offizielles SDK Qt 6.10.3 / MLT 7.41.0,
+`extensions/build/appimage.lock.json`; Seed `.local-sdk/runtime/Shotcut.app`.
+Containerpfade `/work` sind beabsichtigt, nicht als Umzugsfehler ersetzen.
+
+```bash
+# Ausschließlich nach visueller Freigabe:
+python3 extensions/build/prepare-appimage.py --download
+extensions/build/appimage.sh
+```
+
+Workflow `.github/workflows/nanotank-linux.yml` nutzt die SDK-Buildtreiber.
+Prototyp-Commit 01d9028 trug `[skip ci]`; dafür wurde keine volle Matrix gestartet.
+
+### Spätere Testbefehle und Grenzen
+
+```bash
+ctest --test-dir build/local --output-on-failure
+# module-dir passend zum tatsächlichen Build wählen:
+# extension_blur_image <module-dir> --stress
+python3 extensions/tests/render.py
+python3 extensions/tests/application.py
+# Alternativ gepinnte Laufzeit/AppImage explizit wählen:
+# python3 extensions/tests/render.py --bundle <bundle>
+# python3 extensions/tests/application.py --appdir <AppDir>
+# python3 extensions/tests/visual.py --bundle <bundle>
+# python3 extensions/tests/benchmark.py --bundle <bundle> --exports
+```
+
+Native Suite umfasst sechs Tests; `extensions/tests/reference_p1.c` bleibt
+unabhängige P1-Referenz. Später Alpha/Ränder/Seeks/kurze Übergänge,
+25/30/50/60 FPS und HD/4K, Audio, UI/Persistenz/Undo sowie ASan/UBSan/LSan
+und Valgrind absichern. LSan unter ptrace-Sandbox kann selbst scheitern;
+entsprechende Läufe gegebenenfalls mit erforderlicher Freigabe außerhalb.
+
+Echter Anwendungstest muss JobQueue-Export normal/niedrig, tatsächliche
+Priorität, frischen Erfolgsmarker **und** vollständig dekodierbares Video plus
+Audiohash prüfen. Exit 0 allein reicht nicht: lokale Host-MLT-7.36.1-Läufe
+lieferten sporadisch leere Low-Dateien/Timeouts. Nicht als behoben deklarieren
+oder durch bloßes Wiederholen kaschieren. Gebündeltes MLT 7.41 bestand separat.
+Upstream-Node-Tests für EDL/Kapitel wurden mangels Node.js nicht lokal ausgeführt;
+für diesen Prototyp keine zusätzlichen Pakete installieren.
+
+## Exportfix und historischer Testnachweis
+
+Unbedingt erhalten: `src/jobs/abstractjob.cpp` startet unter Linux den Renderer
+direkt, setzt Priorität im QProcess-Kind mit getpriority/setpriority
+(Low +3, High −3 best effort). Kein Host-`/usr/bin/nice`, das mit AppImage-
+Bibliothekspfaden eine inkompatible `libsystemd.so.0` ohne `LIBSYSTEMD_254` lud.
+Nicht global LD_LIBRARY_PATH entfernen, keine Hostbibliotheken austauschen.
+Audio-Transition unverändert lassen.
+
+Historische native Implementierung 4b37580 bestand AppImage-CI #26:
+[Workflow-Lauf](https://github.com/NanoTank/shotcut/actions/runs/40116582857),
+[AppImage/Prüfsumme/Manifest](https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12570397316),
+[Diagnosen](https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12569407515).
+
+```text
+Shotcut-NanoTank-0d25534a-x86_64.AppImage
+SHA-256: 23f7c3b81905c60e5c329dded8b9a796171168b81bcd3147e7424f18459fc056
+```
+
+0d25534a war ein synthetischer PR-Prüfmerge, kein tatsächlicher Merge.
+Historisch bestanden native Tests 6/6, Sanitizer, Valgrind ohne Fehler/Leaks,
+Exportmatrix und isolierte AppImage-Auftragstests mit normal/niedrig auf Kubuntu.
+Keine 4K-Echtzeitgarantie; alte 3-s-100%-Wandzeiten etwa 1,1 s/540p,
+3,4 s/1080p, 10,9 s/4K. Diese Zahlen und Artefakte betreffen den alten Kernel,
+**nicht** den neuen AE-Stil oder dessen visuelle Abnahme.
+
+## Konkrete nächste Schritte
+
+1. Git-Status prüfen, alle oben genannten lokalen WIP-Dateien bewahren.
+2. Vorhandenes `build/ae-warp-study-v2/index.html` und Vergleichsvideo ansehen;
+   frühe Zoomphase, Peak direkt vor/nach Schnitt, Richtung und Konturtransport
+   anhand identischer Motive prüfen. Stills-/Alignment-Grenzen berücksichtigen.
+3. Fehlgeschlagenes gezieltes Fixture in `check.py` untersuchen und sinnvoll
+   korrigieren; keine vollständige Matrix starten und Kriterien nicht abschwächen.
+4. Prototyp-Parameter, B-Key-Vorlauf, Belichtungsphase und Lens-Kalibrierung
+   kritisch prüfen. Beobachtetes und noch angenommene AE-Details unterscheiden.
+5. Veraltete Prototyp-README/STATUS-Aussagen nachziehen; versionierte native
+   Stil-/Property-Architektur konkretisieren, WIP vor Veröffentlichung prüfen.
+6. Kleines Vergleichspaket mit Frames, Video und genauen Parameterwerten für
+   NanoTanks visuelle Freigabe bereitstellen. Diese Freigabe liegt noch nicht vor.
+7. Erst danach endgültige Integration, UI/Persistenz/Undo, Optimierung und volle
+   Export-/Qualitäts-/AppImage-Regression. Weiterhin PR #3, kein automatischer Merge.

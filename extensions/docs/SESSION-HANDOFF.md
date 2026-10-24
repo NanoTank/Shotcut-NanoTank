@@ -34,7 +34,9 @@ keine historischen Zoomzustände. Architektur enthält Formeln und Grenzen.
 - `benchmark.py --bundle ... --exports`: FPS-/HD-/4K-Matrix und kurze Exporte.
   Kernelbenchmark über `extension_blur_image ... --benchmark`. Keine reine
   Renderwandzeit als interaktive Echtzeitgarantie ausgeben.
-- ASan/UBSan/LSan außerhalb ptrace-Sandbox; Valgrind separat. Aktuelle Ergebnisse
+- ASan/UBSan/LSan außerhalb ptrace-Sandbox; Valgrind separat.
+  Native `extension_blur_image <module-dir> --stress` prüft ungerade HD-/4K-
+  Alpha-Puffer bei allen FPS/Wechselpunkten; auch als CTest `extension_blur_stress`. Aktuelle Ergebnisse
   und AppImage-/Diagnoselinks in STATUS.md prüfen.
 
 Blur 0 ist bytegleich P1, Zoom 1/Endpunkte/<=2 Frames scharf. Parameter/UI,

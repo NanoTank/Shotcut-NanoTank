@@ -235,6 +235,37 @@ static void streak_test(mlt_transition current, mlt_transition p1)
     free(source);
 }
 
+static void stress_images(mlt_transition transition, mlt_profile profile)
+{
+    for (int pass = 0; pass < 2; ++pass) {
+        int w = pass ? 3841 : 1921, h = pass ? 2161 : 1081;
+        uint8_t *source = malloc(w * h * 4);
+        assert(source);
+        for (int pixel = 0; pixel < w * h; ++pixel) {
+            source[4 * pixel] = pixel % 256;
+            source[4 * pixel + 1] = (pixel / 256) % 256;
+            source[4 * pixel + 2] = 255;
+            source[4 * pixel + 3] = pixel % 7 ? 255 : 0;
+        }
+        for (int fps = 25; fps <= 60; ++fps) {
+            if (fps != 25 && fps != 30 && fps != 50 && fps != 60)
+                continue;
+            profile->frame_rate_num = fps;
+            for (int peak = 25; peak <= 75; peak += 25) {
+                int n = (int) floor(peak / 100.0 * (3 * fps - 1) + .5);
+                uint8_t *result
+                    = render(transition, source, source, w, h, n, 3 * fps, peak / 100.0, 12, 1);
+                assert(result);
+                free(result);
+            }
+        }
+        printf("PASS: odd-sized %dx%d alpha stress at 25/30/50/60 FPS and 25/50/75%% switch\n",
+               w,
+               h);
+        free(source);
+    }
+}
+
 static void benchmark(mlt_transition transition, int w, int h, int fps, double blur)
 {
     uint8_t *source = malloc(w * h * 4);
@@ -311,7 +342,16 @@ int main(int argc, char **argv)
     mlt_transition p1 = speedzoom_p1_create(profile, mlt_service_transition_type, NULL, NULL);
     assert(current && p1);
     assert(mlt_properties_get_double(MLT_TRANSITION_PROPERTIES(current), "motion_blur") == 0.6);
+    if (argc == 3 && !strcmp(argv[2], "--stress")) {
+        stress_images(current, profile);
+        mlt_transition_close(current);
+        mlt_transition_close(p1);
+        mlt_profile_close(profile);
+        mlt_factory_close();
+        return 0;
+    }
     if (argc == 3) {
+        assert(!strcmp(argv[2], "--benchmark"));
         for (int res = 0; res < 3; ++res)
             for (int fps = 25; fps <= 60; ++fps) {
                 if (fps != 25 && fps != 30 && fps != 50 && fps != 60)

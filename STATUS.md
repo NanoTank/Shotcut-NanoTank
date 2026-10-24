@@ -6,8 +6,8 @@ Branch **feature/speedzoom**, auf Basis von `main` bei
 `master` und `main` wurden nicht verändert. Kein automatischer Merge.
 Review: [Pull Request #1](https://github.com/NanoTank/shotcut/pull/1).
 Die [AppImage-Actions](https://github.com/NanoTank/shotcut/actions/workflows/nanotank-linux.yml)
-sind im Fork aktiviert und wurden durch den PR gestartet; deren aktuelles
-Ergebnis ist auf GitHub zu prüfen.
+sind im Fork aktiviert. Der vollständige PR-Lauf vom 24.10.2026 ist erfolgreich;
+Testnachweis und Download stehen im Abschlussabschnitt unten.
 
 ## Verbindliche Repository-Zuordnung
 
@@ -130,7 +130,7 @@ per Hash fixierten portablen Laufzeit, sowohl für die synthetischen Clips als
 auch für die Exportprüfung. Kein Host-FFmpeg und keine zusätzliche Paketquelle
 sind im Pakettest erforderlich. Actions protokolliert FFmpeg-Version sowie
 Render-/Anwendungstests und lädt diese auch bei Fehlern als Diagnose hoch.
-Der entfernte Erfolg wird nach Abschluss des neuen Laufs hier ergänzt.
+Der entfernte Erfolg ist im Abschlussabschnitt unten nachgewiesen.
 
 Der erste korrigierte Actions-Lauf baute und entpackte die AppImage erfolgreich,
 zeigte danach aber die fehlende Host-Bibliothek `libva.so.2`. Der Ubuntu-24.04-
@@ -146,3 +146,35 @@ FFmpeg. Der Qt-Start zeigte zusätzlich die fehlende Host-Bibliothek
 Die Prüfung der gepackten Qt-Anwendung zeigte außerdem den Bedarf an EGL.
 Die expliziten Grafik-Loader-Pakete im Runner umfassen jetzt `libopengl0`,
 `libegl1`, `libgl1` und `libglx0`; ihr Bedarf wurde am gepackten Binary geprüft.
+
+## Abschluss der Nachprüfung: 24.10.2026
+
+**Erfolgreicher vollständiger PR-AppImage-Lauf:**
+[Actions 40084727495](https://github.com/NanoTank/shotcut/actions/runs/40084727495),
+Feature-Quellstand `15c762128e65cf8a78c044a7773073480733a68d`.
+Der anschließende Dokumentationscommit ändert keine Build-/Testquellen.
+
+- SDK-Build, Packaging und Extraktion: erfolgreich.
+- Gebündeltes FFmpeg `n9.0.2-12-gc867e13549`: gestartet und protokolliert.
+- Alle 25 FFV1/PCM-Renderfälle: erfolgreich; framegenauer A/B-Wechsel und
+  Audio bytegleich zum normalen Luma-/Mix-Übergang.
+- Tatsächlicher Qt-Anwendungstest: Eigenschaften, Trimmen/Entfernen von beiden
+  Seiten, Undo/Redo, Speichern/Öffnen, Vorschau und kompletter Timeline-Export
+  erfolgreich. Frischer Erfolgsmarker und exportierte Frames wurden geprüft.
+- AppImage, SHA-256-Datei und Buildmanifest wurden als getestetes Review-Artefakt
+  hochgeladen, rund 249 MB als Download. Aufbewahrung: 30 Tage, kein Release.
+
+[AppImage-Artefakt herunterladen](https://github.com/NanoTank/shotcut/actions/runs/40084727495/artifacts/12556623386)
+(GitHub-Anmeldung erforderlich).
+[Diagnoseartefakt](https://github.com/NanoTank/shotcut/actions/runs/40084727495/artifacts/12556508963).
+
+Alle eigenen Commits im PR tragen Autor **und** Committer `NanoTank` mit der
+festgelegten Noreply-Adresse; dies wurde über die GitHub-API geprüft. `main`
+und `master` bleiben bei `34dde4fce394652c00d8f7af9ac2ce37dab1ed92`.
+Alte GitHub-Verweise und Logs wurden nicht gelöscht; deren mögliche Entfernung
+bleibt eine separate Datenschutz-Nacharbeit. Keine Änderung im historischen
+Repository, kein PR-Merge, kein P1-Beginn, keine produktive Installation verändert.
+
+Offen bleibt die interaktive Kubuntu-Abnahme (normaler AppImage-/Desktopstart
+und Mausbedienung mit eigenen Testclips). Dafür isolierte Testdaten verwenden;
+die automatischen Pakettests verwenden die extrahierte AppImage ohne FUSE.

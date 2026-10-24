@@ -16,10 +16,22 @@ typedef struct
     float cx, cy, factor, attenuation;
 } streak_job;
 
+// All operands in the pixel kernel are finite bounded coordinates/colors.
+// Keep simple comparisons inline instead of calling libm per pixel. No fast-math
+// compiler flags: P1 arithmetic and deterministic interpolation remain unchanged.
+static inline float maximum(float a, float b)
+{
+    return a > b ? a : b;
+}
+static inline float minimum(float a, float b)
+{
+    return a < b ? a : b;
+}
+
 static void sample_rgba(const uint8_t *source, int width, int height, float x, float y, float out[4])
 {
-    x = fmaxf(0, fminf(width - 1, x));
-    y = fmaxf(0, fminf(height - 1, y));
+    x = maximum(0, minimum(width - 1, x));
+    y = maximum(0, minimum(height - 1, y));
     int x0 = (int) x, y0 = (int) y;
     int x1 = x0 + 1 < width ? x0 + 1 : x0;
     int y1 = y0 + 1 < height ? y0 + 1 : y0;
@@ -111,10 +123,10 @@ static int composite_streak(int id, int index, int jobs, void *cookie)
             sample_rgba(input, w, h, sx, sy, trail);
             sample_rgba(seed, w, h, sx, sy, original);
             for (int c = 0; c < 4; ++c)
-                trail[c] = fmaxf(0, trail[c] - original[c]) * job->gain / 255;
+                trail[c] = maximum(0, trail[c] - original[c]) * job->gain / 255;
             // Premultiplied screen retains the complete current core. Subtracting
             // the seed prevents static pooling halos or invented uniform rays.
-            float ta = fmaxf(trail[3], fmaxf(trail[0], fmaxf(trail[1], trail[2])));
+            float ta = maximum(trail[3], maximum(trail[0], maximum(trail[1], trail[2])));
             uint8_t *dst = image + 4 * (y * width + x);
             float alpha = dst[3] / 255.0f;
             float out_alpha = alpha + (1 - alpha) * ta;
@@ -123,8 +135,8 @@ static int composite_streak(int id, int index, int jobs, void *cookie)
             // (features pull in). Valid normalized radii avoid any border fill.
             float cx = (width - 1) * 0.5f, cy = (height - 1) * 0.5f;
             float dx = x - cx, dy = y - cy;
-            float radius = fmaxf(width > 1 ? fabsf(dx) / cx : 0, height > 1 ? fabsf(dy) / cy : 0);
-            float at = fminf(1024, radius * 1024);
+            float radius = maximum(width > 1 ? fabsf(dx) / cx : 0, height > 1 ? fabsf(dy) / cy : 0);
+            float at = minimum(1024, radius * 1024);
             int index = (int) at;
             float mapped = job->radial[index];
             if (index < 1024)
@@ -143,7 +155,7 @@ static int composite_streak(int id, int index, int jobs, void *cookie)
                 float base = dst[c] * alpha / 255;
                 float color = base + (1 - base) * trail[c];
                 color = color * (1 - job->dissolve) + transported[c] / 255 * job->dissolve;
-                dst[c] = final_alpha > 0 ? (uint8_t) fminf(255, color / final_alpha * 255 + 0.5f)
+                dst[c] = final_alpha > 0 ? (uint8_t) minimum(255, color / final_alpha * 255 + 0.5f)
                                          : 0;
             }
             dst[3] = (uint8_t) (final_alpha * 255 + 0.5f);

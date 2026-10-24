@@ -27,6 +27,18 @@ Die gerade zuvor gepushte Fassung `cda7eae` ist nach der zusätzlichen Zieldefin
   tatsächlichen Kernverlust/Transport am Peak. Blur 0 weiterhin bytegleich P1;
   Alpha, unsichtbare Farben, Ränder, Seeks und kurze Übergänge bleiben geprüft.
 
+- CTest nun 6/6 (inklusive versioniertem HD-/4K-Stress), skalare Exportreferenz
+  bei allen FPS erfolgreich. ASan/UBSan/LSan inklusive ungerader HD-/4K-Puffer
+  und Valgrind erfolgreich, 0 Fehler/0 verbleibende Bytes.
+- Zusätzlicher direkter Host-Export hing einmal ohne Ausgabe (60-s-Timeout),
+  während beide echten Queue-Dateien vollständig waren. Isolierte Wiederholung
+  bestand inklusive UI/Undo/Save und identischen normalen/niedrigen Exporten.
+- Pixelpfad optimiert: unnötige libm-Min/Max-Aufrufe durch Inline-Vergleiche für
+  nachweislich endliche Bildwerte ersetzt, ohne Fast-Math-Compilerflags. Die
+  vollständigen 75 RGBA-Frames des Referenzfalls bei 60 und 100 % sind vor/nach
+  Optimierung bytegleich (SHA-256-Vergleich). Kernel-CPU bei 25 FPS je nach
+  Auflösung um ca. 8–10 % geringer; keine visuelle Abschwächung.
+
 Abschließende Export-, Speicher-, Performance- und AppImage-Ergebnisse werden
 für diese neue Fassung nachgetragen. Alle Berichte darunter sind historische
 Messungen der jeweils genannten Fassung, keine finale Abnahme.

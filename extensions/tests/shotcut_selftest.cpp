@@ -4,15 +4,24 @@
 #include "commands/timelinecommands.h"
 #include "docks/timelinedock.h"
 #include "extensions/transitions/videotransition.h"
+#include "jobqueue.h"
+#include "jobs/encodejob.h"
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "models/multitrackmodel.h"
 #include "settings.h"
 #include "widgets/lumamixtransition.h"
+#include <memory>
 #include <stdexcept>
+#ifdef Q_OS_LINUX
+#include <cerrno>
+#include <sys/resource.h>
+#endif
 #include <QCoreApplication>
+#include <QDomDocument>
 #include <QDoubleSpinBox>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLayout>
 #include <QListWidget>
@@ -25,6 +34,79 @@ static void require(bool ok, const char *message)
     if (!ok)
         throw std::runtime_error(message);
 }
+// Use the actual queue, EncodeJob and its real bundled melt executable. A direct
+// melt invocation cannot detect priority-wrapper/library-environment failures.
+static void queueExportTests(MainWindow *window, const QString &file)
+{
+    QFile input(file);
+    require(input.open(QIODevice::ReadOnly), "read queued export project");
+    const QByteArray xml = input.readAll();
+    auto completed = std::make_shared<int>(0);
+    auto checked = std::make_shared<int>(0);
+    auto failed = std::make_shared<bool>(false);
+#ifdef Q_OS_LINUX
+    const int parentNice = ::getpriority(PRIO_PROCESS, 0);
+#endif
+    JOBS.pause();
+    for (const auto &priority : {QStringLiteral("normal"), QStringLiteral("low")}) {
+        Settings.setJobPriority(priority);
+        const QString output = file + "." + priority + ".mkv";
+        QDomDocument doc;
+        require(bool(doc.setContent(xml)), "parse queued export XML");
+        auto consumer = doc.createElement("consumer");
+        consumer.setAttribute("mlt_service", "avformat");
+        consumer.setAttribute("target", output);
+        consumer.setAttribute("vcodec", "ffv1");
+        consumer.setAttribute("acodec", "pcm_s16le");
+        consumer.setAttribute("real_time", "-1");
+        consumer.setAttribute("threads", "1");
+        auto profile = doc.elementsByTagName("profile").at(0);
+        doc.documentElement().insertAfter(consumer, profile);
+        auto job = new EncodeJob(output,
+                                 doc.toString(),
+                                 MLT.profile().frame_rate_num(),
+                                 MLT.profile().frame_rate_den(),
+                                 Settings.jobPriority());
+        QObject::connect(job, &QProcess::started, window, [=]() {
+#ifdef Q_OS_LINUX
+            errno = 0;
+            const int actual = ::getpriority(PRIO_PROCESS, job->processId());
+            const int desired = qMin(19, parentNice + (priority == "low" ? 3 : 0));
+            if (errno || actual != desired || !job->program().endsWith("melt-7"))
+                *failed = true;
+            qInfo("Queue export %s: nice=%d expected=%d", qPrintable(priority), actual, desired);
+#endif
+            ++*checked;
+        });
+        QObject::connect(
+            job,
+            qOverload<AbstractJob *, bool, QString>(&AbstractJob::finished),
+            window,
+            [=](AbstractJob *, bool success, const QString &) {
+                QFile log(file + "." + priority + ".job.log");
+                if (log.open(QIODevice::WriteOnly))
+                    log.write(job->log().toUtf8());
+                if (!success || job->exitCode() != 0 || job->exitStatus() != QProcess::NormalExit
+                    || !QFileInfo(output).isFile())
+                    *failed = true;
+                if (++*completed != 2)
+                    return;
+                QFile report(file + ".passed");
+                if (!*failed && *checked == 2 && report.open(QIODevice::WriteOnly)) {
+                    report.write("PASS: normal and low priority EncodeJob queue exports\n");
+                    qInfo(
+                        "PASS: actual normal/low-priority JobQueue exports and OS priority checks");
+                    QCoreApplication::exit(0);
+                } else {
+                    qCritical("FAIL: actual JobQueue export/priority checks");
+                    QCoreApplication::exit(2);
+                }
+            });
+        JOBS.add(job);
+    }
+    JOBS.resume();
+}
+
 void speedzoomSelfTest(MainWindow *window)
 {
     QTimer::singleShot(500, window, [window]() {
@@ -204,14 +286,8 @@ void speedzoomSelfTest(MainWindow *window)
                     require(state.properties.value("zoom").toDouble() == 4.5, "reopened zoom");
                     require(state.properties.value("motion_blur").toDouble() == 0.85,
                             "reopened blur");
-                    QFile report(file + ".passed");
-                    require(report.open(QIODevice::WriteOnly), "write test report");
-                    report.write("PASS\n");
-                    report.close();
-                    qInfo("PASS: Shotcut overlap, normal properties, switch point, Undo/Redo, "
-                          "resize, removal from both sides, preview start/stop, save and reopen");
                     window->setWindowModified(false);
-                    QCoreApplication::exit(0);
+                    queueExportTests(window, file);
                 } catch (const std::exception &error) {
                     qCritical("SpeedZoom selftest failed after reopening: %s", error.what());
                     window->setWindowModified(false);

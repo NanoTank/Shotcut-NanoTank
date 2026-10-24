@@ -63,9 +63,14 @@ static void oracle(const uint8_t *source,
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             double alpha = 0, color[3] = {0, 0, 0};
-            for (int sample = 0; sample < 8; ++sample) {
+            int samples = (int) ceil(4 + 8 * amount);
+            if (samples < 4)
+                samples = 4;
+            if (samples > 24)
+                samples = 24;
+            for (int sample = 0; sample < samples; ++sample) {
                 double reciprocal
-                    = fmin(1.0, (1 + (outgoing ? 1 : -1) * amount * 0.35 * sample / 7) / scale);
+                    = fmin(1.0, exp((outgoing ? 1 : -1) * amount * sample / (samples - 1)) / scale);
                 double sx = (x - (w - 1) * 0.5) * reciprocal + (w - 1) * 0.5;
                 double sy = (y - (h - 1) * 0.5) * reciprocal + (h - 1) * 0.5;
                 int x0 = (int) sx, y0 = (int) sy;
@@ -80,7 +85,7 @@ static void oracle(const uint8_t *source,
                     }
             }
             const uint8_t *p = actual + 4 * (y * w + x);
-            assert(fabs(p[3] - alpha / 8) < 0.501);
+            assert(fabs(p[3] - alpha / samples) < 0.501);
             for (int c = 0; c < 3; ++c)
                 assert(fabs(p[c] - (alpha > 0 ? color[c] / alpha : 0)) < 0.502);
         }
@@ -117,7 +122,7 @@ static void test(mlt_transition current, mlt_transition p1, int w, int h, int op
                         double point = pct / 100.0, blur = strength / 100.0;
                         uint8_t *actual = render(current, a, b, w, h, n, count, point, z, blur);
                         double scale = speedzoom_scale(n, 0, count - 1, point, z);
-                        double amount = speedzoom_blur(n, 0, count - 1, point, blur);
+                        double amount = speedzoom_blur(n, 0, count - 1, point, blur, z, 25);
                         if (amount == 0 || scale == 1) {
                             uint8_t *reference = render(p1, a, b, w, h, n, count, point, z, 0);
                             assert(!memcmp(actual, reference, size));
@@ -148,7 +153,10 @@ static void benchmark(mlt_transition transition, int w, int h, int fps, double b
     }
     mlt_properties props = MLT_TRANSITION_PROPERTIES(transition);
     mlt_properties_set_double(props, "motion_blur", blur);
-    mlt_properties_set_double(props, "zoom", 3);
+    mlt_properties_set_double(props, "zoom", 8);
+    mlt_profile profile = mlt_service_profile(MLT_TRANSITION_SERVICE(transition));
+    profile->frame_rate_num = fps;
+    profile->frame_rate_den = 1;
     mlt_properties_set_double(props, "switch_point", 0.5);
     mlt_transition_set_in_and_out(transition, 0, fps - 1);
     struct timespec begin, end, start, stop;

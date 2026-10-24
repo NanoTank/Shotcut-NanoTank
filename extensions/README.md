@@ -78,7 +78,9 @@ sind zusätzliche lokale Abnahmeschritte.
 4. Bei Bedarf auf Dissolve, Cut oder einen vorhandenen Wipe zurückwechseln.
 
 P2 zoomt zum Bildwechsel hinein und danach wieder heraus. Motion Blur (Standard
-60 %) wirkt ungefähr 20 % der Dauer vor und nach dem Wechsel. Bei 0 % ist das
+60 %) begleitet die gesamte Zoombewegung geschwindigkeitsabhängig. Größere
+Zoomfaktoren und kürzere Übergänge ergeben stärkere Spuren; bei asymmetrischen
+Phasen wird die Stärke am Wechsel angeglichen. Bei 0 % ist das
 Bild pixelgenau P1; Zoomfaktor 1 bleibt scharf. Der separate
 Audioübergang bleibt bestehen. SpeedZoom wird im GPU-Modus oder bei fehlendem
 nativem Modul nicht zur Neuauswahl angeboten. Fehlende Module werden beim Öffnen
@@ -114,3 +116,8 @@ build/local/extensions/extension_blur_image build/local/extensions --benchmark
 Visuelle Testsequenzen und Vergleichsbild liegen unter `build/p2-visual/`.
 Ein stark abweichender Bildinhalt bleibt trotz Blur als Schnitt wahrnehmbar;
 es gibt keine implizite Überblendung. Konkrete Grenzen und Messwerte: `STATUS.md`.
+
+Unter Linux setzt die Auftragsverwaltung die gewünschte Nice-Priorität direkt
+im Kindprozess vor dem Rendererstart. Ein Host-`nice` wird nicht mit gebündelten
+AppImage-Bibliotheken geladen. Der Anwendungstest führt echte normale und niedrig
+priorisierte EncodeJobs durch JobQueue aus und vergleicht Video-/Audio-Prüfsummen.

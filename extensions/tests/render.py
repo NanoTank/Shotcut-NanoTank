@@ -155,8 +155,12 @@ for fps in [25,30,50,60]:
         peak = math.floor(point*12+0.5)
         changed = 0
         for n in range(13):
-            distance = abs(n-peak)/(0.2*12)
-            amount = 0 if n in [0,12] or distance>=1 else strength*(1+math.cos(math.pi*distance))/2
+            t = n/peak if n<=peak else (12-n)/(12-peak)
+            phase = (peak if n<=peak else 12-peak)/fps
+            phase_speed=2*(zoom-1)/phase
+            cut_speed=2*(zoom-1)/(min(peak,12-peak)/fps)
+            speed=t*((1-t)*phase_speed+t*cut_speed)
+            amount = 0 if n in [0,12] else strength*2.5*speed/(speed+4)
             t = n/peak if n<=peak else (12-n)/(12-peak)
             scale = 1+(zoom-1)*t*t
             frame = slice(n*160*90*3,(n+1)*160*90*3)
@@ -168,13 +172,14 @@ for fps in [25,30,50,60]:
                 for x in range(5,155,17):
                     for c in range(3):
                         expected = 0
-                        for sample in range(8):
-                            reciprocal = min(1,(1+(1 if n<peak else -1)*amount*0.35*sample/7)/scale)
+                        samples=max(4,min(24,math.ceil(4+8*amount)))
+                        for sample in range(samples):
+                            reciprocal = min(1,math.exp((1 if n<peak else -1)*amount*sample/(samples-1))/scale)
                             sx=(x-79.5)*reciprocal+79.5; sy=(y-44.5)*reciprocal+44.5
                             x0,y0=int(sx),int(sy);fx,fy=sx-x0,sy-y0
                             expected += sum(identity[(yy*160+xx)*3+c]*weight
                                 for xx,yy,weight in [(x0,y0,(1-fx)*(1-fy)),(x0+1,y0,fx*(1-fy)),
-                                (x0,y0+1,(1-fx)*fy),(x0+1,y0+1,fx*fy)])/8
+                                (x0,y0+1,(1-fx)*fy),(x0+1,y0+1,fx*fy)])/samples
                         assert abs(blurred[(n*160*90+y*160+x)*3+c]-expected)<=6, 'Radial export mismatch'
         if zoom>1: assert changed>0, 'Blur has no visible pixel effect'
         blur_results.append(dict(fps=fps,zoom=zoom,switch_point=point,motion_blur=strength))

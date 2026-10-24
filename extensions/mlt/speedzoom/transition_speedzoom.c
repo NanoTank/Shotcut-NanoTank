@@ -15,10 +15,11 @@ typedef struct
     const uint8_t *source;
     uint8_t *output;
     int width, height, opaque;
-    float reciprocal[8];
+    int samples;
+    float reciprocal[24];
 } blur_job;
 
-// Eight bounded shutter samples, fused with zoom. Disjoint row slices share only
+// Adaptive, bounded shutter samples, fused with zoom. Disjoint row slices share only
 // immutable input; accumulation order is fixed, independent of worker scheduling.
 static int render_blur(int id, int index, int jobs, void *cookie)
 {
@@ -28,9 +29,9 @@ static int render_blur(int id, int index, int jobs, void *cookie)
     int count = mlt_slices_size_slice(jobs, index, job->height, &start);
     const float cx = (job->width - 1) * 0.5f, cy = (job->height - 1) * 0.5f;
     for (int y = start; y < start + count; ++y) {
-        float sy[8], fy[8];
-        int row0[8], row1[8];
-        for (int sample = 0; sample < 8; ++sample) {
+        float sy[24], fy[24];
+        int row0[24], row1[24];
+        for (int sample = 0; sample < job->samples; ++sample) {
             sy[sample] = (y - cy) * job->reciprocal[sample] + cy;
             int y0 = (int) sy[sample];
             row0[sample] = y0 * job->width;
@@ -39,7 +40,7 @@ static int render_blur(int id, int index, int jobs, void *cookie)
         }
         for (int x = 0; x < job->width; ++x) {
             float alpha = 0.0f, colors[3] = {0, 0, 0};
-            for (int sample = 0; sample < 8; ++sample) {
+            for (int sample = 0; sample < job->samples; ++sample) {
                 float sx = (x - cx) * job->reciprocal[sample] + cx;
                 int x0 = (int) sx, x1 = x0 + 1 < job->width ? x0 + 1 : x0;
                 float fx = sx - x0;
@@ -60,10 +61,12 @@ static int render_blur(int id, int index, int jobs, void *cookie)
                 }
             }
             uint8_t *dst = job->output + 4 * (y * job->width + x);
-            float reciprocal_alpha = job->opaque ? 0.125f : alpha > 0 ? 1.0f / alpha : 0;
+            float reciprocal_alpha = job->opaque ? 1.0f / job->samples
+                                     : alpha > 0 ? 1.0f / alpha
+                                                 : 0;
             for (int c = 0; c < 3; ++c)
                 dst[c] = (uint8_t) fminf(255.0f, colors[c] * reciprocal_alpha + 0.5f);
-            dst[3] = job->opaque ? 255 : (uint8_t) fminf(255.0f, alpha / 8.0f + 0.5f);
+            dst[3] = job->opaque ? 255 : (uint8_t) fminf(255.0f, alpha / job->samples + 0.5f);
         }
     }
     return 0;
@@ -91,7 +94,8 @@ static int get_image(mlt_frame frame,
     if (!output)
         return 1;
     if (stored->blur > 0.0) {
-        blur_job job = {*image, output, *width, *height, 1, {0}};
+        blur_job job
+            = {*image, output, *width, *height, 1, speedzoom_blur_samples(stored->blur), {0}};
         // Most video is opaque. One scan avoids needless alpha products at every
         // shutter tap, while transparent input retains full premultiplied math.
         for (int pixel = 0; pixel < size / 4; ++pixel) {
@@ -100,13 +104,12 @@ static int get_image(mlt_frame frame,
                 break;
             }
         }
-        for (int sample = 0; sample < 8; ++sample) {
-            double shutter = stored->blur * 0.35 * sample / 7.0;
+        for (int sample = 0; sample < job.samples; ++sample) {
+            double shutter = stored->blur * sample / (job.samples - 1);
             // Sample earlier zoom positions: larger source radii for zoom-in,
             // smaller radii for zoom-out. Never sample
             // outside the source: even zooms close to 1 keep valid edge pixels.
-            job.reciprocal[sample] = fmin(1.0,
-                                          (1.0 + (stored->outgoing ? shutter : -shutter)) / scale);
+            job.reciprocal[sample] = fmin(1.0, exp(stored->outgoing ? shutter : -shutter) / scale);
         }
         if (*height < 128)
             render_blur(0, 0, 1, &job);
@@ -159,11 +162,14 @@ static mlt_frame process(mlt_transition transition, mlt_frame a_frame, mlt_frame
         animation *snapshot = mlt_pool_alloc(sizeof(animation));
         if (snapshot) {
             snapshot->scale = scale;
+            const mlt_profile profile = mlt_service_profile(MLT_TRANSITION_SERVICE(transition));
             snapshot->blur = speedzoom_blur(position,
                                             in,
                                             out,
                                             point,
-                                            mlt_properties_get_double(properties, "motion_blur"));
+                                            mlt_properties_get_double(properties, "motion_blur"),
+                                            mlt_properties_get_double(properties, "zoom"),
+                                            profile ? mlt_profile_fps(profile) : 25.0);
             snapshot->outgoing = selected == a_frame;
             char key[64];
             snprintf(key, sizeof(key), "_speedzoom_scale_%p", (void *) snapshot);

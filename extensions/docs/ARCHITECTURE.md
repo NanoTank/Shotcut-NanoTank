@@ -181,41 +181,58 @@ für das bisherige P1-Bild ausdrücklich Motion Blur 0 % setzen. Zoom- und
 Wechselpunktdefinitionen bleiben unverändert. Das UI zeigt nur diesen einen
 zusätzlichen Parameter unter den vorhandenen Parametern im reservierten Panel.
 
-Für N>=3: Peak k wie P1; `d = abs(n-k)/(0.2*(N-1))`.
-Bei d<1: `intensity = amount*(1+cos(pi*d))/2`, sonst 0. Endframes haben unabhängig
-von asymmetrischen/clampenden Peaks immer 0. Bei N<=2 gibt es keinen Blur;
-Zoom 1 bleibt ebenfalls ohne Motion Blur, weil keine Zoombewegung stattfindet.
-Das Fenster ist relativ zur gesamten Dauer, nicht separat auf A/B normiert;
-an den Grenzen wird es abgeschnitten, der jeweilige Endframe bleibt scharf.
+### Korrigierte P2-Bewegungsdefinition (24.10.2026)
 
-Blur 0 und Frames außerhalb des Fensters benutzen exakt den unveränderten
-P1-Double-Resampler. Die Tests kompilieren eine eingefrorene P1-Implementierung
-nur als Referenz und vergleichen deren Ausgabe bytegenau auf zufälligen RGBA-
-Mustern einschließlich Alpha. Sie ist kein zweiter produktiver Dienst.
+Die ursprüngliche ±20-%-Fensterdefinition ist nach manueller Abnahme aufgehoben.
+Der Blur folgt der gesamten Zoombewegung. Für Peak k, FPS f und Z=Zoom gelten
+`TA=k/f`, `TB=(N-1-k)/f`. Innerhalb der aktiven Phase ist t der P1-Phasenfortschritt
+(0 am äußeren Endpunkt, 1 am Wechsel). Die tatsächliche absolute Ableitung des
+quadratischen Zooms ist `v=t*2*(Z-1)/Tphase`. Bei asymmetrischen Phasen wären die
+beiden einseitigen Peak-Geschwindigkeiten verschieden. Um einen sichtbaren
+Stärkesprung am Schnitt zu vermeiden, wird kontinuierlich zum schnelleren Peak
+angeglichen: `vEffective=t*((1-t)*2*(Z-1)/Tphase+t*2*(Z-1)/min(TA,TB))`.
+Die Stärke ist auf beiden Seiten monoton und am Schnitt identisch maximal.
+Dauer und FPS gehen tatsächlich in Sekunden ein; doppelte Dauer reduziert den
+Blur. Z=1, äußere Endframes, <=2 Frames oder Amount=0 ergeben exakt keinen Blur.
 
-Im Fenster werden acht gleich gewichtete bilineare Samples direkt aus dem
-Quellbild akkumuliert. Für Sample j=0..7 ist der radiale Quellkoordinatenfaktor
-`min(1, (1 +/- 0.35*intensity*j/7)/scale)`: plus für ausgehendes A (Zoombewegung nach außen,
-Spur zur Mitte), minus für eingehendes B (Bewegung nach innen, Spur nach außen). Die Integration
-stellt vergangene Zoompositionen räumlich nach; sie liest keine früheren Frames
-und mischt A/B nicht. Alle Faktoren liegen zwischen 0 und 1 und benötigen daher
-keine schwarzen/transparenten Randpixel. Pixelzentrum bleibt P1.
+Der räumliche Shutter-Span in logarithmischen Zoom-Einheiten ist
+`span=amount*2.5*vEffective/(vEffective+4)` (Amount 0–1). Das ist eine bewusst
+kräftige räumliche Näherung, keine physikalisch exakte Kamera-Belichtungszeit.
+Beim Referenzfall 75 Frames/25 FPS/Z=8/50 % liegt der maximale Span ungefähr
+bei 1,76 (100 %) bzw. 1,05 (60 %). Der Faktor 2,5 ist die feste Gestaltungsgrenze,
+4 Zoom-Einheiten/s die weiche Geschwindigkeitskalibrierung; keine neue UI-Kurve.
 
-Der Blur akkumuliert in Float mit Alpha multiplizierte RGB-Werte und dividiert
-abschließend durch das Gesamtalpha. Damit tragen unsichtbare RGB-Farben nicht
-zu dunklen/farbigen Säumen bei. Pro Frame genau ein Vollbild-Ausgabepuffer wie
-P1, kein Blur-Zwischenbild. Parameter einschließlich Richtung werden beim
-`process()` eingefroren. Bis zu acht MLT-Slice-Aufträge schreiben disjunkte
-Zeilen; die Sample-Reihenfolge ist fest und unabhängig von Scheduling/Seek.
-Kleine Bilder unter 128 Zeilen laufen direkt ohne Slice-Aufruf. Keine eigenen
-Threads, kein neuer globaler Cache. `MLT_SLICES_COUNT` bleibt eine MLT-Einstellung.
+Für Sample j=0..S-1 gilt `reciprocal=min(1,exp(+/-span*j/(S-1))/scale)`.
+Plus für A stellt frühere, kleinere Zooms dar (Bewegung nach außen, innere Spur);
+minus für B stellt größere Zooms dar (Bewegung nach innen, äußere Spur). Samples
+bleiben vollständig im Quellbild. Logarithmischer Bereich statt des früheren
+linearen Faktors 0,35 erzeugt wesentlich längere Spuren. S ist adaptiv auf
+`clamp(ceil(4+8*span),4,24)` begrenzt. Die Abtastung ist zeitlich deterministisch;
+keine Zufallsjitter oder Bildhistorie, kein Crossfade. Sehr lange Spuren können
+bei harten Kontrasten weiterhin diskrete Sample-Echos zeigen.
 
-Die Methode kann den harten Schnitt bei stark verschiedenem Zentrum oder großen
-homogenen Farbflächen nicht unsichtbar machen. Acht Samples begrenzen CPU-Kosten,
-können aber diskrete Spuren erzeugen. Keine zusätzliche Überblendung, Kurvenwahl,
-Presets oder weitere Transitionen. RGBA8-/CPU-Grenzen von P1 bleiben bestehen.
+Wie P1: ein eigener MLT-Pool-Ausgabebuffer, gepacktes straight RGBA8. Blur 0
+verwendet unverändert den eingefrorenen P1-Resampler und wird bytegenau getestet.
+Im Blurpfad werden RGB mit Alpha multipliziert akkumuliert und abschließend
+einmal entpremultipliziert; opake Quellen verwenden den geprüften schnellen Weg.
+Bis zu acht MLT-Zeilenaufträge teilen nur unveränderliche Eingabe. Der Frame
+besitzt Snapshots von Zoom, Span und Richtung, auch bei späteren Parameteränderungen.
+Keine eigenen Threads oder Vollbild-Zwischenpuffer. Die Mitte und homogene
+Farbflächen können einen harten Inhaltswechsel nicht vollständig kaschieren.
 
-Opake Quellen werden einmal auf Alpha 255 geprüft; dann entfällt die wiederholte
-Alpha-Gewichtung pro Sample. Transparente Bilder behalten den vollständigen
-premultiplizierten Rechenweg. Die Ausgabe entpremultipliziert höchstens einmal
-pro Pixel; Blur 0 bleibt weiterhin exakt P1.
+### Linux-Auftragspriorität ohne Host-Wrapper
+
+Der bisherige `AbstractJob` startete `nice -n 3 <renderer>` mit der bestehenden
+Prozessumgebung. In der AppImage erbt das Host-`nice` damit `LD_LIBRARY_PATH`
+und lädt eine inkompatible gebündelte libsystemd (`LIBSYSTEMD_254` fehlt).
+Unter Linux wird nun `QProcess::setChildProcessModifier` verwendet: ausschließlich
+getpriority/setpriority vor exec, Low +3, High -3 (best effort wie bisher), Grenzen
+-20..19. Der Renderer wird direkt mit seiner unveränderten Bibliotheksumgebung
+geexec't. Kein globales Entfernen von LD_LIBRARY_PATH und keine produktive
+Software-/Bibliotheksänderung. Andere Plattformen behalten ihren bisherigen Weg.
+
+Der Qt-Selbsttest erzeugt echte EncodeJobs mit normaler/niedriger Einstellung,
+fügt sie JobQueue hinzu und prüft den tatsächlich laufenden Prozess mit getpriority.
+Auftragsstatus, realer Exit-Code, Dateierzeugung, dekodierte Frameprüfsummen und
+PCM-SHA-256 werden geprüft. Der frische Erfolg-Marker entsteht erst nach beiden
+Aufträgen. Damit ersetzt ein bloßer direkter melt-Test den Auftragstest nicht mehr.

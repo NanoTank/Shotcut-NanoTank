@@ -75,3 +75,6 @@ jobs:
             appdata/application-test-*/application.log
             appdata/application-test-*/shotcut-log.txt
             appdata/application-test-*/render.log
+            appdata/application-test-*/*.job.log
+            appdata/application-test-*/*.framemd5
+            appdata/application-test-*/*.audio-sha256

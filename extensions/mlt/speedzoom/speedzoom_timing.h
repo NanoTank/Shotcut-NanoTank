@@ -52,23 +52,40 @@ static inline double speedzoom_scale(
     // Quadratic acceleration into the cut, deceleration out of it.
     return 1.0 + (zoom - 1.0) * t * t;
 }
-// Raised cosine in a duration-relative window; endpoints always stay sharp.
+// Spatial shutter span (log zoom units), driven by zoom units per second.
+// Match both one-sided peak speeds at the cut without a temporal blur window.
 static inline double speedzoom_blur(
-    int64_t position, int64_t in, int64_t out, double point, double amount)
+    int64_t position, int64_t in, int64_t out, double point, double amount, double zoom, double fps)
 {
     if (!isfinite(amount))
         amount = 0.6;
+    if (!isfinite(zoom))
+        zoom = 3.0;
+    if (!isfinite(fps) || fps <= 0)
+        fps = 25.0;
     amount = fmax(0.0, fmin(1.0, amount));
-    if (out - in < 2 || position <= in || position >= out || amount == 0.0)
-        return 0.0;
+    zoom = fmax(1.0, fmin(12.0, zoom));
+    if (out - in < 2 || position <= in || position >= out || amount == 0 || zoom == 1)
+        return 0;
     int64_t peak = (int64_t) floor(speedzoom_normalize_switch_point(point) * (out - in) + 0.5);
     if (peak < 1)
         peak = 1;
     if (peak > out - in - 1)
         peak = out - in - 1;
-    const double distance = fabs((double) (position - in - peak)) / (0.2 * (out - in));
-    if (distance >= 1.0)
-        return 0.0;
-    return amount * (0.5 + 0.5 * cos(3.14159265358979323846 * distance));
+    double left = peak / fps, right = (out - in - peak) / fps;
+    double phase = position - in <= peak ? left : right;
+    double t = position - in <= peak ? (position - in) / (double) peak
+                                     : (out - position) / (double) (out - in - peak);
+    double phase_speed = 2.0 * (zoom - 1.0) / phase;
+    double cut_speed = 2.0 * (zoom - 1.0) / fmin(left, right);
+    // Start with the actual derivative of the quadratic zoom, then smoothly
+    // match the faster phase's peak. This keeps asymmetric cuts continuous.
+    double speed = t * ((1 - t) * phase_speed + t * cut_speed);
+    return amount * 2.5 * speed / (speed + 4.0);
+}
+static inline int speedzoom_blur_samples(double span)
+{
+    int samples = (int) ceil(4.0 + 8.0 * span);
+    return samples < 4 ? 4 : samples > 24 ? 24 : samples;
 }
 #endif

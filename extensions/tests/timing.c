@@ -24,30 +24,39 @@ int main(void)
     }
     assert(speedzoom_scale(0, 0, 0, 0.5, 12) == 1.0);
     assert(speedzoom_scale(1, 0, 1, 0.5, 12) == 1.0);
-    for (int count = 1; count <= 61; ++count) {
-        for (int pct = 0; pct <= 100; pct += 25) {
-            int peak = (int) floor(pct / 100.0 * (count - 1) + 0.5);
-            if (peak < 1)
-                peak = 1;
-            if (peak > count - 2)
-                peak = count - 2;
-            assert(speedzoom_blur(0, 0, count - 1, pct / 100.0, 1) == 0);
-            assert(speedzoom_blur(count - 1, 0, count - 1, pct / 100.0, 1) == 0);
+    for (int fps = 25; fps <= 60; ++fps) {
+        if (fps != 25 && fps != 30 && fps != 50 && fps != 60)
+            continue;
+        for (int pct = 25; pct <= 75; pct += 25) {
+            int count = 3 * fps, peak = (int) floor(pct / 100.0 * (count - 1) + 0.5);
+            double before = 0;
             for (int n = 0; n < count; ++n) {
-                double actual = speedzoom_blur(n, 0, count - 1, pct / 100.0, 0.6);
-                if (count < 3)
-                    assert(actual == 0);
-                else {
-                    double d = fabs((double) (n - peak)) / (0.2 * (count - 1));
-                    double expected = n == 0 || n == count - 1 || d >= 1
-                                          ? 0
-                                          : 0.6 * (1 + cos(3.14159265358979323846 * d)) / 2;
-                    assert(fabs(actual - expected) < 1e-14);
-                    if (n == peak)
-                        assert(actual == 0.6);
-                }
+                double b = speedzoom_blur(n, 0, count - 1, pct / 100.0, 1, 8, fps);
+                assert(b >= 0 && b <= 2.5);
+                if (n == 0 || n == count - 1)
+                    assert(b == 0);
+                else
+                    assert(b > 0); // No late-onset temporal window.
+                if (n <= peak)
+                    assert(b >= before);
+                else
+                    assert(b <= before);
+                before = b;
+                assert(speedzoom_blur(n, 0, count - 1, pct / 100.0, 0, 8, fps) == 0);
+                assert(speedzoom_blur(n, 0, count - 1, pct / 100.0, 1, 1, fps) == 0);
             }
+            double peak_span = speedzoom_blur(peak, 0, count - 1, pct / 100.0, 1, 8, fps);
+            assert(peak_span > 1.7); // Strong log shutter span for the requested 3s/8x case.
+            assert(
+                fabs(speedzoom_blur(peak, 0, count - 1, pct / 100.0, 0.6, 8, fps) - peak_span * 0.6)
+                < 1e-14);
+            // Same animation over twice the time must produce less motion blur.
+            assert(speedzoom_blur(peak * 2, 0, (count - 1) * 2, pct / 100.0, 1, 8, fps) < peak_span);
         }
+    }
+    for (int count = 1; count <= 3; ++count) {
+        assert(speedzoom_blur(0, 0, count - 1, 0.5, 1, 8, 25) == 0);
+        assert(speedzoom_blur(count - 1, 0, count - 1, 0.5, 1, 8, 25) == 0);
     }
     expect_switch(100, 124, 0.5, 112);
     expect_switch(100, 124, 0.0, 101);

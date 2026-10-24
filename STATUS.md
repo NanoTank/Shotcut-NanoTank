@@ -1,3 +1,42 @@
+# SpeedZoom P2 – korrigierte Bewegungsdefinition und Exportpriorität
+
+Stand: 24.10.2026, weiterhin `feature/speedzoom-p2` / PR #3, Basis `f67db69`.
+Die manuelle Abnahme hat das bisherige ±20-%-Konzept ausdrücklich aufgehoben.
+Die älteren P2-Berichte darunter beschreiben den vorherigen Stand.
+
+- Blur begleitet jetzt die gesamte Zoombewegung und folgt der quadratischen
+  Zoomgeschwindigkeit in Sekunden. Asymmetrische Peak-Geschwindigkeiten werden
+  zum identischen Maximalwert am Schnitt angeglichen; kein Intensitätssprung.
+- Größerer logarithmischer Shutter-Span, adaptive 4–24 bilineare Samples.
+  Zoom 1 und Anfang/Ende bleiben scharf; Blur 0 bleibt bytegenau P1. Kein Crossfade.
+- Referenz 3 s / Zoom 8 / Wechsel 50 % mit Blur 0/60/100 % neu erzeugt und die
+  Bildfolgen visuell gegen das bisherige Modul verglichen. Frühe deutliche Spuren
+  bei 60 %, stärkere bei 100 %. Harte Wechsel großer Farbflächen und Zentrum
+  bleiben sichtbar; diskrete Echos bei langen Spuren möglich.
+  Neu: `build/p2-visual/`, bisheriger Algorithmus: `build/p2-window-visual/`.
+- Linux-Jobpriorität ohne Host-nice: getpriority/setpriority im QProcess-Kind
+  vor exec; Renderer erhält weiterhin die gebündelte Bibliotheksumgebung.
+- Fehler tatsächlich reproduziert: Host-`/usr/bin/nice` mit AppImage-LD_LIBRARY_PATH
+  scheitert an `LIBSYSTEMD_254` (`build/p2-nice-reproduction.log`).
+- Echter Qt-Auftragstest über JobQueue/EncodeJob erfolgreich: Normal nice=0,
+  Niedrig nice=3, reale Exit-Codes 0, vollständig erzeugte Dateien, dekodierte
+  Video-Frameprüfsummen und PCM-Audio-SHA256 identisch. Kein bloßer melt-Aufruf.
+  Log: `build/p2-revision-application.log`, Appdaten `application-test-pvbozp8j`.
+- CTest 5/5 erfolgreich (2,04 s), einschließlich monotoner vollständiger Phasen,
+  Zeitdauer/FPS, asymmetrischen Peaks, P1-Referenz und radialem Alpha-Oracle.
+- Valgrind: 0 Fehler, 0 Bytes verbleibend, 2108693 Allokationen/Freigaben,
+  31,617 s CPU-Zeit (`build/p2-revision-valgrind.log`). Drei Sanitizer ohne
+  Meldung, 3,478 s CPU-Zeit (`build/p2-revision-asan.log`).
+- Ein erster Zeittest hatte einen zu strengen Float-Gleichheitsvergleich;
+  durch numerische Toleranz ersetzt, danach erfolgreich. Erster Paket-Renderlauf
+  stockte in einem unveränderten Blur-0-Fall (45-s-Timeout). Wiederholung ohne
+  parallelen Anwendungstest besteht: komplette P1-/P2-Exportmatrix bei allen
+  vier FPS einschließlich Audio (`build/p2-revision-render-retry.log`).
+- Neue Leistungsmessungen und vollständiger AppImage-/Auftragstest folgen.
+  Frühere Performancewerte unten gelten für den schwächeren Fenster-Blur.
+
+Historische P2-Dokumentation folgt.
+
 # NanoTank Shotcut – SpeedZoom P2
 
 Stand: 24.10.2026. Branch `feature/speedzoom-p2`, Basis `main` nach Merge von

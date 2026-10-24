@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 """Run the real Qt properties/undo test, then render the saved full Shotcut timeline."""
 import argparse
 import json
@@ -24,8 +25,12 @@ if args.appdir:
 else:
     command=[str(root/'extensions/build/run-local.sh')]
     bundle=None
+    # Local install trees do not ship melt; expose the matching host renderer
+    # only inside the isolated development staging tree for the real job test.
+    local_melt=root/'staging/bin/melt-7'
+    if not local_melt.exists(): local_melt.symlink_to('/usr/bin/melt-7')
 with (work/'application.log').open('wb') as log:
-    subprocess.run(command,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=50,check=True)
+    subprocess.run(command,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=120,check=True)
 # Upstream's watchdog can hide a child failure. Require a fresh explicit success marker.
 if not project.with_suffix('.mlt.passed').exists():
     raise RuntimeError(f'Application selftest did not pass; inspect {work}')
@@ -55,3 +60,20 @@ for n in range(75):
     if not good:raise RuntimeError(f'Wrong exported frame {n}: {(red,green,blue)}')
 print('PASS: real Shotcut properties, both trim-removal directions, undo/redo, save/reopen, preview start/stop and full timeline export')
 print('Artifacts:',work)
+
+# Validate actual queued job files, not just Qt's completion signal. Compare
+# decoded video and PCM audio byte-for-byte between normal and low priority.
+queued=[]
+for priority in ['normal','low']:
+    path=Path(str(project)+f'.{priority}.mkv')
+    video=subprocess.check_output([ffmpeg,'-v','error','-i',str(path),'-map','0:v:0',
+                                   '-pix_fmt','rgb24','-f','framemd5','-'])
+    audio=subprocess.check_output([ffmpeg,'-v','error','-i',str(path),'-map','0:a:0',
+                                   '-f','hash','-hash','sha256','-'])
+    assert len([line for line in video.splitlines() if line and not line.startswith(b'#')]) == 75
+    assert b'SHA256=' in audio, 'Missing queued audio hash'
+    (work/f'{priority}.framemd5').write_bytes(video)
+    (work/f'{priority}.audio-sha256').write_bytes(audio)
+    queued.append((video,audio))
+assert queued[0] == queued[1], 'Priority changed video/audio export'
+print('PASS: real JobQueue normal/low-priority exports, exact decoded video and audio match')

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2025 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,6 +28,10 @@
 #include <windows.h>
 #else
 #include <signal.h>
+#ifdef Q_OS_LINUX
+#include <cerrno>
+#include <sys/resource.h>
+#endif
 #endif
 
 AbstractJob::AbstractJob(const QString &name, QThread::Priority priority)
@@ -135,7 +139,21 @@ void AbstractJob::start(const QString &program, const QStringList &arguments)
 {
     QString prog = program;
     QStringList args = arguments;
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
+    if (m_priority == QThread::LowPriority || m_priority == QThread::HighPriority) {
+        const int adjustment = m_priority == QThread::LowPriority ? 3 : -3;
+        // Do not load a host nice executable with the AppImage's LD_LIBRARY_PATH.
+        // Only syscalls in the child; preserve the renderer's bundled environment.
+        setChildProcessModifier([adjustment]() {
+            errno = 0;
+            const int current = ::getpriority(PRIO_PROCESS, 0);
+            if (errno == 0) {
+                const int desired = current + adjustment;
+                ::setpriority(PRIO_PROCESS, 0, desired < -20 ? -20 : desired > 19 ? 19 : desired);
+            }
+        });
+    }
+#elif !defined(Q_OS_WIN)
     if (m_priority == QThread::LowPriority || m_priority == QThread::HighPriority) {
         args.prepend(program);
         args.prepend(m_priority == QThread::LowPriority ? "3" : "-3");

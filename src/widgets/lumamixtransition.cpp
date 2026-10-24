@@ -25,6 +25,13 @@
 #include "util.h"
 #include "widgets/producerpreviewwidget.h"
 
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/mlt/speedzoom/warp_v2.h"
+#endif
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QSignalBlocker>
@@ -70,15 +77,96 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
         item->setToolTip(tr("Requires CPU processing and the native SpeedZoom module."));
     }
-    connect(ui->speedZoomFactor, &QDoubleSpinBox::editingFinished, this, [this]() {
+    m_warpPanel = new QWidget(this);
+    auto warpForm = new QFormLayout(m_warpPanel);
+    warpForm->setContentsMargins(0, 0, 0, 0);
+    m_warpPreset = new QComboBox(this);
+    m_warpPreset->setObjectName("warpPreset");
+    m_warpPreset->addItems({"gentle", "reference", "extreme", tr("Custom")});
+    warpForm->addRow(tr("Preset"), m_warpPreset);
+    m_warpMigration = new QLabel(tr("Converted from older SpeedZoom settings; appearance differs."),
+                                 this);
+    m_warpMigration->setWordWrap(true);
+    warpForm->addRow(m_warpMigration);
+    // Primary geometry and strength controls; remaining details are collapsible.
+    auto advanced = new QGroupBox(tr("Advanced"), this);
+    advanced->setCheckable(true);
+    advanced->setChecked(false);
+    auto advancedContent = new QWidget(advanced);
+    auto advancedForm = new QFormLayout(advancedContent);
+    advancedForm->setContentsMargins(0, 0, 0, 0);
+    auto advancedLayout = new QVBoxLayout(advanced);
+    advancedLayout->addWidget(advancedContent);
+    advancedContent->hide();
+    connect(advanced, &QGroupBox::toggled, advancedContent, &QWidget::setVisible);
+    for (int i = 0; i < WARP_PARAMETER_COUNT; ++i) {
+        const auto &parameter = warp_parameters[i];
+        auto spin = new QDoubleSpinBox(this);
+        spin->setObjectName(QStringLiteral("warp_%1").arg(parameter.key));
+        spin->setDecimals(i == 14 ? 10 : 3);
+        spin->setRange(parameter.minimum, parameter.maximum);
+        spin->setSingleStep(i == 6 || i == 9 || i == 10 ? 1 : .05);
+        spin->setKeyboardTracking(false);
+        m_warpControls.append(spin);
+        (i < 6 ? warpForm : advancedForm)->addRow(tr(parameter.label), spin);
+        connect(spin, &QDoubleSpinBox::valueChanged, this, [this, i](double value) {
+            auto state = Extensions::readState(m_producer);
+            if (state.service != "speedzoom_transition"
+                || state.properties.value("warp_style") != "ae-warp-v2")
+                return;
+            state.properties[QStringLiteral("warp_%1").arg(warp_parameters[i].key)]
+                = QString::number(value, 'g', 15);
+            state.properties["warp_preset"] = "custom";
+            emit videoTransitionRequested(state);
+        });
+    }
+    m_warpEdge = new QComboBox(this);
+    m_warpEdge->setObjectName("warp_edge");
+    m_warpEdge->addItems({"mirror", "clamp"});
+    advancedForm->addRow(tr("Edges"), m_warpEdge);
+    connect(m_warpEdge, &QComboBox::activated, this, [this](int index) {
         auto state = Extensions::readState(m_producer);
-        if (state.service != "speedzoom_transition")
-            return;
-        const double zoom = ui->speedZoomFactor->value();
-        if (qAbs(state.properties.value("zoom", "3").toDouble() - zoom) < 0.000001)
-            return;
-        state.properties["zoom"] = QString::number(zoom, 'g', 12);
+        state.properties["warp_edge"] = index ? "clamp" : "mirror";
+        state.properties["warp_preset"] = "custom";
         emit videoTransitionRequested(state);
+    });
+    warpForm->addRow(advanced);
+    ui->speedZoomForm->addRow(m_warpPanel);
+    auto applyPreset = [this](Extensions::State state, int preset) {
+        state.properties["warp_style"] = "ae-warp-v2";
+        state.properties["warp_preset"] = QStringList{"gentle", "reference", "extreme"}[preset];
+        state.properties["warp_edge"] = "mirror";
+        for (int i = 0; i < WARP_PARAMETER_COUNT; ++i) {
+            double value = warp_parameters[i].value;
+            if (preset == 0) {
+                if (i == 1)
+                    value = 1.8;
+                if (i == 2 || i == 7 || i == 8)
+                    value = .65;
+                if (i == 4 || i == 5)
+                    value = .5;
+                if (i == 6)
+                    value = 140;
+            } else if (preset == 2) {
+                if (i == 1)
+                    value = 8;
+                if (i == 2)
+                    value = .125;
+                if (i == 6)
+                    value = 174;
+                if (i == 9)
+                    value = 720;
+                if (i == 10)
+                    value = -360;
+            }
+            state.properties[QStringLiteral("warp_%1").arg(warp_parameters[i].key)]
+                = QString::number(value, 'g', 15);
+        }
+        emit videoTransitionRequested(state);
+    };
+    connect(m_warpPreset, &QComboBox::activated, this, [this, applyPreset](int preset) {
+        if (preset < 3)
+            applyPreset(Extensions::readState(m_producer), preset);
     });
     connect(ui->speedZoomPoint, &QDoubleSpinBox::editingFinished, this, [this]() {
         auto state = Extensions::readState(m_producer);
@@ -284,8 +372,9 @@ void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
         if (index == m_speedZoomIndex) {
             next.service = "speedzoom_transition";
             next.properties["switch_point"] = "0.5";
-            next.properties["zoom"] = "3";
-            next.properties["speedzoom_version"] = "1";
+            next.properties["warp_style"] = "ae-warp-v2";
+            next.properties["warp_preset"] = "reference";
+            next.properties["speedzoom_version"] = "2";
         } else {
             next.service = "luma";
             next.properties["alpha_over"] = "1";
@@ -427,12 +516,26 @@ void LumaMixTransition::refreshVideoTransition()
     const auto state = Extensions::readState(m_producer);
     const bool speed = state.service == "speedzoom_transition";
     const QSignalBlocker listBlock(ui->lumaCombo), pointBlock(ui->speedZoomPoint),
-        zoomBlock(ui->speedZoomFactor), sliderBlock(ui->softnessSlider),
-        spinnerBlock(ui->softnessSpinner), invertBlock(ui->invertCheckBox);
+        sliderBlock(ui->softnessSlider), spinnerBlock(ui->softnessSpinner),
+        invertBlock(ui->invertCheckBox);
     ui->speedZoomPanel->setVisible(speed);
     if (speed) {
         ui->lumaCombo->setCurrentRow(m_speedZoomIndex);
-        ui->speedZoomFactor->setValue(state.properties.value("zoom", "3").toDouble());
+        const QSignalBlocker presetBlock(m_warpPreset), edgeBlock(m_warpEdge);
+        m_warpMigration->setVisible(state.properties.contains("warp_migration"));
+        const int preset = QStringList{"gentle", "reference", "extreme"}.indexOf(
+            state.properties.value("warp_preset"));
+        m_warpPreset->setCurrentIndex(preset < 0 ? 3 : preset);
+        m_warpEdge->setCurrentIndex(state.properties.value("warp_edge") == "clamp" ? 1 : 0);
+        for (int i = 0; i < WARP_PARAMETER_COUNT; ++i) {
+            const QSignalBlocker block(m_warpControls[i]);
+            m_warpControls[i]->setValue(
+                state.properties
+                    .value(QStringLiteral("warp_%1").arg(warp_parameters[i].key),
+                           QString::number(warp_parameters[i].value, 'g', 15))
+                    .toDouble());
+        }
+
         ui->speedZoomPoint->setValue(state.properties.value("switch_point", "0.5").toDouble()
                                      * 100.0);
         ui->invertCheckBox->setDisabled(true);

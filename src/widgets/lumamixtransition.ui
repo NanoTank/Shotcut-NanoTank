@@ -48,16 +48,6 @@
          <property name="value"><double>50.000000000000000</double></property>
          <property name="keyboardTracking"><bool>false</bool></property>
         </widget></item>
-        <item row="1" column="0"><widget class="QLabel" name="speedZoomFactorLabel">
-         <property name="text"><string>Zoom factor</string></property>
-        </widget></item>
-        <item row="1" column="1"><widget class="QDoubleSpinBox" name="speedZoomFactor">
-         <property name="minimum"><double>1.0</double></property>
-         <property name="maximum"><double>12.0</double></property>
-         <property name="value"><double>3.0</double></property>
-         <property name="singleStep"><double>0.1</double></property>
-         <property name="keyboardTracking"><bool>false</bool></property>
-        </widget></item>
        </layout>
       </widget>
      </item>

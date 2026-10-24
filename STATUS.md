@@ -1,3 +1,802 @@
+# SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
+
+NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:
+Effekt funktioniert, Bildqualität freigegeben. Die native extreme-Abnahme und
+vereinfachte Bedienung sind bestätigt. Keine weitere Funktions-/Performancearbeit.
+Merge nach main ausschließlich durch NanoTank auf GitHub; kein automatischer Merge.
+
+**Bekannte Kubuntu-Grenze:** Für dieses Review-Paket ist unter
+Einstellungen → Player **„Alte Videoausgabe verwenden“ / “Use Old Video Output”**
+erforderlich; anschließend Shotcut neu starten. Neue Videoausgabe nicht als
+funktionsfähig/behoben ausweisen. Produktive Einstellungen werden nicht verändert.
+
+**Deutsche Sprache geprüft:** Der enthaltene shotcut_de.qm-Katalog lädt auch mit
+de_DE-Fallback. „Übergang“ und „Vorschau“ werden deutsch angezeigt. Neue SpeedZoom-
+Texte (Preset, Custom, Advanced, Skalen/Blur) und Use Old Video Output fehlen im
+Katalog und fallen auf Englisch zurück. Keine vollständige deutsche Übersetzung
+behaupten; diese Prüfung verändert weder Algorithmus noch Oberfläche.
+Lokaler Nachweis: build/ae-warp-german-check.json.
+
+Fertiger Umfang: ein nativer AE-Warp-Algorithmus als SpeedZoom; reference als
+Standard, gentle/extreme/Custom, frei editierbare Parameter, normale Clipüberlappung,
+Undo/Redo und XML-Persistenz. Dokumentierte V1→V2-Custom-Migration mit geänderter
+Bildwirkung. Transform-Shutter (48 Samples), Linse, virtuelle Ränder, Alpha und
+kleine bytegleiche Optimierungen; keine Streak-Schicht und kein Crossfade.
+
+Tatsächliche technische Nachweise: je Optimierung 182 RGBA-Frames bytegleich;
+8/8 native Tests lokal und im SDK; 23 Paketexporte bei 25/30/50/60 FPS plus
+HD-/4K-Smokes pixelidentisch zum eingefrorenen Oracle, Audio bytegleich zur
+Luma/Mix-Baseline. Gepackte Qt-Anwendung/JobQueue normal und low vollständig
+geprüft, ASan/UBSan/LSan separat auf Host bestanden. Details in USER-REVIEW.md.
+Host-MLT 7.36.1 hat weiterhin den bekannten Kurzexport-Timeout; Paket-MLT 7.41
+bestand separat. Keine Echtzeitgarantie, keine Thread-/CUDA-Experimente.
+
+Alle fertigen Projektquellen, Testquellen und Dokumentation werden gemeinsam auf
+feature/speedzoom-p2 veröffentlicht. Builddaten, Medien, AppImages, Appdaten und
+private Quellen bleiben ignoriert und außerhalb von Git. Autor/Committer nur
+NanoTank <2279938+NanoTank@users.noreply.github.com>.
+
+PR: https://github.com/NanoTank/shotcut/pull/3.
+Aktuellen Remote-CI-Status und Mergefähigkeit auf dem veröffentlichten PR prüfen;
+lokale Erfolge sind kein vorweggenommener GitHub-CI-Erfolg. Der folgende Verlauf
+ist historisch und ersetzt diese abgeschlossene Benutzerabnahme nicht.
+
+---
+
+# Funktionalität vor Performance – Reviewstand bereit (24.10.2026)
+
+Verbindlich: **Neue Funktionen vor Performanceoptimierung.** Weitere Thread-
+Benchmarks/CUDA/aufwendige Performanceexperimente zurückgestellt; keine neuen
+Algorithmen oder Presetänderungen. Produktvision entsprechend aktualisiert.
+
+- Begonnene einfache Optimierungen abgeschlossen: Sample-Metadaten vorberechnen,
+  Koordinatensummen/Zentrum wiederverwenden, unnötiges fmod vermeiden. Je Änderung
+  alle 182 RGBA-Frames bytegleich zur eingefrorenen nativen Referenz. Samplezahl,
+  Mipmaps, Shutter, Linse und Presets unverändert. Kleine Medianmessung zeigt
+  rund 36–43 % kürzere Kernel-Wandzeit; keine weitere Optimierung begonnen.
+- Native Regression lokal und gepinntes SDK jeweils 8/8. ASan/UBSan/LSan separat
+  auf Host bestanden. Paket: 23 reale Video/Audio-Fälle bei 25/30/50/60 FPS,
+  zusätzlich HD/4K-Smokes: 0 Kanalabweichung zum eingefrorenen Oracle und Audio
+  bytegleich zur Luma/Mix-Baseline. Details/fehlgeschlagene Vorläufe unten verlinkt.
+- Vollständiger echter AppImage-Anwendungstest bestanden: Presets/Custom,
+  Undo/Redo, stabile UI, beidseitiges Trimmen/Wiederherstellen, Save/Reopen,
+  Vorschau und 75-Frame-Export. JobQueue normal/low nice 0/3, vollständiges Video
+  und identisches PCM. appdata/application-test-crl4qy0t/ mit frischem Marker.
+- Review-AppImage: out/Shotcut-NanoTank-01d9028f-wip-d65102ad-x86_64.AppImage
+  SHA-256: d2a596dba6ed11f3abe436b0a27a3bb68cdc04565aa224cd0eba66a85d0652a1
+  Quellstand dirty=true, HEAD 01d9028f; Quellfingerabdruck im Manifest.
+  Nicht nur der alte Commitinhalt. Kein Commit/Push/Remote-CI/Merge/Release.
+- Host-MLT-7.36.1-Kurzexport-Timeout bleibt offen; nicht durch Wiederholen als
+  behoben deklarieren. Getestetes Paket verwendet getrennt MLT 7.41.
+- Neue V2-Export-/Review-Tests ersetzen alte V1-Bildannahmen. FFmpeg-Launcher-
+  Umgebung und kurze Audio-Fixtures korrekt abgegrenzt; fehlerhafte Erstläufe
+  ausdrücklich kein Erfolg. Testquellen und bestehender WIP erhalten.
+
+Einstieg zur Benutzerprüfung: extensions/docs/USER-REVIEW.md.
+Vergleichsseite: build/ae-warp-review/index.html.
+Paket-/Payloadnachweis: build/ae-warp-review/package-verification.json.
+Weitere Optimierung zurückgestellt; nächste Freigabe durch NanoTank nach eigener
+Prüfung des konkreten Review-Pakets. Produktive Installation unverändert.
+
+---
+
+# SpeedZoom: native Abnahme, ein Algorithmus, Performanceplan (24.10.2026)
+
+NanoTank hat extreme mit eigenen bewegten Clips und vollständigem Export visuell
+freigegeben. Keine gestalterischen Änderungen. Neue Produktentscheidung:
+**nur AE-Warp als SpeedZoom**, ohne Versions-/Stilauswahl. Diese Entscheidung
+ersetzt die älteren Legacy-Kompatibilitäts-/Freigabeangaben weiter unten.
+
+- Normale Übergangseigenschaften bieten weiterhin gentle/reference/extreme,
+  Custom und alle V2-Werte. Neuer Übergang startet mit reference.
+- V1-Projekte werden deterministisch zu Custom migriert (v1-to-v2-1): A 1→Zoom,
+  B 1/Zoom→1, bisheriger Blur; Rest reference, Switch/Dauer erhalten. Sichtbare
+  Bildwirkung ändert sich bewusst. UI-Hinweis und Herkunftskennung; alte zoom/
+  motion_blur bleiben erhalten. Bei Änderung werden aufgelöste V2-Werte gespeichert.
+  Renderer und UI verwenden dieselbe Zuordnung; vorhandene V2-Werte haben Vorrang.
+- V1-Abhängigkeiten per rg geprüft: alter Pixelpfad nur statische Funktionen in
+  transition_speedzoom.c, historische Pixeltests erwarten alte Wirkung. Keine
+  externen Produktionsaufrufer. Alten Pixel-/Streak-Code aus Produktionsdatei
+  entfernt; Frameauswahl und historische Testquellen/Timinghilfen bleiben.
+  Alte V1-Pixeltests nicht mehr am neuen Produktionsdienst registriert; neue
+  eingefrorene V2-Vertragsprüfung ersetzt die aufgegebene Bildanforderung.
+- Freigegebener Renderer/Header unverändert eingefroren unter
+  extensions/tests/approved-warp-v2, SHA-256-Prüfung beim Testbuild. Lokaler
+  Modul-/Review-Snapshot: build/ae-warp-approved-20261024. Keine privaten Clips kopiert.
+- Keine Renderer-Performanceänderung. Erste Kernelmessung extreme vor Schnitt:
+  ungefähr 95–99 ms/540p, 374–383 ms/1080p, 1479–1496 ms/4K bei 25/30/60 FPS.
+  Einzelstichproben ohne Decoder/GUI/Encoder; keine Echtzeitgarantie. Pixelkernel
+  dominiert (1080p etwa 94,5 % Wandzeit). Plan und genaue Daten:
+  extensions/docs/AE-WARP-PERFORMANCE.md.
+- Gezielte Prüfungen: 7×26 native RGBA-Frames bytegleich zur eingefrorenen
+  Referenz, außerdem neun Performanceframes bytegleich. CTest-Auswahl 3/3
+  bestanden inklusive Alt-XML-/Migrations-/erneutem XML-Roundtrip und Audio-
+  Serviceidentität. Fokussierter UI-Hosttest mit isolierten Daten bestanden:
+  appdata/warp-ui-9nm1z3ke/project.mlt.warp-passed. Kein Versionsdropdown,
+  Presets/Custom, Undo/Redo, Save/Reopen und Vorschau geprüft.
+
+Nächster Schritt: begrenzte, einzeln verglichene Kerneloptimierungen nach dem
+Performanceplan; erst danach breite Regression, Video/Audio/JobQueue und AppImage.
+Keine Sample-/Blur-/Lens-/Mipmap-Qualitätsreduktion. Bestehender Featurebranch/PR #3,
+kein Commit/Push/Merge/Release, keine Änderung an produktiver Installation.
+Vorhandene andere WIP-Dateien erhalten; Produktvision aktualisiert.
+
+---
+
+# Native AE-Warp-v2-Integration – kleiner Prüfstand (24.10.2026)
+
+NanoTank hat die Offline-Studie v2 einschließlich gentle/reference/extreme ausdrücklich
+visuell freigegeben. PRODUCT-VISION.md ist die verbindliche gestalterische Grundlage.
+Die älteren Aussagen über ausstehende **Prototyp**-Freigabe weiter unten sind überholt.
+Die native Integration benötigt weiterhin ihre eigene manuelle Abnahme.
+
+- Bestehender Branch feature/speedzoom-p2; kein Commit/Push/Merge/Release.
+- Explizite Transition-Property `warp_style=ae-warp-v2`; fehlende/unbekannte
+  Stilkennung bleibt im unveränderten Legacy-Pfad. `zoom`, `motion_blur`,
+  `switch_point` und `speedzoom_version` werden nicht umgedeutet.
+- Native Umsetzung in `extensions/mlt/speedzoom/warp_v2.{c,h}`: freigegebene
+  Kurven, B-Key-Vorlauf, 48 Transform-Belichtungssamples, premultiplizierte
+  Float-Mipmap-Pyramide, bilineare Abtastung, Linse nach Transform, mirror/clamp.
+  Kein Streak-/Advektionslayer, kein Crossfade. Parameter-Snapshot pro Frame.
+- Normale SpeedZoom-Eigenschaften: explizite Stilwahl, drei Presets, separate
+  A/B-Skalen, Blur/Linsenstärke, aufklappbare erweiterte Parameter. Presets schreiben
+  konkrete Werte atomar über den bestehenden Undo-Pfad und erhalten den Switch.
+  Einzeländerung ergibt Custom; Speicherung über normale Transition-Properties.
+  Eigene speicherbare Presets sind noch nicht implementiert.
+- Bewegtes Video: jeder aktuelle A/B-Frame wird verarbeitet. Shutter integriert
+  Transformationen dieses aktuellen Quellframes wie im freigegebenen Prototyp;
+  keine zusätzlichen Decoder-Seeks/subframe Quellzeitinterpolation. Dies ist
+  keine zusätzliche Bewegungsunschärfe der im Quellclip selbst bewegten Objekte.
+- Randbehandlung virtuell gespiegelt, ohne großes Tile-Bild. Automatische
+  Ausdehnung wie in den drei freigegebenen Presets; kein separater nativer
+  Tile-Ausdehnungsregler. Pyramidenallokationen lokal pro Bild, noch nicht optimiert.
+
+Tatsächlich geprüft:
+
+- Isolierter inkrementeller Modul-/Shotcut-Build und Installation nur in staging.
+- `check.py`: bestanden. Einheitliches rotes Alpha-Fixture bleibt für Alpha erhalten;
+  strukturierte Marker prüfen nun Blur/Linse und Konvergenz. 48/96-Sample-Maxima
+  0/1/0/1 pro sichtbarem Kanal; Renderer/Settings/abgenommene PNGs nicht verändert.
+- `warp_parity.py`: alle 30 originalen v2-PNGs der drei Presets bei 640×360,
+  maximal 1/255 Kanalabweichung. Dazu 26 frameveränderliche RGBA-Eingaben mit
+  Alpha/unsichtbarem RGB für reference und Custom (65×37, Switch 25 %, clamp):
+  maximal 1/255 sichtbare premultiplizierte Farb-/Alphaabweichung. Snapshot- und
+  Quellpuffer-Unverändertheit geprüft. Erstversuch verglich undefinierte Straight-
+  RGB-Werte bei Alpha 0; durch Vergleich sichtbarer Farben korrigiert.
+- `warp_video.py`: echter avformat/MLT-Graph mit zwei bewegten FFV1-Clips,
+  26 Frames bei 30 FPS / 160×90, verlustloser BGRA-Export vollständig dekodiert,
+  maximal 1/255 gegen Python-Referenz des jeweiligen Quellframes.
+- Gezielte Legacy-CTest-Auswahl: 5/5 bestanden (Timing, Zoom, Blur, Transition,
+  Graph), 1,41 s. Kein Stress/HD/4K, keine volle Export-/CI-/AppImage-Matrix.
+- Neuer Testtreiber hatte zunächst einen falschen MLT-Repository-API-Aufruf;
+  korrigiert, danach kompiliert und obige Bildprüfungen bestanden.
+- Erster fokussierter UI-Test: Sandbox-Audiofehler und 45-s-Timeout, nicht bestanden.
+  Separater Host-Lauf erfolgreich: frischer `.warp-passed`-Marker, Stilwahl, alle
+  drei Presets, sofortige Custom-Änderung, Undo/Redo, Legacy-Werte erhalten,
+  tatsächliches Save/Reopen und Preview-Start/Stop geprüft. Isolierte Appdaten:
+  `appdata/warp-ui-oqebgj_u/` (application.log und shotcut-log.txt).
+
+Review: `build/ae-warp-native/index.html` (Studie links / nativ rechts),
+`{gentle,reference,extreme}.mp4`, `parity.json`, `moving-native.mp4`,
+`moving.mlt`, `moving-parity.json`; Logs `build/ae-warp-native-{parity,video}.log`.
+Originale Studie und sämtliche anderen vorhandenen WIP-Dateien erhalten;
+`check.py` gezielt ergänzt. PRODUCT-VISION.md unverändert erhalten.
+
+Nächste Grenze: nativen Stand mit eigenen Clips über normale Überlappung prüfen
+lassen. Erst danach Performanceoptimierung und große Matrix. PR #3 nicht mergen.
+
+---
+
+# SpeedZoom P2 – AE-Referenzstudie, visuelle Freigabe ausstehend
+
+Aktueller Auftrag: konkrete AE-Effektkette statt weiterer freier Warp-Interpretation.
+Die früheren P2-Abnahmen/Artefakte darunter sind historisch und bestätigen keine
+Übereinstimmung mit dem neu benannten Tutorial.
+
+- Kleine Offline-Studie unter `extensions/prototypes/ae-warp/`; 26 Frames bei
+  30 FPS (0,867 s), A 100→300 %, B 25→100 %, Mirror Tile 400 %, Transform-
+  Shutter 360° und zusätzliche optische Linsenabbildung bis FOV 160.
+- Keine neue Streak-/Advektionsschicht. Bildinhalt wird direkt transformiert und
+  zeitlich gemittelt. Die zwei noch unbestätigten Effektreihenfolgen werden
+  getrennt gezeigt; Kurve, Phase und Linsenmodell sind explizite Annahmen.
+- Noch kein bestätigter Tutorial-Link/Originalvergleich. Keine Behauptung eines
+  pixelgleichen oder visuell freigegebenen AE-Nachbaus. Details und Primärquellen
+  in `extensions/prototypes/ae-warp/README.md`.
+- Native MLT-/UI-/Projekt-/Audio-/Exportpfade unverändert. Keine endgültige
+  Integration, Performanceoptimierung, vollständige Testmatrix oder AppImage-CI
+  vor visueller Freigabe durch NanoTank. Prototype-Commit mit `[skip ci]`.
+- Architekturvorschlag: expliziter versionierter Referenzstil; fehlende Stil-
+  Property behält Legacy-Verhalten. Legacy + Blur 0 bleibt P1, keine verdeckte
+  Migration. Die zwei ungleichen Skalierungen werden nicht in die alte
+  symmetrische Zoomdefinition gezwungen.
+
+Fokussierte Prüfungen bestanden: A/B-Skalen und Richtung, endliche 400-%-Tiles,
+scharfe Endpunkte, Premultiplied-Alpha, unveränderte Eingaben. 48/96-Sample-
+Vergleich maximal 1/255 Differenz in sichtbaren premultiplizierten Farb-/Alpha-
+Kanälen an den vier geprüften Frames. Keine Aussage zur vollständigen Regression.
+Acht kurze Kandidaten-/Stufen-/Reihenfolge-Sequenzen (zwei Motive × vier Varianten)
+in 640×360 gerendert; Offline-NumPy-Wandzeit 248,9 s, ausdrücklich kein nativer
+Performancewert. Dazu vier kleine native P1-/Alt-P2-Baseline-Exporte, gleiche
+Motive, Dauer, FPS und Schnitt. Bilder vor/nach dem Schnitt tatsächlich inspiziert:
+weiche inhaltsabhängige Trails, ohne alte Max-/Screen-Fächer. Der harte
+Farb-/Motivwechsel bleibt sichtbar; keine visuelle Übereinstimmung mit dem noch
+unbestätigten Originalvideo behauptet.
+
+Lokale Vorlage zur Abnahme: `build/ae-warp-prototype/index.html`,
+`photo/comparison-loop.mp4`, `card/comparison-loop.mp4`, frameweise PNGs,
+`parameters.csv` und `review-bundle.zip`. Logs: `build/ae-warp-prototype.log`,
+`build/ae-warp-prototype-baselines.log`, `build/ae-warp-prototype-check.log`.
+PR #3 bleibt offen, kein Merge/Release. Erst nach NanoTanks visueller Freigabe
+native Integration, Optimierung und vollständige Testmatrix.
+
+---
+
+# SpeedZoom P2 – finale Zieldefinition: Bild wird selbst zu Speed-Streaks
+
+Stand 24.10.2026, weiter `feature/speedzoom-p2` / PR #3. Kein Merge/Release.
+Die gerade zuvor gepushte Fassung `cda7eae` ist nach der zusätzlichen Zieldefinition
+überholt: Sie hielt einen vollständig lesbaren P1-Kern unter dem Effekt.
+
+- Zusätzliche räumliche Advektion des **gesamten** ausgewählten Bildes: A streckt
+  Konturen nach außen, B zieht sie nach innen. Am Peak bei 100 % bleibt keine
+  unverzerrte P1-Ebene erhalten; Ausgabe stammt vollständig aus dem radial
+  transportierten Streak-Bild. Keine dekorativen Strahlen, kein A/B-Crossfade.
+- Fortschreitende Bildauflösung mit `amount^0.6 * phaseProgress^6`:
+  60 % ergeben am Peak 73,6 % räumlich transportiertes Bild, 100 % ergeben 100 %.
+  Frühe Bewegung bleibt lesbar; P1-Zoomkurve und Switch sind unverändert.
+  Der Streak selbst beginnt weiterhin mit der Zoombewegung, ohne Zeitfenster.
+- Bounded monotone radiale Lookups innerhalb des Bildes, gemeinsame Tabelle
+  mit 1025 Einträgen statt einer Potenz pro Pixel. Premultiplied-Alpha auch
+  bei der räumlichen Bildauflösung; keine Veränderung der Eingangsframes.
+- Erneute synthetische/fotografische Vergleiche 3 s / 8x / 50 % / 0/60/100 %:
+  am Peak echte radiale Bildstreifen statt lesbarer Motivebene, deutlich stärkere
+  Auflösung bei 100 %. Bildfolgen tatsächlich inspiziert, einschließlich frühem
+  Zoom und getrennt A/B am Peak. Dunkler Turm mit Einzellicht erzeugt naturgemäß
+  wenige breite Strahlen; die dichte Nachtstadt viele feinere radiale Streifen.
+- Alle 19 frühen Markerzentren bei 60/100 % exakt an den P1-Positionen im
+  fotografisch ergänzten Test (`build/p2-dissolve-final-visual/early-tracking.csv`).
+  Der Marker wird am hellsten Plateau verfolgt; am Peak soll er sich auflösen.
+- Native Regression ersetzt die alte "Kern immer erhalten"-Vorgabe durch
+  tatsächlichen Kernverlust/Transport am Peak. Blur 0 weiterhin bytegleich P1;
+  Alpha, unsichtbare Farben, Ränder, Seeks und kurze Übergänge bleiben geprüft.
+
+- CTest nun 6/6 (inklusive versioniertem HD-/4K-Stress), skalare Exportreferenz
+  bei allen FPS erfolgreich. ASan/UBSan/LSan inklusive ungerader HD-/4K-Puffer
+  und Valgrind erfolgreich, 0 Fehler/0 verbleibende Bytes.
+- Zusätzlicher direkter Host-Export hing einmal ohne Ausgabe (60-s-Timeout),
+  während beide echten Queue-Dateien vollständig waren. Isolierte Wiederholung
+  bestand inklusive UI/Undo/Save und identischen normalen/niedrigen Exporten.
+- Pixelpfad optimiert: unnötige libm-Min/Max-Aufrufe durch Inline-Vergleiche für
+  nachweislich endliche Bildwerte ersetzt, ohne Fast-Math-Compilerflags. Die
+  vollständigen 75 RGBA-Frames des Referenzfalls bei 60 und 100 % sind vor/nach
+  Optimierung bytegleich (SHA-256-Vergleich). Kernel-CPU bei 25 FPS je nach
+  Auflösung um ca. 8–10 % geringer; keine visuelle Abschwächung.
+
+## Finale lokale Nachprüfung der Bildauflösung (4b37580)
+
+CTest 6/6 in 3,61 s: Timing, Bild/Blur, eingefrorenes P1, Übergang, Graph und
+ungerade HD-/4K-Alpha-Puffer. Skalare Exportreferenz plus alle bisherigen
+P1-/Audiofälle bei 25/30/50/60 FPS erfolgreich. ASan/UBSan/LSan einschließlich
+1921×1081 und 3841×2161, Wechsel 25/50/75 %: keine Meldung. Valgrind:
+0 Fehler, 0 Bytes verbleibend, 2867881 Allokationen/Freigaben.
+
+Pixelgenauigkeit der CPU-Optimierung: komplette 75-Frame-RGBA-Sequenzen
+bei 60/100 % vor/nach Inline-Min/Max bytegleich; zusätzlich native vollständige
+RGBA-Matrix mit fraktionalem Alpha, Zoom 1/3/8/12, Blur 0/60/100, kurzen und
+asymmetrischen Phasen sowie jeder Frameposition bytegleich.
+
+**Referenzfall:** Ryzen 9 7950X, 75 Frames / 25 FPS / 3 s / Zoom 8 / Wechsel 50 %.
+Detailkarte mit weißem Marker, FFV1/BGRA-Decodierung, MLT-null-Consumer
+`real_time=-1`, vollständiges RGBA-Bild; keine GUI/GPU/VSync. Je ein Lauf,
+CPU-Zeit über alle Prozess-Threads, RSS einschließlich Laufzeit/Decoder/Pool.
+RSS-Schwankungen sind kein Beleg für einen stärkebedingten Speichergewinn.
+
+| Auflösung | Blur | Wandzeit (s) | CPU (s) | RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 960×540 | 0 % | 0.565 | 1.13 | 91.97 |
+| 960×540 | 60 % | 1.116 | 4.93 | 94.55 |
+| 960×540 | 100 % | 1.115 | 5.06 | 95.49 |
+| 1920×1080 | 0 % | 1.065 | 3.78 | 118.95 |
+| 1920×1080 | 60 % | 3.169 | 18.15 | 122.56 |
+| 1920×1080 | 100 % | 3.369 | 19.12 | 130.25 |
+| 3840×2160 | 0 % | 2.918 | 13.91 | 190.08 |
+| 3840×2160 | 60 % | 10.530 | 69.22 | 215.54 |
+| 3840×2160 | 100 % | 10.881 | 71.11 | 215.14 |
+
+Die 36 Decode-/Transition-Kombinationen aus 540p/1080p/4K, 25/30/50/60 FPS
+und Blur 0/60/100 % sowie acht vollständige kurze HD-/4K-FFV1-Exporte mit
+Dekodierprüfung sind erfolgreich. Separate reine Kernelmessung (synthetisches
+RGBA, 1 s, Zoom 8, ohne Decoder/GUI): 540p bei 100 % etwa 9–10 ms/Frame;
+1080p/25 etwa 32,5 ms/Frame, 4K/25 etwa 120,3 ms/Frame. 4K ist deutlich
+unter Echtzeit, 1080p bei hoher FPS ebenfalls; 540p lässt wesentlich mehr
+Vorschaureserve. Keine interaktive Echtzeitgarantie; keine GPU-Optimierung.
+
+**Lokale fehlgeschlagene Läufe:** Host-MLT 7.36.1 lieferte in zwei Läufen
+eine leere Low-Datei trotz Exit 0 und einmal einen Timeout im zusätzlichen
+direkten Export. Die Dateiprüfungen haben diese Läufe zurückgewiesen.
+Eine vollständige Wiederholung vor der pixelgleichen CPU-Optimierung bestand
+inklusive normal/low-Video-/Audioidentität. Die sporadische Host-Leerausgabe
+ist nicht als behoben ausgewiesen; AppImage und dessen gebündelter Renderer
+wurden gesondert auf dem Host geprüft (Ergebnis unten). Kein automatisches Wiederholen im Test,
+kein Abschwächen der Erfolgskriterien. Upstream-JavaScript-Tests lokal nicht
+ausgeführt: Node.js fehlt; die sechs nativen und die Pakettests sind separat.
+
+Lokale Belege: `build/p2-dissolve-fast-render.log`,
+`build/p2-dissolve-fast-asan{,-stress}.log`,
+`build/p2-dissolve-fast-valgrind.log`,
+`build/p2-fast-equivalence.log`,
+`build/p2-dissolve-fast-alpha-equivalence.log`,
+`build/p2-dissolve-reference-benchmark/results.json`,
+`build/p2-dissolve-preview-benchmark/results.json`,
+`build/p2-dissolve-fast-kernel-benchmark.jsonl`.
+
+## Getestete finale AppImage
+
+Implementierung `4b3758082fed4c6ee944de8b1b4c893e451faee5`.
+[AppImage-CI #26](https://github.com/NanoTank/shotcut/actions/runs/40116582857)
+vollständig erfolgreich, ebenso Linux-Build und Formatprüfung. Native SDK-Tests
+6/6 in 21,15 s; Paket-Exportreferenz, echte JobQueue normal/low und visuelle
+synthetische/fotografische Vergleiche erfolgreich. Der Download wurde lokal
+gegen die mitgelieferte SHA-256-Datei geprüft.
+
+- [Getestete AppImage samt SHA-Datei und Manifest](https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12570397316)
+- [CI-Diagnosen einschließlich fotografischer Vergleichsvideos, Peak-Frames und HTML](https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12569407515)
+- Dateiname: `Shotcut-NanoTank-0d25534a-x86_64.AppImage`
+- SHA-256: `23f7c3b81905c60e5c329dded8b9a796171168b81bcd3147e7424f18459fc056`
+
+Manifest `dirty=false`, Commit `0d25534a1449449167039e4ff47f4700ef2cbe81`:
+das ist ausschließlich GitHubs synthetischer PR-Prüfmerge mit den überprüften
+Eltern `main=f67db69` und `feature/speedzoom-p2=4b37580`, kein erfolgter Merge.
+PR #3 bleibt offen. Keine Veröffentlichung als Release; Artefakt 30 Tage.
+
+**Zusätzliche Kubuntu-Prüfung genau dieses Pakets:** Zwei vollständige isolierte
+Qt-Anwendungs-/JobQueue-Läufe erfolgreich. Jeweils nice 0/3, echte normale und
+niedrige EncodeJobs, beide vollständigen Ausgaben mit identischen dekodierten
+75 Video-Frames und PCM-Prüfsummen. Undo/Redo, stabile UI-Liste, Speichern/Öffnen,
+Preview-Start/Stop ebenfalls erfolgreich. Die vollständige Paket-Exportmatrix
+mit skalarem Bild-Oracle und Audiovergleich bei 25/30/50/60 FPS ebenfalls
+lokal erfolgreich. Keine leere Datei und kein Timeout in diesen Paketläufen.
+Damit wird die sporadische Host-MLT-Leerausgabe ausdrücklich **nicht** als
+behoben ausgegeben; der gebündelte Renderer hat seine gesonderten Tests bestanden.
+
+Lokale Paketbelege: `build/p2-final-appimage-application-{1,2}.log`,
+`build/p2-final-appimage-render.log`, die zugehörigen isolierten Projekte
+`appdata/application-test-l73b8l4n` und `appdata/application-test-8zpvrmez`.
+Das geprüfte Paket liegt unter `build/p2-final-tested-artifact`, die vollständigen
+CI-Diagnosen unter `build/p2-final-diagnostics`. Tatsächlich inspizierter
+fotografischer Paketvergleich: `build/p2-final-diagnostics/build/p2-visual/photographic/review.html`.
+Alle 19 frühen Markerpositionen im CI-Paket bei 60/100 % exakt P1 (0 Pixel Fehler).
+
+Der Abschlusscommit ergänzt ausschließlich STATUS/Handoff; der oben genannte
+Quellstand bleibt die nachvollziehbare Grundlage des lokal und in CI geprüften
+Artefakts. Manuelle visuelle Abnahme durch NanoTank bleibt erforderlich.
+
+---
+
+# SpeedZoom P2 – räumlicher Warp-Streak-Stil
+
+Stand 24.10.2026, `feature/speedzoom-p2`, PR #3, kein Merge/Release. Die bisherigen
+Standberichte darunter dokumentieren verworfene Vorstufen.
+
+- 55/45-Mittelwert ersetzt: vollständiger P1-Kern plus abfallender radialer
+  Peak-Transport. Tatsächliche Lichtpunkte/Konturen erzeugen lange Trails;
+  kein künstlich erzeugter Stern-/Strahlenhintergrund und kein Crossfade.
+- Zoomkurve/Switch unverändert. Bewegung aus gültiger P1-Belichtung treibt den
+  räumlichen Span. Keine 1x-Sample-Dominanz, kein erfundener historischer Zoom.
+- Adaptiv 3–10 rekursive Durchgänge auf halber Breite/Höhe statt hoher
+  Vollbild-Samplezahl; drei wiederverwendete Pool-Puffer, acht Zeilenslices.
+  Zusatzspeicher 4K 23,73 MiB plus P1-Ausgabe; Premultiplied-Alpha durchgehend.
+- Native Lichtpunktprobe vor Schnitt: 60/100 % Tail 104/144 Pixel nach innen;
+  nach Schnitt 208/385 Pixel nach außen (960-Pixel-Bild, unterschiedliche
+  Markerabstände zur Mitte, Schwellwert 16/255). Kein falscher Gegenschweif.
+- 19 frühe Frames mit 0/60/100 % exportiert; voller weißer Kern folgt P1 innerhalb
+  2 Pixel monoton. Halbhelligkeitskonturen werden absichtlich zu langen Trails.
+- Echte NASA-Nachtstadt-/Startturmfotos zusätzlich zu Raster/Ringen: Bilder und
+  Storyboards visuell geprüft, 60 % deutlich gerichtete lange Lichtspuren,
+  100 % wesentlich stärkere/weitere Fächer. Vergleichsvideos/HTML mit Credits.
+  Quellen und Hashes versioniert; Fotodateien bleiben außerhalb Git/AppImage.
+- CTest 5/5; unabhängige skalare RGB-Exportreferenz und bisherige P1-/Audiofälle
+  bei 25/30/50/60 FPS erfolgreich. Alpha-/unsichtbare-Farben-/Rand-/Seek-Matrix
+  erweitert. Blur 0 bytegleich eingefrorenem P1, Zoom 1/Endpunkte scharf.
+- Qt-Test inklusive Undo/Redo, Save/Reopen und echte normale/niedrige JobQueue-
+  Exporte erfolgreich wiederholt. Erster lokaler Low-Auftrag lieferte trotz Exit 0
+  einen leeren Container; die Dekodierprüfung hat ihn korrekt zurückgewiesen.
+  Kein Testerfolg daraus abgeleitet. Wiederholung mit vollständigen identischen
+  Video-/Audio-Prüfsummen erfolgreich (`build/p2-warp-application-retry.log`).
+- Linux-Exportfix unverändert; keine Änderungen an produktiver Software,
+  neuer Videoausgabe, Parametern oder UI-Anordnung.
+- Grenzen: Halbauflösung verbreitert sehr feine Trails; dichte Konturen können
+  helle Fächer bilden. Quellbildabhängig, keine künstlichen Spuren bei fehlenden
+  Details. Starker Motiv-/Farbwechsel und Bildzentrum bleiben sichtbar.
+
+Finale Speicher-/Leistungsnachprüfung und AppImage-CI werden nach Abschluss
+mit konkreten Ergebnissen und Artefaktlinks ergänzt.
+
+---
+
+# SpeedZoom P2 – Shutter folgt der tatsächlichen Zoomkurve
+
+Stand: 24.10.2026, weiterhin `feature/speedzoom-p2` und PR #3, kein Merge.
+Die erneute manuelle Abnahme meldete bei 3 s / 8x / 50 % / Blur 100 % einen
+optischen Zoomverzug. Die früheren Standberichte darunter sind historisch.
+
+- Ursache bestätigt: Der unabhängige Span konnte schon früh größer als die
+  zurückgelegte Bewegung sein. Viele frühere Samples wurden auf 1x geklemmt und
+  überlagerten dadurch den aktuellen Zoom. Die bisherige Binärversion scheitert
+  am neuen weißen Marker-Regressionsfall (`build/p2-shutter-old-regression.log`).
+- Neue Samples werden aus der unveränderten P1-Kurve über einen simulierten
+  Belichtungszeitraum berechnet. Sie bleiben vollständig in der jeweiligen
+  A-/B-Phase; kein Extrapolieren oder Clamping von Zoomfaktoren auf 1x.
+- Halbbreite: Amount × min(0,45 s, 25 % Abstand zum äußeren Phasenendpunkt).
+  Ganze Belichtung am Schnitt innerhalb der Phase verschieben, nicht Samples
+  über den Clipwechsel ziehen. A-Zooms steigen, B-Zooms fallen chronologisch.
+- 55 % aktueller Zoomkern, 45 % Bewegungsintegration; adaptive 4–24 Samples.
+  Kein künstlich verspäteter Blur-Beginn; frühe mittlere Vergrößerung mindestens
+  P1. Blur 0 bleibt bytegleich P1, Zoom 1/Endpunkte/<=2 Frames scharf.
+- Weißer Marker, Ringe und Raster statt alleiniger Farbflächen: alle 19 frühen
+  Frames des Referenzfalls mit Blur 0/60/100 % exportiert. Kernpositionen bei
+  60/100 % jeweils maximal 0,5 Pixel von P1 entfernt, monotoner Fortschritt
+  von x=580 zu x=746,5. Der alte Algorithmus besteht dieselbe Prüfung nicht.
+- Bildfolge tatsächlich visuell inspiziert: klare Vergrößerung von Anfang an
+  entsprechend P1, gleichzeitig wachsende radiale Spuren. Frame 1 folgt bereits
+  der P1-Bewegung von 0,5 Pixel; die langsame P1-Anfangskurve wurde nicht geändert.
+- CTest 5/5 erfolgreich (2,07 s), neue geometrische Frühphasenprüfung, getrennte
+  Richtungen, Phasengrenzen, echte Curve-Samples, asymmetrische Wechselpunkte,
+  Alpha/Ränder/kurze Übergänge, P1-Referenz und Snapshot-/Seek-Prüfungen.
+- Vollständiger Qt-Anwendungs-/Auftragstest inklusive normaler/niedriger
+  Priorität, Undo/Redo und Speichern/Öffnen erfolgreich
+  (`build/p2-shutter-application.log`). Linux-Exportkorrektur unverändert.
+- Vollständige P1-/P2-Paket-Renderprüfung bei 25/30/50/60 FPS erfolgreich
+  (`build/p2-shutter-render-rgb.log`). Der erste neue Export-Oracle-Vergleich
+  überschritt mit zusätzlich subsampelter YUV-Referenz die Toleranz (6,27/255).
+  P2-Referenz und Ergebnis nun beide verlustlos RGB; der native RGBA-Oracle
+  bestand bereits. Die bisherigen YUV-/P1-Exportfälle bleiben erhalten.
+- Valgrind: 0 Fehler, 0 Bytes verbleibend, 2112933 Allokationen/Freigaben,
+  31,027 s CPU. Address-/UndefinedBehavior-/LeakSanitizer ohne Meldung,
+  3,557 s CPU (`build/p2-shutter-valgrind.log`, `build/p2-shutter-asan.log`).
+- Visuelle Artefakte: `build/p2-visual/early-comparison.png`,
+  `early-review.html`, `early-tracking.csv`, Einzelbilder für alle 19 Frames,
+  vollständige Videos 0/60/100 %. CPU-/RSS-Nachprüfung und neue AppImage-CI
+  sind im Abschluss unten dokumentiert.
+
+## Nachmessung des kurvengebundenen Shutters
+
+Implementierung `83ffcb6`, Ryzen 9 7950X. Referenzfall: 75 Frames/25 FPS,
+Zoom 8, Wechsel 50 %, Blur 0/60/100 %. Aktuelle Detailkarte mit weißem Marker,
+FFV1/BGRA-Decodierung und MLT-null-Consumer (`real_time=-1`, RGBA, Video an,
+Audio aus). Ohne GPU/GUI/VSync; ein Lauf pro Kombination, kein interaktiver
+Langzeit-FPS-Nachweis. Die frühere Farbkarte hat andere Decode-Eigenschaften;
+absolute Zahlen beider Fassungen deshalb nicht als reiner A/B-Codebenchmark lesen.
+
+| Auflösung | Blur | Wandzeit (s) | CPU (s) | Prozess-RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 960×540 | 0 % | 0.966 | 0.92 | 95.4 |
+| 960×540 | 60 % | 1.216 | 5.64 | 94.4 |
+| 960×540 | 100 % | 1.466 | 7.52 | 94.0 |
+| 1920×1080 | 0 % | 2.969 | 3.69 | 131.2 |
+| 1920×1080 | 60 % | 3.520 | 21.22 | 130.8 |
+| 1920×1080 | 100 % | 4.420 | 28.38 | 130.4 |
+| 3840×2160 | 0 % | 10.481 | 13.44 | 220.0 |
+| 3840×2160 | 60 % | 12.234 | 82.37 | 190.4 |
+| 3840×2160 | 100 % | 15.938 | 111.69 | 221.7 |
+
+Mit Blur 60 % etwa Faktor 5,8–6,1 CPU-Arbeit gegenüber Blur 0; Wandzeit +17–26 %.
+Bei 100 % etwa Faktor 7,7–8,3 CPU-Arbeit und ungefähr +50 % Wandzeit. Die begrenzte
+Samplezahl und MLT-Slices halten die Kosten kontrolliert, 4K ist hier weiterhin
+nicht echtzeitfähig. Für Vorschau mit hohem Blur ist reduzierte Auflösung sinnvoll.
+RSS ist der ganze Decoder-/MLT-Prozess einschließlich Framequeues/Pools; hier
+maximal etwa 222 MiB. Der eigene zusätzliche Vollbild-Ausgabepuffer bleibt wie
+P1 (7,91 MiB 1080p / 31,64 MiB 4K). Der feste Frame-Snapshot für Samplepositionen
+und Gewichte belegt 400 Bytes; kein Bildcache oder Blur-Zwischenbild.
+
+Die vollständige zusätzliche Decode-Matrix (25/30/50/60 FPS, 540p/1080p/4K,
+Zoom 8, eine Sekunde, Blur 0/60 %) und acht kurze HD-/4K-FFV1/BGRA-Exporte sind
+erfolgreich. Logs: `build/p2-shutter-benchmark.log`,
+`build/p2-shutter-reference-benchmark.log`,
+`build/p2-preview-benchmark/results.json`,
+`build/p2-revision-reference-benchmark/results.json`.
+Die vorherigen Messdateien wurden unter `build/p2-pre-shutter-*-benchmark/`
+aufbewahrt. AppImage-CI und finale Downloadlinks stehen im Abschluss unten.
+
+## Erfolgreicher Abschluss der Shutter-Korrektur
+
+Vollständiger [Actions-Lauf 40102309926](https://github.com/NanoTank/shotcut/actions/runs/40102309926)
+erfolgreich, getesteter Implementierungsstand
+`83ffcb63bddc3d669d8fb4a1884ff15a0f2149b3`. Der anschließende STATUS-Commit
+ändert nur die Dokumentation, keine Implementierungs-/Build-/Testquellen.
+
+- SDK-Build und alle fünf nativen CTests, Packaging und Extraktion erfolgreich.
+- Gepackte P1-/P2-Video-/Audio-Exportmatrix bei 25/30/50/60 FPS erfolgreich.
+- Tatsächlicher Qt-Anwendungs-/JobQueue-Test inklusive normaler und niedriger
+  Priorität, Undo/Redo und Projekt-Roundtrip erfolgreich. Exportkorrektur erhalten.
+- Visueller Test im neu gebauten Paket erfolgreich: für alle 19 frühen Frames
+  jeweils Blur 0/60/100 %, Kernposition monoton und innerhalb der geforderten
+  Zwei-Pixel-Grenze zu P1. Alle 57 Einzelbilder plus CSV/HTML und Videos gesichert.
+- Zusätzlicher GitHub-Linux-Build und Codeformatcheck erfolgreich.
+- [Getestete AppImage mit SHA-256-Datei und Buildmanifest](https://github.com/NanoTank/shotcut/actions/runs/40102309926/artifacts/12563701458)
+  (GitHub-Anmeldung, rund 249 MB ZIP, verfügbar bis 23.11.2026).
+- [Frameweiser Frühphasenvergleich, CSV, HTML, Videos und Auftragsdiagnosen](https://github.com/NanoTank/shotcut/actions/runs/40102309926/artifacts/12563786231)
+  (rund 17 MB ZIP; `build/p2-visual/early-review.html` nach Extraktion öffnen).
+
+PR bleibt [#3](https://github.com/NanoTank/shotcut/pull/3), Branch
+`feature/speedzoom-p2`, nicht gemergt. Kein Crossfade/Release. Produktive
+Installation/Einstellungen und main/master unverändert. Alle eigenen Commits
+verwenden NanoTank als Autor und Committer mit der festgelegten Noreply-Adresse.
+Die Bildfolgenprüfung hier ersetzt keine interaktive Kubuntu-Abnahme mit eigenen
+Clips; die gezielte frühe Geometrieregression ist jetzt jedoch messbar abgesichert.
+
+Historischer Stand der vorherigen P2-Korrektur folgt.
+
+# SpeedZoom P2 – korrigierte Bewegungsdefinition und Exportpriorität
+
+Stand: 24.10.2026, weiterhin `feature/speedzoom-p2` / PR #3, Basis `f67db69`.
+Die manuelle Abnahme hat das bisherige ±20-%-Konzept ausdrücklich aufgehoben.
+Die älteren P2-Berichte darunter beschreiben den vorherigen Stand.
+
+- Blur begleitet jetzt die gesamte Zoombewegung und folgt der quadratischen
+  Zoomgeschwindigkeit in Sekunden. Asymmetrische Peak-Geschwindigkeiten werden
+  zum identischen Maximalwert am Schnitt angeglichen; kein Intensitätssprung.
+- Größerer logarithmischer Shutter-Span, adaptive 4–24 bilineare Samples.
+  Zoom 1 und Anfang/Ende bleiben scharf; Blur 0 bleibt bytegenau P1. Kein Crossfade.
+- Referenz 3 s / Zoom 8 / Wechsel 50 % mit Blur 0/60/100 % neu erzeugt und die
+  Bildfolgen visuell gegen das bisherige Modul verglichen. Frühe deutliche Spuren
+  bei 60 %, stärkere bei 100 %. Harte Wechsel großer Farbflächen und Zentrum
+  bleiben sichtbar; diskrete Echos bei langen Spuren möglich.
+  Neu: `build/p2-visual/`, bisheriger Algorithmus: `build/p2-window-visual/`.
+- Linux-Jobpriorität ohne Host-nice: getpriority/setpriority im QProcess-Kind
+  vor exec; Renderer erhält weiterhin die gebündelte Bibliotheksumgebung.
+- Fehler tatsächlich reproduziert: Host-`/usr/bin/nice` mit AppImage-LD_LIBRARY_PATH
+  scheitert an `LIBSYSTEMD_254` (`build/p2-nice-reproduction.log`).
+- Echter Qt-Auftragstest über JobQueue/EncodeJob erfolgreich: Normal nice=0,
+  Niedrig nice=3, reale Exit-Codes 0, vollständig erzeugte Dateien, dekodierte
+  Video-Frameprüfsummen und PCM-Audio-SHA256 identisch. Kein bloßer melt-Aufruf.
+  Log: `build/p2-revision-application.log`, Appdaten `application-test-pvbozp8j`.
+- CTest 5/5 erfolgreich (2,04 s), einschließlich monotoner vollständiger Phasen,
+  Zeitdauer/FPS, asymmetrischen Peaks, P1-Referenz und radialem Alpha-Oracle.
+- Valgrind: 0 Fehler, 0 Bytes verbleibend, 2108693 Allokationen/Freigaben,
+  31,617 s CPU-Zeit (`build/p2-revision-valgrind.log`). Drei Sanitizer ohne
+  Meldung, 3,478 s CPU-Zeit (`build/p2-revision-asan.log`).
+- Ein erster Zeittest hatte einen zu strengen Float-Gleichheitsvergleich;
+  durch numerische Toleranz ersetzt, danach erfolgreich. Erster Paket-Renderlauf
+  stockte in einem unveränderten Blur-0-Fall (45-s-Timeout). Wiederholung ohne
+  parallelen Anwendungstest besteht: komplette P1-/P2-Exportmatrix bei allen
+  vier FPS einschließlich Audio (`build/p2-revision-render-retry.log`).
+- Vollständiger AppImage-/Auftragstest für Implementierung `458f95d` erfolgreich;
+  Codeformatcheck und zusätzlicher Linux-Build ebenfalls erfolgreich. Frühere Performancewerte unten gelten für den
+  schwächeren Fenster-Blur.
+
+## Leistung der korrigierten Fassung
+
+Ryzen 9 7950X, identischer Referenzfall: 75 Frames bei 25 FPS (3 Sekunden),
+Zoom 8, Wechsel 50 %. FFV1-Testkarten, Decodierung + Skalierung + Transition,
+MLT-null-Consumer `real_time=-1`, RGBA, Video an, Audio aus. Ohne GPU-Upload,
+Qt-Display oder VSync. Je ein Prozess pro Messung, ungebremste Verarbeitung,
+keine Behauptung einer interaktiv gemessenen GUI-Framerate.
+
+| Auflösung | Blur | Wandzeit (s) | CPU-Zeit (s) | Prozess-RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 960×540 | 0 % | 0.915 | 0.87 | 90.1 |
+| 960×540 | 60 % | 0.965 | 4.60 | 88.1 |
+| 960×540 | 100 % | 1.216 | 6.07 | 87.7 |
+| 1920×1080 | 0 % | 2.969 | 3.63 | 125.3 |
+| 1920×1080 | 60 % | 2.968 | 17.61 | 124.4 |
+| 1920×1080 | 100 % | 3.720 | 23.38 | 125.7 |
+| 3840×2160 | 0 % | 10.631 | 13.67 | 185.3 |
+| 3840×2160 | 60 % | 10.230 | 68.64 | 218.1 |
+| 3840×2160 | 100 % | 13.285 | 92.36 | 249.5 |
+
+Bei 60 % bleibt die Wandzeit dank Slice-Parallelisierung ungefähr bei P1; die
+CPU-Arbeit steigt etwa auf Faktor 4,9–5,3. Bei 100 % steigt sie auf etwa 6,4–7,0,
+die Wandzeit ungefähr um ein Viertel bis ein Drittel. Der stärkere Blur über
+sämtliche Bewegungsframes kostet bewusst mehr als der vorige kurze Fensterblur.
+540p bietet auf diesem Rechner Reserve, 1080p/60-%-Blur ist bereits knapp, 100 %
+und 4K überschreiten das Echtzeitbudget. Reduzierte Vorschauauflösung ist dafür
+sinnvoll; produktive Einstellungen wurden nicht geändert.
+
+RSS enthält den gesamten Decoder-/MLT-Prozess einschließlich asynchroner
+Framequeues und Pool-Caches; beim langsameren 4K-Fall werden mehr Frames zugleich
+gehalten (hier bis etwa 250 MiB). Der eigene Kernel hat weiterhin nur einen
+RGBA-Ausgabepuffer (7,91 MiB 1080p / 31,64 MiB 4K), keine weiteren Vollbilder
+für Blur. Kein Leak im nativen Valgrind-/Sanitizer-Nachweis.
+
+Zusätzlich gesamte Decode-Benchmarkmatrix bei 25/30/50/60 FPS, 540p/1080p/4K,
+Zoom 8 mit einer Sekunde Transition und Blur 0/60 % erfolgreich. Kürzere Dauer
+bedeutet dabei stärkere Geschwindigkeit als im Dreisekundenfall. Acht zusätzliche
+fünf-Frame-FFV1/BGRA-Exporte in 1080p/4K bei allen vier FPS erfolgreich dekodiert.
+Ergebnisse: `build/p2-revision-benchmark.log`,
+`build/p2-preview-benchmark/results.json`,
+`build/p2-revision-reference-benchmark/results.json` und `.log`.
+Referenzmessungen verwenden die XMLs aus `visual.py`, angepasst auf die jeweilige
+Auflösung, und `/usr/bin/time` für CPU/RSS. Mittelwerte/Varianz und langes
+interaktives Playback wurden nicht behauptet.
+
+## Abschluss der P2-Korrektur
+
+[Actions 40097221086](https://github.com/NanoTank/shotcut/actions/runs/40097221086)
+ist vollständig erfolgreich, getestete Implementierung
+`458f95dd3e8a6acc1c96fdb3d923c5e1693d9e49`. Der nachfolgende STATUS-Commit
+ändert ausschließlich Dokumentation. SDK-Build/CTest, Packaging, Extraktion,
+P1-/P2-Renderprüfungen, echter Qt-Anwendungstest und Erzeugung der 3-Sekunden-/8×-
+Vergleichsvideos sind bestanden. Der Anwendungstest enthält jetzt zwingend
+normale und niedrig priorisierte EncodeJobs in der echten JobQueue: OS-Priorität,
+Exit-Code und identische dekodierte Video-/PCM-Prüfsummen sind geprüft.
+Ein direkter melt-Erfolg allein zählt dafür ausdrücklich nicht als Nachweis.
+
+- [Aktuelle getestete AppImage, SHA-256-Datei und Manifest](https://github.com/NanoTank/shotcut/actions/runs/40097221086/artifacts/12561304257)
+  (GitHub-Anmeldung, rund 249 MB ZIP, verfügbar bis 23.11.2026).
+- [3-Sekunden-/8×-Vergleichsvideos, Storyboard und Auftragsdiagnosen](https://github.com/NanoTank/shotcut/actions/runs/40097221086/artifacts/12561533067).
+- PR bleibt [#3](https://github.com/NanoTank/shotcut/pull/3) auf
+  `feature/speedzoom-p2`, nicht gemergt. Kein Release/Crossfade.
+- Alle eigenen Commits ausschließlich NanoTank als Autor und Committer mit der
+  festgelegten Noreply-Adresse. `main`/`master` und produktive Installation/
+  Einstellungen wurden bei dieser Korrektur nicht verändert.
+
+Historische P2-Dokumentation folgt.
+
+# NanoTank Shotcut – SpeedZoom P2
+
+Stand: 24.10.2026. Branch `feature/speedzoom-p2`, Basis `main` nach Merge von
+PR #2 (`f67db69`). Checkout `~/Projekte/ShotcutNanoTank`. P1 wurde laut
+Kubuntu-Abnahme von NanoTank erfolgreich getestet. Kein eigener Merge/Release.
+
+## Implementiert
+
+- Nativer räumlicher radialer Motion Blur, 0–100 %, Standard 60 %, direkt im
+  bestehenden Videoübergang. Keine zusätzlichen Filter, Spuren oder Fenster.
+- Weiches Raised-Cosine-Fenster ungefähr ±20 % der gesamten Übergangsdauer um
+  den bestehenden diskreten Wechselindex. Endframes immer scharf; <=2 Frames
+  ohne Blur/Zoompeak. Zoomfaktor 1 hat keine Zoombewegung und bleibt scharf.
+- Acht bilineare Shutter-Samples direkt aus dem Quellbild, Alpha-gewichtete
+  Akkumulation, radiale Zoombewegung nach außen für A und nach innen für B (Spuren an
+  den vorherigen Positionen). Keine
+  Randauffüllung oder Quellpixeländerung. Nur ein Vollbild-Ausgabepuffer.
+- Blur 0 % durchläuft den unveränderten P1-Resampler. Pro Frame eingefrorene
+  Parameter sichern unabhängige Seeks und verzögerte Bildanforderungen.
+- Motion-Blur-Regler unter den bestehenden SpeedZoom-Parametern; reservierter
+  Panelplatz erhält Geometrie und Scrollposition der Übergangsliste.
+- Speicherung/Undo/Redo über die vorhandene Transition-State-Verarbeitung;
+  Videoausgabe-Backends und Audio-Transition unverändert.
+
+## Tatsächlich ausgeführte lokale Prüfungen
+
+- Vor Implementierung: P1-CTest 4/4 erfolgreich (1,21 s).
+- Vollständiger inkrementeller Build/Installation isoliert im Checkout.
+- P2-CTest zuletzt 5/5 erfolgreich (1,54 s): eingefrorene echte P1-Referenz mit
+  bytegenauem Bildvergleich bei Blur 0; unabhängiger radialer Pixel-/Alpha-
+  Oracle, Rand-/Einpixeltests, Zoom 1/3/6/12, Blur 0/20/60/100 %, Wechselpunkte
+  25/50/75 %, kurze Übergänge, wechselnde Seeks, Parameter-Snapshots und
+  unveränderte Quellbilder. Zeitkurve zusätzlich bei Wechselpunkten 0/100 %.
+- Tatsächlicher Qt-Anwendungstest auf dem Host: Default 60 %, Änderung auf
+  85 %, Undo/Redo, stabile Liste, Trimmen von beiden Seiten, Wiederherstellung,
+  Vorschau starten/stoppen, Speichern/Öffnen und kompletter Timeline-Export:
+  erfolgreich (`build/p2-application.log`).
+- Gepinnte MLT-7.41-Testlaufzeit mit aktuellem Modul: gesamte P1-Exportmatrix
+  und 16 zusätzliche P2-Kombinationen bei 25/30/50/60 FPS erfolgreich,
+  einschließlich Richtung, Zeitfenster, scharfer Endpunkte und bytegleichem Audio
+  (`build/p2-package-render.log`). Der vollständige AppImage-Nachweis steht im Abschluss unten.
+- Valgrind für native Blur-Matrix: 0 Fehler, 0 Bytes verbleibend, zuletzt 2557253
+  Allokationen/Freigaben, 14,703 s CPU-Zeit (`build/p2-valgrind.log`).
+- AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer auf dem Host:
+  zuletzt erfolgreich ohne Meldung, 1,649 s CPU-Zeit (`build/p2-asan.log`).
+- Ein erster Build des erweiterten Zeittests scheiterte an einer unter `-Werror`
+  gemeldeten Integer-/fabs-Konvertierung. Expliziten Cast ergänzt; danach grün.
+
+## Optik und Performance
+
+Reproduzierbare Testsequenzen: `python3 extensions/tests/visual.py --bundle
+build/p1-runtime/usr/bin`. Die Laufzeit dort ist eine isolierte Testkopie mit
+aktuellem Modul, keine produktive Installation. Bewegte Testkarte A und andere
+Farbbalken B, Zoom 3, Blur 0/60/100 %. Videos und Vergleichsbild liegen unter
+`build/p2-visual/`. Das Vergleichsbild wurde tatsächlich visuell inspiziert:
+radiale Kantenspuren und mitlaufendes Zeitfenster sichtbar; der Wechsel zwischen
+stark verschiedenen Farbflächen bleibt auch bei 100 % deutlich erkennbar.
+Die Mitte hat keinen radialen Weg, große homogene Bereiche werden nicht
+angeglichen. Acht Samples können bei feinen kontrastreichen Details diskrete
+Spuren zeigen. Keine zusätzliche Überblendung implementiert. Künftige Optionen
+wären mehr/adaptive Samples (CPU-Kosten) oder eine ausdrücklich abzustimmende
+kurze Mischung beider Clips; das ist nicht Teil dieses Auftrags.
+
+Native Benchmarkmatrix: `build/local/extensions/extension_blur_image
+build/local/extensions --benchmark`. 540p/1080p/4K, 25/30/50/60 FPS, Blur
+0/60/100 %, jeweils eine Sekunde Transition, Zoom 3/Wechsel 50 %. RGBA-Eingang,
+kein Decoder/GPU/Audio. Ryzen 9 7950X, MLT-Slices (höchstens acht Zeilenaufträge).
+Erster Lauf: Wandzeit bei Blur ungefähr P1, CPU-Arbeit etwa Faktor 3–3,4;
+540p erfüllt sämtliche Framebudgets, 1080p wird bei 50/60 FPS bereits mit P1
+zu langsam, 4K ist hier auch ohne Blur nicht echtzeitfähig. Prozess-RSS-Peak
+über den gesamten Lauf 86984 KiB. Ein RGBA-Ausgabebuffer benötigt bei 1080p
+8294400 Bytes, bei 4K 33177600 Bytes; gegenüber P1 kein weiterer Bildpuffer,
+Snapshot und acht Samplekoordinaten sind klein. MLT verwendet seinen vorhandenen
+Workerpool; keine zusätzlichen eigenen Threads oder globalen Bildcaches.
+Für opake Videoquellen wurde zusätzlich ein schneller Weg nach einmaliger
+Alpha-Prüfung ergänzt. Die finale Native-/Exportmatrix einschließlich beiden
+Alpha-Pfaden, Valgrind und Sanitizern besteht erneut. Abschließende Benchmarks
+mit diesem Stand und vollständige AppImage-CI folgen unten.
+
+PR: [#3](https://github.com/NanoTank/shotcut/pull/3), zur Review, nicht gemergt.
+GitHub-Codeformatcheck für den finalen Implementierungsstand erfolgreich.
+
+## Abschließende Vorschau-Näherung und HD-/4K-Exporte
+
+Stand der Implementierung: `211f998`. Nach der Optimierung wurden Kernel- und
+Decode-Messungen nacheinander ohne andere lokale Tests wiederholt.
+`python3 extensions/tests/benchmark.py --bundle build/p1-runtime/usr/bin --exports`
+fordert für jede Kombination eine Sekunde Material verlustfrei ohne Framedrops
+vom MLT-null-Consumer an (`real_time=-1`, RGBA, Video aktiv). Eingaben sind
+komprimierte FFV1-Testkarten; Decodierung, Skalierung, Framegraph und Transition
+sind enthalten, Audio/GPU-Upload/Qt-Display/VSync ausdrücklich nicht. Die
+Wandzeit ist ungebremste Verarbeitungszeit, nicht ein behaupteter GUI-FPS-Wert.
+CPU-Sekunden summieren die Arbeit aller Threads; sie entsprechen nicht Prozent
+aller 32 logischen Kerne des Testrechners. Ein Lauf pro Kombination, kein
+statistisch belastbarer Langzeitbenchmark.
+
+| Auflösung/FPS | Wandzeit 0 % / 60 % (s) | CPU 0 % / 60 % (s) | RSS 60 % (MiB) |
+|---|---:|---:|---:|
+| 540p/25 | 0,364 / 0,364 | 0,33 / 0,69 | 89,8 |
+| 540p/30 | 0,414 / 0,464 | 0,38 / 0,85 | 88,1 |
+| 540p/50 | 0,665 / 0,615 | 0,60 / 1,38 | 88,5 |
+| 540p/60 | 0,715 / 0,715 | 0,67 / 1,61 | 88,4 |
+| 1080p/25 | 1,015 / 0,965 | 1,24 / 2,59 | 126,1 |
+| 1080p/30 | 1,215 / 1,165 | 1,51 / 3,21 | 125,2 |
+| 1080p/50 | 1,967 / 1,867 | 2,41 / 5,18 | 124,5 |
+| 1080p/60 | 2,367 / 2,267 | 2,90 / 6,28 | 125,4 |
+| 4K/25 | 3,469 / 3,169 | 4,57 / 9,54 | 184,0 |
+| 4K/30 | 4,170 / 3,820 | 5,44 / 11,58 | 183,6 |
+| 4K/50 | 6,975 / 6,374 | 9,02 / 19,64 | 184,9 |
+| 4K/60 | 8,426 / 7,775 | 10,89 / 23,93 | 184,3 |
+
+Ergebnis: CPU-Arbeit mit Defaultblur etwa Faktor 2,1–2,4, Wandzeit ungefähr P1
+oder durch parallele Samples etwas kürzer. 540p hat auf diesem Rechner Reserve;
+1080p/25 ist bereits grenzwertig, 1080p/30 und darüber sowie 4K sind in dieser
+Messung auch mit P1 nicht echtzeitfähig. Für flüssige Vorschau ist reduzierte
+Vorschauauflösung sinnvoll; keine produktive Einstellung wurde dafür verändert.
+Interaktive GPU-/Audiowiedergabe kann weitere Kosten und Framedrops hinzufügen.
+
+Reiner RGBA-Kernel zuletzt: Prozess-RSS-Peak 87616 KiB (85,6 MiB), gegenüber
+86984 KiB im Erstlauf. Das ist kein zusätzlicher Blur-Bildpuffer, sondern die
+RSS des ganzen Prozesses einschließlich MLT-Pools/Worker; Messwerte schwanken.
+Die Decode-Prozesse oben sind jeweils separat gemessen; Quell-/Decodercaches
+und Consumerbuffer sind enthalten. Kein Anstieg über wiederholte Seeks als
+Leck festgestellt (Valgrind/Sanitizer-Nachweis oben).
+
+Acht tatsächliche zusätzliche FFV1/BGRA-Exporte nach der finalen Optimierung:
+1080p und 4K × 25/30/50/60 FPS, jeweils fünf Frames mit Zoom 3/Blur 60 %,
+Wechsel 50 %, erfolgreich dekodiert und Framezahl geprüft. Umfangreiche Pixel-
+Oracles laufen zusätzlich nativ bzw. im 160×90-Pakettest. Alle Resultate:
+`build/p2-benchmark-final.jsonl`, `build/p2-preview-benchmark/results.json`,
+`build/p2-preview-benchmark-final.log`; kurze Exporte im selben Build-Verzeichnis.
+
+## Erfolgreicher P2-AppImage-Abschluss
+
+Vollständiger [Actions-Lauf 40093892740](https://github.com/NanoTank/shotcut/actions/runs/40093892740)
+vom 24.10.2026 erfolgreich. Getesteter Implementierungsstand:
+`211f998bfda43f78d4a87c4951205829be0251c2`. Ein anschließender STATUS-Commit
+ändert ausschließlich die Dokumentation, keine Implementierungs-/Build-/Testquellen.
+
+- SDK-Build einschließlich aller fünf nativen CTests, Packaging und Extraktion:
+  erfolgreich.
+- Gepackte Laufzeit: sämtliche 25 bisherigen FFV1/PCM-Fälle und P1-Pixel-Exporte
+  erfolgreich, dazu die 16 P2-Exportkombinationen bei 25/30/50/60 FPS mit
+  Richtung/Fenster/Endpunkten und unverändertem Audio.
+- Gepackte echte Qt-Anwendung: Blur-Parameter, Undo/Redo, stabile Übergangsliste,
+  Wiederherstellung nach Trimmen von beiden Seiten, Vorschau starten/stoppen,
+  Speichern/Öffnen und vollständiger Timeline-Export erfolgreich.
+- Vergleichsvideos für Blur 0/60/100 % und das Storyboard wurden auch mit der
+  vollständig neu gebauten AppImage erzeugt und im Diagnoseartefakt gespeichert.
+- Zusätzlicher GitHub-Linux-Build und Codeformatcheck erfolgreich.
+- [Getestete P2-AppImage mit SHA-256-Datei und Buildmanifest herunterladen](https://github.com/NanoTank/shotcut/actions/runs/40093892740/artifacts/12560531834)
+  (GitHub-Anmeldung, rund 249 MB ZIP, verfügbar bis 23.11.2026).
+- [Vergleichsvideos, Storyboard und Diagnosen](https://github.com/NanoTank/shotcut/actions/runs/40093892740/artifacts/12560049122).
+
+Alle eigenen Commits verwenden NanoTank als Autor UND Committer mit der
+festgelegten Noreply-Adresse. `main` bleibt auf `f67db69`; `master`, produktive
+Installation und deren Einstellungen wurden nicht geändert. Kein Merge/Release.
+Die visuelle Abnahme hier besteht aus synthetischen Bildfolgen; interaktives
+Abspielen der AppImage mit realen Clips unter Kubuntu bleibt die manuelle
+Abnahme. Die dokumentierte Sichtbarkeit des harten Schnitts ist keine behobene
+Eigenschaft und wird ausdrücklich nicht als unsichtbarer Wechsel ausgegeben.
+
+Historischer P1-/P0-Nachweis folgt; frühere Branch-/Merge-Angaben sind überholt.
+
 # NanoTank Shotcut – SpeedZoom P1
 
 Stand: 24.10.2026. Aktiver Branch `feature/speedzoom-p1`, auf Basis des gemergten

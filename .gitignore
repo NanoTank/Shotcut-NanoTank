@@ -78,3 +78,5 @@ __pycache__/
 # Version the extension build drivers, not generated root build trees.
 !extensions/build/
 !extensions/build/**
+extensions/build/**/__pycache__/
+extensions/build/**/*.pyc

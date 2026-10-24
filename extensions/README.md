@@ -1,8 +1,66 @@
+# Aktuell: SpeedZoom P2 abgenommen, PR #3 zur Merge-Prüfung
+
+NanoTank hat die Review-AppImage mit eigenen Clips erfolgreich abgenommen.
+Keine weiteren Funktions-/Performanceänderungen. Fertige Quellen, Tests und
+Dokumentation gehören in PR #3; Merge ausschließlich durch NanoTank auf GitHub.
+
+Kubuntu: **Einstellungen → Player → „Alte Videoausgabe verwenden“** aktivieren
+und Shotcut neu starten. Der Eintrag kann noch “Use Old Video Output” heißen.
+Deutscher Katalog ist ladbar; neue SpeedZoom-Texte sind teilweise unübersetzt.
+Bedienung, Prüfnachweise und Paketdaten: [USER-REVIEW.md](docs/USER-REVIEW.md).
+Alle älteren Einträge darunter sind historisch.
+
+---
+
+# Aktuell: SpeedZoom-Reviewpaket bereit (24.10.2026)
+
+**Neue Funktionen vor Performanceoptimierung.** Begonnene einfache Optimierungen
+sind pixelidentisch abgeschlossen; weitere Performanceexperimente zurückgestellt.
+Funktionale Regression und AppImage-Prüfung bestanden. Genaues Paket,
+Prüfsumme, verbleibende Grenzen und isolierter Start:
+[USER-REVIEW.md](docs/USER-REVIEW.md).
+
+Clips überlappen → normale Eigenschaften → SpeedZoom. Keine Versionsauswahl;
+gentle/reference/extreme und Custom, Werte frei editierbar. Kein Merge/Release.
+Die folgenden Einträge sind historisch; aktuelle Testergebnisse stehen in STATUS.
+
+---
+
+# Aktuell: SpeedZoom ausschließlich mit freigegebenem AE-Warp (24.10.2026)
+
+Clips überlappen → normale Übergangseigenschaften → **SpeedZoom**.
+Keine Versionswahl. gentle/reference/extreme auswählen und Werte frei anpassen;
+weitere Werte unter Advanced. Neue Übergänge starten mit reference.
+Alte V1-Projekte werden zu Custom übernommen; die Bildwirkung ändert sich
+bewusst. Der Hinweis im Panel und PRODUCT-VISION.md beschreiben diese Migration.
+
+Native extreme-Bildwirkung ist visuell abgenommen. Referenz eingefroren,
+UI/Migration gezielt geprüft. Erste Messung und begrenzter nächster Plan:
+[AE-WARP-PERFORMANCE.md](docs/AE-WARP-PERFORMANCE.md). Noch keine größere
+Optimierung oder volle CI/AppImage-Matrix dieser Phase.
+Die folgenden älteren Bedien-/Buildberichte sind historisch.
+
+---
+
+# Aktuell: nativer AE-Warp-v2-Prüfstand (24.10.2026)
+
+Offline-v2 ist visuell freigegeben. In den normalen SpeedZoom-Eigenschaften
+**Style → AE Warp v2** wählen, dann gentle/reference/extreme; einzelne Werte
+sind danach frei änderbar (Custom). Weitere Parameter unter Advanced.
+Bestehende Projekte bleiben beim Legacy-Stil. Kein zusätzlicher Filter/Track.
+
+Kleiner isolierter nativer Stand gebaut; große Matrix/AppImage noch ausstehend.
+Vergleich: `build/ae-warp-native/index.html`. Details und tatsächliche
+Testnachweise stehen am Anfang von STATUS.md und SESSION-HANDOFF.md.
+Der folgende ältere P2-Text beschreibt Legacy, nicht die neue v2-Bildwirkung.
+
+---
+
 # NanoTank-Erweiterungen
 
 Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.
-Aktuelle Entwicklungsphase: **SpeedZoom P1** (sichtbarer zentrierter Zoom, Faktor 1–12).
-Blur, zusätzliche Kurven und Presets folgen später.
+Aktuelle Entwicklungsphase: **SpeedZoom P2** (zentrierter Zoom mit radialer Bildauflösung in Warp-Streaks).
+Zusätzliche Kurven und Presets sind nicht implementiert.
 Der vorhandene Übergang wird über die normalen Übergangseigenschaften bedient;
 es gibt keinen zusätzlichen Filter-Workflow.
 
@@ -70,14 +128,18 @@ Nur eine gewünschte AppImage im Glob belassen oder den Dateinamen ausdrücklich
 angeben. Normaler Mount-/Desktopstart und die Bedienung mit eigenen Testclips
 sind zusätzliche lokale Abnahmeschritte.
 
-## Bedienung von P1
+## Bedienung von P2
 
 1. Zwei Clips auf derselben Videospur überlappen.
 2. Übergangsregion auswählen und ihre normalen Eigenschaften öffnen.
-3. **SpeedZoom** auswählen, Zoomfaktor und Wechselpunkt ändern.
+3. **SpeedZoom** auswählen, Zoomfaktor, Wechselpunkt und Motion Blur ändern.
 4. Bei Bedarf auf Dissolve, Cut oder einen vorhandenen Wipe zurückwechseln.
 
-P1 zoomt zum Bildwechsel hinein und danach wieder heraus. Der separate
+P2 zoomt zum Bildwechsel hinein und danach wieder heraus. Motion Blur (Standard
+60 %) begleitet die gesamte Zoombewegung über simulierte Belichtungspositionen
+auf der echten P1-Kurve. Der aktuelle Zoomzustand bleibt der dominante Bildkern;
+Samples verlassen weder Zoom-in- noch Zoom-out-Phase. Bei 0 % ist das
+Bild pixelgenau P1; Zoomfaktor 1 bleibt scharf. Der separate
 Audioübergang bleibt bestehen. SpeedZoom wird im GPU-Modus oder bei fehlendem
 nativem Modul nicht zur Neuauswahl angeboten. Fehlende Module werden beim Öffnen
 eines entsprechenden Projekts als Fehler erkannt.
@@ -97,3 +159,47 @@ Releases mit Prüfsummen und Buildmanifest archivieren; Actions-Artefakte laufen
 
 Details: [Architektur](docs/ARCHITECTURE.md), [PR-Review](docs/PR1-REVIEW.md),
 [Entwicklungsstand](../STATUS.md).
+
+## P2-Zusatzprüfungen
+
+```bash
+# Reproduzierbare visuelle Sequenzen mit der extrahierten eigenen AppImage
+python3 extensions/tests/visual.py --bundle build/package-test/squashfs-root/usr/bin
+# Decode + Transition ohne GPU-/Desktopausgabe; zusätzliche HD-/4K-Exporte
+python3 extensions/tests/benchmark.py --bundle build/package-test/squashfs-root/usr/bin --exports
+# Reiner RGBA-Kernel, JSON-Zeilen mit CPU-, Wandzeit und Prozess-RSS
+build/local/extensions/extension_blur_image build/local/extensions --benchmark
+```
+
+Visuelle Testsequenzen und Vergleichsbild liegen unter `build/p2-visual/`.
+Ein stark abweichender Bildinhalt bleibt trotz Blur als Schnitt wahrnehmbar;
+es gibt keine implizite Überblendung. Konkrete Grenzen und Messwerte: `STATUS.md`.
+
+Unter Linux setzt die Auftragsverwaltung die gewünschte Nice-Priorität direkt
+im Kindprozess vor dem Rendererstart. Ein Host-`nice` wird nicht mit gebündelten
+AppImage-Bibliotheken geladen. Der Anwendungstest führt echte normale und niedrig
+priorisierte EncodeJobs durch JobQueue aus und vergleicht Video-/Audio-Prüfsummen.
+
+Der visuelle Test enthält jetzt einen weißen Zoom-Marker: Alle 19 Frames der
+ersten 25 % eines 3-s-/8x-Übergangs werden für Blur 0/60/100 % gespeichert.
+`build/p2-visual/early-review.html` zeigt den frameweisen Vergleich;
+`early-tracking.csv` enthält die Kernpositionen und P1-Abweichungen.
+
+## Visuelle P2-Vergleiche
+
+```bash
+python3 extensions/tests/prepare-visual.py --download
+python3 extensions/tests/visual.py --bundle build/package-test/squashfs-root/usr/bin
+```
+
+Synthetische Marker und echte Nacht-/Startplatzfotos, 3 Sekunden / 8x / 50 %,
+Blur 0/60/100 %. `build/p2-visual/photographic/review.html` und die Videos zeigen
+die Spurlänge und Richtung vor/nach dem Wechsel. Fotos sind hash-gepinnt und
+liegen ausschließlich in ignorierten Testdaten; Quellen/Credits in
+`tests/visual-media.json`. Keine Lichtstrahlen unabhängig vom Bildinhalt, kein
+Crossfade. P1 bleibt bei Blur 0 bytegleich. Aktuelle Grenzen und Messwerte in STATUS.md.
+
+Bei 100 % Motion Blur löst sich das Bild am Peak vollständig in räumlich
+transportierte Streaks auf; ein lesbarer P1-Kern bleibt dort nicht erhalten.
+Das ist Bildverarbeitung innerhalb des ausgewählten Clips, keine A/B-Überblendung.
+Die frühe Geometrie und die zugrunde liegende P1-Zoomkurve bleiben erhalten.

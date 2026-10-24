@@ -1,0 +1,70 @@
+{
+  "approval": "NanoTank: native extreme on own moving clips and complete export, 2026-10-24; offline v2 all presets approved",
+  "files": {
+    "warp_v2.c": "dfebf2dd83e7046ea6090d737ebf8126fcb39e2639a1a54615a92cb0d2914882",
+    "warp_v2.h": "7a543d147198451e375537dba545f6abd7cad2a54a0f6b3ac6ab69af9da67f22"
+  },
+  "presets": {
+    "reference": {
+      "a_start": 1.0,
+      "a_end": 3.0,
+      "b_start": 0.25,
+      "b_end": 1.0,
+      "blur": 1.0,
+      "warp": 1.0,
+      "fov": 160.0,
+      "curve_a": 1.0,
+      "curve_b": 1.0,
+      "shutter_angle": 360.0,
+      "shutter_phase": -180.0,
+      "edge": "mirror",
+      "tile_extent": 0.0,
+      "active_a": 0.4,
+      "active_b": 0.4,
+      "b_lead": 0.1,
+      "switch": 0.5,
+      "lens_calibration": 0.6867574625
+    },
+    "extreme": {
+      "a_start": 1.0,
+      "a_end": 8,
+      "b_start": 0.125,
+      "b_end": 1.0,
+      "blur": 1.0,
+      "warp": 1.0,
+      "fov": 174,
+      "curve_a": 1.0,
+      "curve_b": 1.0,
+      "shutter_angle": 720,
+      "shutter_phase": -360,
+      "edge": "mirror",
+      "tile_extent": 0.0,
+      "active_a": 0.4,
+      "active_b": 0.4,
+      "b_lead": 0.1,
+      "switch": 0.5,
+      "lens_calibration": 0.6867574625
+    },
+    "gentle": {
+      "a_start": 1.0,
+      "a_end": 1.8,
+      "b_start": 0.65,
+      "b_end": 1.0,
+      "blur": 0.5,
+      "warp": 0.5,
+      "fov": 140,
+      "curve_a": 0.65,
+      "curve_b": 0.65,
+      "shutter_angle": 360.0,
+      "shutter_phase": -180.0,
+      "edge": "mirror",
+      "tile_extent": 0.0,
+      "active_a": 0.4,
+      "active_b": 0.4,
+      "b_lead": 0.1,
+      "switch": 0.5,
+      "lens_calibration": 0.6867574625
+    }
+  },
+  "rules": "Frozen reference: never regenerate from optimized source; changes require a new explicit visual approval."
+}

@@ -1,3 +1,4 @@
+/* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <framework/mlt.h>
 #include <stdio.h>
@@ -25,7 +26,7 @@ int main(int argc, char **argv)
         return 4;
     mlt_properties props = MLT_TRANSITION_PROPERTIES(transition);
     assert(mlt_properties_get_int(props, "_transition_type") == 1);
-    assert(mlt_properties_get_int(props, "speedzoom_version") == 1);
+    assert(mlt_properties_get_int(props, "speedzoom_version") == 2);
     assert(mlt_properties_get_double(props, "switch_point") == 0.5);
     mlt_transition_set_in_and_out(transition, 100, 124);
     for (int n = 100; n <= 124; ++n)

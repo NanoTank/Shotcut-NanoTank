@@ -4,15 +4,25 @@
 #include "commands/timelinecommands.h"
 #include "docks/timelinedock.h"
 #include "extensions/transitions/videotransition.h"
+#include "jobqueue.h"
+#include "jobs/encodejob.h"
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "models/multitrackmodel.h"
 #include "settings.h"
 #include "widgets/lumamixtransition.h"
+#include <memory>
 #include <stdexcept>
+#ifdef Q_OS_LINUX
+#include <cerrno>
+#include <sys/resource.h>
+#endif
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QDomDocument>
 #include <QDoubleSpinBox>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLayout>
 #include <QListWidget>
@@ -25,6 +35,79 @@ static void require(bool ok, const char *message)
     if (!ok)
         throw std::runtime_error(message);
 }
+// Use the actual queue, EncodeJob and its real bundled melt executable. A direct
+// melt invocation cannot detect priority-wrapper/library-environment failures.
+static void queueExportTests(MainWindow *window, const QString &file)
+{
+    QFile input(file);
+    require(input.open(QIODevice::ReadOnly), "read queued export project");
+    const QByteArray xml = input.readAll();
+    auto completed = std::make_shared<int>(0);
+    auto checked = std::make_shared<int>(0);
+    auto failed = std::make_shared<bool>(false);
+#ifdef Q_OS_LINUX
+    const int parentNice = ::getpriority(PRIO_PROCESS, 0);
+#endif
+    JOBS.pause();
+    for (const auto &priority : {QStringLiteral("normal"), QStringLiteral("low")}) {
+        Settings.setJobPriority(priority);
+        const QString output = file + "." + priority + ".mkv";
+        QDomDocument doc;
+        require(bool(doc.setContent(xml)), "parse queued export XML");
+        auto consumer = doc.createElement("consumer");
+        consumer.setAttribute("mlt_service", "avformat");
+        consumer.setAttribute("target", output);
+        consumer.setAttribute("vcodec", "ffv1");
+        consumer.setAttribute("acodec", "pcm_s16le");
+        consumer.setAttribute("real_time", "-1");
+        consumer.setAttribute("threads", "1");
+        auto profile = doc.elementsByTagName("profile").at(0);
+        doc.documentElement().insertAfter(consumer, profile);
+        auto job = new EncodeJob(output,
+                                 doc.toString(),
+                                 MLT.profile().frame_rate_num(),
+                                 MLT.profile().frame_rate_den(),
+                                 Settings.jobPriority());
+        QObject::connect(job, &QProcess::started, window, [=]() {
+#ifdef Q_OS_LINUX
+            errno = 0;
+            const int actual = ::getpriority(PRIO_PROCESS, job->processId());
+            const int desired = qMin(19, parentNice + (priority == "low" ? 3 : 0));
+            if (errno || actual != desired || !job->program().endsWith("melt-7"))
+                *failed = true;
+            qInfo("Queue export %s: nice=%d expected=%d", qPrintable(priority), actual, desired);
+#endif
+            ++*checked;
+        });
+        QObject::connect(
+            job,
+            qOverload<AbstractJob *, bool, QString>(&AbstractJob::finished),
+            window,
+            [=](AbstractJob *, bool success, const QString &) {
+                QFile log(file + "." + priority + ".job.log");
+                if (log.open(QIODevice::WriteOnly))
+                    log.write(job->log().toUtf8());
+                if (!success || job->exitCode() != 0 || job->exitStatus() != QProcess::NormalExit
+                    || !QFileInfo(output).isFile())
+                    *failed = true;
+                if (++*completed != 2)
+                    return;
+                QFile report(file + ".passed");
+                if (!*failed && *checked == 2 && report.open(QIODevice::WriteOnly)) {
+                    report.write("PASS: normal and low priority EncodeJob queue exports\n");
+                    qInfo(
+                        "PASS: actual normal/low-priority JobQueue exports and OS priority checks");
+                    QCoreApplication::exit(0);
+                } else {
+                    qCritical("FAIL: actual JobQueue export/priority checks");
+                    QCoreApplication::exit(2);
+                }
+            });
+        JOBS.add(job);
+    }
+    JOBS.resume();
+}
+
 void speedzoomSelfTest(MainWindow *window)
 {
     QTimer::singleShot(500, window, [window]() {
@@ -73,16 +156,124 @@ void speedzoomSelfTest(MainWindow *window)
             require(state().properties.value("switch_point").toDouble() == 0.5, "undo switch point");
             window->undoStack()->redo();
             require(state().properties.value("switch_point").toDouble() == 0.2, "redo switch point");
-            auto zoom = widget->findChild<QDoubleSpinBox *>("speedZoomFactor");
+            require(!widget->findChild<QComboBox *>("warpStyle"), "no version selector");
+            auto presets = widget->findChild<QComboBox *>("warpPreset");
+            require(presets && presets->currentIndex() == 1, "reference default preset");
+            for (int index : {0, 2, 1}) {
+                const auto before = state();
+                require(QMetaObject::invokeMethod(presets,
+                                                  "activated",
+                                                  Qt::DirectConnection,
+                                                  Q_ARG(int, index)),
+                        "choose preset");
+                const auto after = state();
+                require(after.properties.value("warp_a_end").toDouble()
+                            == (index == 0   ? 1.8
+                                : index == 2 ? 8
+                                             : 3),
+                        "preset A geometry");
+                require(after.properties.value("warp_b_start").toDouble()
+                            == (index == 0   ? .65
+                                : index == 2 ? .125
+                                             : .25),
+                        "preset B geometry");
+                require(after.properties.value("switch_point").toDouble() == .2,
+                        "preset keeps overlap switch");
+                window->undoStack()->undo();
+                require(state().properties == before.properties, "atomic preset undo");
+                window->undoStack()->redo();
+                require(state().properties == after.properties, "atomic preset redo");
+            }
+            auto zoom = widget->findChild<QDoubleSpinBox *>("warp_a_end");
             require(zoom && zoom->value() == 3.0, "default zoom");
             zoom->setValue(4.5);
             require(QMetaObject::invokeMethod(zoom, "editingFinished", Qt::DirectConnection),
                     "edit zoom");
-            require(state().properties.value("zoom").toDouble() == 4.5, "zoom persisted");
+            require(state().properties.value("warp_a_end").toDouble() == 4.5, "zoom persisted");
             window->undoStack()->undo();
-            require(state().properties.value("zoom").toDouble() == 3.0, "undo zoom");
+            require(state().properties.value("warp_a_end").toDouble() == 3.0, "undo zoom");
             window->undoStack()->redo();
-            require(state().properties.value("zoom").toDouble() == 4.5, "redo zoom");
+            require(state().properties.value("warp_a_end").toDouble() == 4.5, "redo zoom");
+            auto blur = widget->findChild<QDoubleSpinBox *>("warp_blur");
+            require(blur && blur->value() == 1.0, "default motion blur");
+            blur->setValue(.85);
+            require(QMetaObject::invokeMethod(blur, "editingFinished", Qt::DirectConnection),
+                    "edit blur");
+            require(state().properties.value("warp_blur").toDouble() == 0.85, "blur persisted");
+            window->undoStack()->undo();
+            require(state().properties.value("warp_blur").toDouble() == 1.0, "undo blur");
+            window->undoStack()->redo();
+            require(state().properties.value("warp_blur").toDouble() == 0.85, "redo blur");
+            if (qEnvironmentVariableIsSet("SPEEDZOOM_WARP_SELFTEST")) {
+                require(!widget->findChild<QComboBox *>("warpStyle"), "no version selector");
+                require(!widget->findChild<QDoubleSpinBox *>("speedZoomFactor")
+                            && !widget->findChild<QDoubleSpinBox *>("speedZoomBlur"),
+                        "no legacy controls");
+                auto preset = widget->findChild<QComboBox *>("warpPreset");
+                auto aEnd = widget->findChild<QDoubleSpinBox *>("warp_a_end");
+                require(preset && aEnd, "warp properties controls");
+                require(state().properties.value("warp_style") == "ae-warp-v2",
+                        "only warp algorithm");
+                for (int index : {0, 2, 1}) {
+                    QMetaObject::invokeMethod(preset,
+                                              "activated",
+                                              Qt::DirectConnection,
+                                              Q_ARG(int, index));
+                    require(state().properties.value("warp_a_end").toDouble()
+                                == (index == 0   ? 1.8
+                                    : index == 2 ? 8
+                                                 : 3),
+                            "preset geometry");
+                    require(state().properties.value("switch_point").toDouble() == .2,
+                            "preset preserves switch");
+                }
+                aEnd->setValue(4.25);
+                require(state().properties.value("warp_a_end").toDouble() == 4.25,
+                        "immediate custom parameter");
+                require(preset->currentIndex() == 3, "custom indicator");
+                window->undoStack()->undo();
+                require(aEnd->value() == 3 && preset->currentIndex() == 1, "undo restores preset");
+                window->undoStack()->redo();
+                require(aEnd->value() == 4.25, "redo restores custom");
+                const auto file = qEnvironmentVariable("SPEEDZOOM_SELFTEST_OUTPUT");
+                require(!file.isEmpty() && window->saveXML(file, false), "save warp project");
+                window->setWindowModified(false);
+                require(window->open(file), "reopen warp project");
+                QTimer::singleShot(500, window, [window, file, track]() {
+                    try {
+                        auto info = window->timelineDock()->model()->getClipInfo(track, 1);
+                        require(info && info->producer, "reopened warp transition");
+                        auto parent = info->producer->parent();
+                        const auto state = Extensions::readState(parent);
+                        require(state.properties.value("warp_style") == "ae-warp-v2"
+                                    && state.properties.value("warp_a_end").toDouble() == 4.25
+                                    && state.properties.value("warp_preset") == "custom",
+                                "warp XML round trip");
+                        auto widget = qobject_cast<LumaMixTransition *>(
+                            window->loadProducerWidget(info->producer));
+                        require(widget, "reopened warp properties");
+                        require(widget->findChild<QDoubleSpinBox *>("warp_a_end")->value() == 4.25,
+                                "reopened warp UI");
+                        require(QMetaObject::invokeMethod(widget,
+                                                          "startPreview",
+                                                          Qt::DirectConnection),
+                                "warp preview starts");
+                        widget->stopPreview();
+                        QFile marker(file + ".warp-passed");
+                        require(marker.open(QIODevice::WriteOnly), "warp success marker");
+                        marker.write(
+                            "PASS: native warp properties/presets/custom/undo/XML/preview\n");
+                        qInfo("PASS: focused native warp UI integration");
+                        window->setWindowModified(false);
+                        QCoreApplication::exit(0);
+                    } catch (const std::exception &error) {
+                        qCritical("Warp selftest failed: %s", error.what());
+                        window->setWindowModified(false);
+                        QCoreApplication::exit(2);
+                    }
+                });
+                return;
+            }
             // Exercise real viewport clicks after scrolling, including layout changes
             // and command refreshes. A type change must not move the click target.
             auto panel = widget->findChild<QWidget *>("speedZoomPanel");
@@ -191,15 +382,13 @@ void speedzoomSelfTest(MainWindow *window)
                     require(state.service == "speedzoom_transition", "reopened native service");
                     require(state.properties.value("switch_point").toDouble() == 0.2,
                             "reopened native parameters");
-                    require(state.properties.value("zoom").toDouble() == 4.5, "reopened zoom");
-                    QFile report(file + ".passed");
-                    require(report.open(QIODevice::WriteOnly), "write test report");
-                    report.write("PASS\n");
-                    report.close();
-                    qInfo("PASS: Shotcut overlap, normal properties, switch point, Undo/Redo, "
-                          "resize, removal from both sides, preview start/stop, save and reopen");
+                    require(state.properties.value("warp_a_end").toDouble() == 4.5, "reopened zoom");
+                    require(state.properties.value("warp_preset") == "custom"
+                                && state.properties.value("warp_style") == "ae-warp-v2",
+                            "reopened custom preset and algorithm");
+                    require(state.properties.value("warp_blur").toDouble() == 0.85, "reopened blur");
                     window->setWindowModified(false);
-                    QCoreApplication::exit(0);
+                    queueExportTests(window, file);
                 } catch (const std::exception &error) {
                     qCritical("SpeedZoom selftest failed after reopening: %s", error.what());
                     window->setWindowModified(false);

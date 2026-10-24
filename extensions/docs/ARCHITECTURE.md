@@ -1,3 +1,72 @@
+# Aktuelle technische Grenze: Funktionalität vor Performance (24.10.2026)
+
+Zwei kleine pixelidentische Optimierungen sind abgeschlossen. warp_job hält
+48 vorberechnete Sample-Metadaten (Levelzeiger, Skala, Mixgewichte). Bildzentrum
+und Koordinatensummen werden wiederverwendet. fmod wird nur außerhalb der ersten
+positiven Spiegelperiode aufgerufen; dieselbe Reflexions-/Rundungsfolge bleibt.
+Kein globaler Cache, keine reziproken Näherungen, keine neuen Matheflags oder
+geänderten Shutter-/Mipmap-/Presetwerte. Weiterhin acht disjunkte Zeilenslices.
+Weitere Thread-/CUDA-/Performanceexperimente sind ausdrücklich zurückgestellt.
+
+V2-Regression verwendet den eingefrorenen nativen Renderer als separates Oracle:
+182 Frames je Änderung, Rand-/Alpha-/Seekfälle, echte Exporte aller Presets,
+Custom und Migration bei 25/30/50/60 FPS; Audio gegen normale Mix-Baseline.
+Gepackte Anwendung und echte JobQueue ebenfalls geprüft. AppImage-Provenienz
+enthält einen Quellfingerabdruck für dirty Review-Builds; Paketname enthält ihn.
+Keine privaten Identitätsdaten oder Quellclips. Details in USER-REVIEW.md.
+
+---
+
+# SpeedZoom ausschließlich AE-Warp (24.10.2026, aktuelle Entscheidung)
+
+Native extreme-Bildwirkung freigegeben. Keine Versionswahl mehr; der einzige
+Produktionsrenderer ist warp_v2.c, dessen Mathematik unverändert bleibt.
+Die Property `warp_style=ae-warp-v2` bleibt interne Formatkennung, keine UI-Wahl.
+Neue Dienste haben speedzoom_version=2. Neue UI-Übergänge verwenden reference.
+
+warp_v2_read_settings() ist die gemeinsame zustandslose Auflösung für Renderer
+und UI. Alte Version/zoom/motion_blur ohne aufgelöste V2-Werte ergeben Migration
+v1-to-v2-1: A 1→Zoom, B 1/Zoom→1, Blur übernommen, übrige reference-Werte.
+Vorhandene V2-Properties haben Vorrang. readState liefert kanonische V2-Werte,
+Custom und Herkunftskennung; applyState speichert sie über den normalen Undo-/
+XML-Pfad. Nur lesendes Öffnen verändert keine Datei und keinen Live-Dienst.
+Die frühere Zusage bytegleicher V1-Ausgabe ist durch die ausdrückliche neue
+Produktentscheidung ersetzt; UI und Produktvision benennen geänderte Bildwirkung.
+
+Dependency-Audit: alte Bildfunktionen waren dateilokal, keine externen Aufrufer.
+Produktions-Legacy-Code entfernt. Altes Timing und historische Pixeltestquellen
+bleiben erhalten, aber die alte P1-/P2-Pixelwirkung ist kein aktueller CTest-Vertrag.
+Neuer unabhängiger Vertrag gegen eingefrorenen Renderer inklusive Migration.
+
+Referenzsicherung und nächste Performancegrenze: AE-WARP-PERFORMANCE.md.
+Die folgenden Einträge sind historische Entscheidungen und wurden hier ersetzt.
+
+---
+
+# Native AE-Warp-v2: Integrationsentscheidung (24.10.2026)
+
+Die in PRODUCT-VISION.md dokumentierte visuelle Prototypfreigabe ist erteilt.
+`warp_style=ae-warp-v2` aktiviert den portierten Renderer; ohne diese Kennung
+bleibt Legacy unverändert. `warp_*`-Properties speichern aufgelöste Einstellungen,
+`warp_preset` ist nur die UI-Kennung gentle/reference/extreme/custom. Der bestehende
+State-/Undo-/XML-Pfad trägt alle Properties; Presetwahl ist ein einzelner Befehl.
+Dauer bleibt In/Out, Wechselpunkt bleibt `switch_point`. UI im normalen
+LumaMixTransition-Panel, keine zusätzlichen Filter/Spuren/externen Fenster.
+
+`warp_v2.c` übernimmt Settings-Kurven, 48 Samples, Premultiplied-Float-Mipmaps und
+kalibriertes Linsenmodell des akzeptierten Python-v2. Quellen bleiben unverändert;
+MLT liefert das aktuelle bewegte Quellframe. Die Belichtungsintegration betrifft
+wie im Prototyp die Transformation, ohne neue Quellzeit-Seeks. Das optische
+Linsenmodell und die Shutter-Phase sind die akzeptierten Prototypwerte, keine
+Behauptung über Adobes interne Implementierung. Randspiegelung virtuell;
+Mipmaps je Frame lokal. Zunächst Referenztreue, noch keine Performancegarantie.
+
+Native PNG-Parität <=1/255 und kleiner echter bewegter Videoexport geprüft;
+Details, Grenzen, Logs und nächster manueller Prüfschritt im aktuellen STATUS.
+Die folgenden P2-Abschnitte beschreiben den weiterhin vorhandenen Legacy-Code.
+
+---
+
 # Fork-Architektur und Buildentscheidungen
 
 ## Ausgangsbasis
@@ -171,3 +240,132 @@ Grenzen: RGBA8-Verarbeitung, kein zusätzlicher HDR-/10-Bit-Erhalt, CPU-Resampli
 keine Echtzeitgarantie für 4K/60. Ein-/Zwei-Frame-Übergänge können keinen separaten
 Zoompeak zwischen unvergrößerten Endpunkten darstellen. Blur/Presets/weitere Kurven
 sind ausdrücklich nicht Bestandteil von P1.
+
+## SpeedZoom P2: räumlicher radialer Motion Blur
+
+`motion_blur` ist eine normalisierte Transition-Property (0–1, Standard 0,6).
+Die bestehende State-/XML-/Undo-Verarbeitung trägt sie ohne separaten Sonderpfad.
+Auch alte Projekte ohne diese Property erhalten den neuen Dienststandard 0,6;
+für das bisherige P1-Bild ausdrücklich Motion Blur 0 % setzen. Zoom- und
+Wechselpunktdefinitionen bleiben unverändert. Das UI zeigt nur diesen einen
+zusätzlichen Parameter unter den vorhandenen Parametern im reservierten Panel.
+
+### P2: Bildauflösung in radiale Warp-Streaks (24.10.2026, aktuelle Definition)
+
+P1-Zoomkurve und Switch-Frame bleiben unverändert. Der verworfene 55/45-Mittelwert
+verteilte Lichtdetails auf viele schwache Kopien. Der aktuelle Effekt transportiert
+stattdessen tatsächliche Bildspitzen radial, mit abnehmender Helligkeit. Es ist ein
+künstlerischer Warp-Stil, keine fotometrisch energieerhaltende Langzeitbelichtung.
+Es entstehen keine unabhängig vom Quellbild erzeugten Strahlen und kein A/B-Blend.
+
+`speedzoom_blur()` behält die bereits korrigierte phasenbegrenzte Belichtung:
+`amount * min(0.45*fps, 0.25*distanceFromOuterEndpoint)` Frames Halbbreite. Der
+vollständige Zeitraum bleibt in [in, peak] bzw. [peak, out]. Die kontinuierliche
+unveränderte P1-Kurve bestimmt darin die Bewegungsgröße
+`motion = abs(log(lastScale/firstScale))`. Der räumliche Streak-Span ist
+`motion * (0.9 + 1.8*amount)`, die Stärke `sqrt(amount)`. Diese künstlerische
+Verlängerung bestimmt **keine historischen Zoomzustände**: Sie transportiert
+Bilddetails aus dem aktuellen P1-Bild. Es gibt keine 1x-Samples und keine
+Extrapolation von Belichtungszeiten. Dauer/FPS und asymmetrische Phasen wirken
+über die tatsächliche Kurve; jeder innere Bewegungsframe kann Trails beitragen.
+
+Zuerst wird der vollständige P1-Zoom in einem eigenen MLT-Pool-RGBA8-Puffer
+berechnet, mit unveränderter Double-/Premultiplied-Interpolation. Blur 0 bleibt
+bytegleich zur eingefrorenen P1-Referenz. Zoom 1, Endpunkte und <=2 Frames bleiben
+scharf. Alle Kern-/Streak-Stufen verwenden höchstens acht disjunkte Zeilenslices;
+keine eigenen Threads, keine frameübergreifenden Zustände oder Quellbildänderungen.
+
+Der Streakpfad hat drei zusätzliche RGBA8-Puffer mit halber Breite/Höhe:
+2x2-Peak-Pooling in Premultiplied-RGBA erhält kleine reale Lichtpunkte; Seed plus
+zwei wechselnde Arbeitsflächen. Adaptiv
+`clamp(ceil(log2(1+span*max(width,height)/8)),3,10)` rekursive Durchgänge.
+Durchgang k transportiert um `span*2^k/(2^passes-1)` logarithmische Radialdistanz,
+mit `exp(-(1.6-0.7*amount)*step/span)` Abfall. Maximum statt Summe/Mittelwert
+bewahrt deutliche Trails, ohne eine große Vollbild-Samplezahl. Floor-Quantisierung
+verhindert einen künstlichen vollhellen Schweif neben dem aktuellen weißen Kern.
+
+A zoomt nach außen: Lookup weiter außen, Schwanz zum Zentrum. B zoomt nach innen:
+Lookup weiter innen, Schwanz nach außen. Ungültige äußere Lookups tragen nichts
+bei; kein wiederholtes Randpixel und kein schwarzer Ersatz im bestehenden Bild.
+Mittelpunkt und Rückprojektion berücksichtigen Halb-Pixel-Lagen, ungerade Größen
+sowie Breite/Höhe 1. Bilineare Interpolation nur in gültigen Puffern.
+
+Nach Hochskalierung wird der Seed vom transportierten Signal abgezogen. Dadurch
+entstehen keine statischen Pooling-Halos oder Strahlen auf konstanten Flächen.
+In der frühen Bewegung ergänzt Premultiplied-Screen das positive Trailsignal
+zum aktuellen P1-Kern. Zum Peak hin wird jedoch das **gesamte** Bild radial
+transportiert; der aktuelle Kern bleibt dort ausdrücklich nicht als lesbare
+Ebene erhalten. Die Transport-Alpha umfasst mindestens alle
+transportierten premultiplizierten Farbkanäle; erst am Ende wird entpremultipliziert.
+Die Bildauflösung verwendet `dissolve = amount^0.6 * phaseProgress^6`, wobei
+phaseProgress für A von 0 auf 1 steigt und für B von 1 auf 0 fällt. Bei 100 %
+ist der unverzerrte Kern am Switch vollständig ersetzt; bei 60 % sind bereits
+73,6 % der Ausgabe räumlich transportiert. Die erste Hälfte jeder Phase bleibt
+überwiegend lesbar, während die schon aktive Streak-Verarbeitung mit der
+Zoombewegung wächst. Keine Verzögerung oder Änderung der P1-Zoomkurve.
+
+Der normierte Radius `q=max(abs(dx)/cx,abs(dy)/cy)` liegt auf jedem Bildstrahl
+zwischen Zentrum und Bildrand in [0,1]. A verwendet `q/(1+5*span*q)` als
+Lookup-Radius und streckt damit Konturen nach außen. B verwendet
+`q^(1/(1+6*span))` und zieht sie nach innen. Beide sind stetig, monoton und
+bleiben vollständig im Bild. Am Peak komprimiert dies die abgetasteten
+Radialbereiche zu langen Streifen aus echten Bilddetails. Eine gemeinsame
+1025-Einträge-Tabelle begrenzt die CPU-Kosten (keine Potenz pro Pixel). Danach
+bilinearer Lookup im bereits gerichteten premultiplizierten Streak-Bild und
+Intensitätsinterpolation innerhalb desselben ausgewählten Clips, **kein A/B-Blend**.
+Für Breite/Höhe 1 werden die degenerierten Achsen ohne Division behandelt.
+
+Unsichtbare Quellfarben erzeugen keine Trails; rote transparente Kanten behalten
+ihre Farbe ohne dunkle/bläuliche Säume. Der Frame besitzt einen unveränderlichen
+kleinen Parameter-Snapshot; sämtliche Zwischenpuffer werden vor Rückgabe freigegeben.
+Zusätzlicher Peak-Speicher bei 4K: 3 × 1920 × 1080 × 4 = 23,73 MiB, plus der
+P1-Ausgabe 31,64 MiB; MLT-Pool/Decoder/Consumer haben eigenen Speicherbedarf.
+
+Abnahme: unabhängige skalare räumliche RGB-Referenz für tatsächliche Exporte,
+native P1-Bytegleichheit, gerichtete Lichtpunkt-Spurlängen, verstecktes RGB/Alpha,
+Randpixel, kurze/asymmetrische Übergänge und beliebige Seeks. Das frühe weiße
+Markerzentrum wird am hellsten Plateau verfolgt: Lange helle Trails verschieben
+absichtlich die Halbhelligkeitskontur. Die Kernposition bleibt in den ersten
+25 % P1-treu; der Kern darf zum Peak hin verblassen und sich räumlich auflösen.
+Ein separater Test muss den Erhalt einer bloß überlagerten hellen P1-Struktur
+am Peak zurückweisen und den räumlichen Transport nachweisen.
+Alle 19 frühen Frames bleiben als Bilder/CSV/HTML prüfbar.
+
+`visual.py` erzeugt zusätzlich echte fotografische Vergleiche (Nachtstadt und
+Startturm-Lichter, 3 s / 8x / 50 % / 0/60/100 %) inklusive Peak-Frames vor/nach
+Schnitt, Videos und Quellenangaben. SHA-256-gepinnte NASA-Fotos werden separat
+unter `build/visual-assets` vorbereitet (`prepare-visual.py --download`). Keine
+Fotodateien in Git oder AppImage. Quellen, Credits und Hashes in
+`tests/visual-media.json`; Bild-/Videodiagnosen in CI. Dichte Konturen können zu
+hellen Fächern werden, Halbauflösung kann feine Trails verbreitern. Dunkle Motive
+mit wenigen Details erzeugen weniger Spuren; das Zentrum und ein starker
+Motiv-/Farbwechsel bleiben sichtbar. Kein Crossfade vor P3.
+
+### Linux-Auftragspriorität ohne Host-Wrapper
+
+Der bisherige `AbstractJob` startete `nice -n 3 <renderer>` mit der bestehenden
+Prozessumgebung. In der AppImage erbt das Host-`nice` damit `LD_LIBRARY_PATH`
+und lädt eine inkompatible gebündelte libsystemd (`LIBSYSTEMD_254` fehlt).
+Unter Linux wird nun `QProcess::setChildProcessModifier` verwendet: ausschließlich
+getpriority/setpriority vor exec, Low +3, High -3 (best effort wie bisher), Grenzen
+-20..19. Der Renderer wird direkt mit seiner unveränderten Bibliotheksumgebung
+geexec't. Kein globales Entfernen von LD_LIBRARY_PATH und keine produktive
+Software-/Bibliotheksänderung. Andere Plattformen behalten ihren bisherigen Weg.
+
+Der Qt-Selbsttest erzeugt echte EncodeJobs mit normaler/niedriger Einstellung,
+fügt sie JobQueue hinzu und prüft den tatsächlich laufenden Prozess mit getpriority.
+Auftragsstatus, realer Exit-Code, Dateierzeugung, dekodierte Frameprüfsummen und
+PCM-SHA-256 werden geprüft. Der frische Erfolg-Marker entsteht erst nach beiden
+Aufträgen. Damit ersetzt ein bloßer direkter melt-Test den Auftragstest nicht mehr.
+
+## Neuausrichtung: AE-Referenz erst visuell validieren
+
+Die aktuelle Offline-Studie ist in
+[ae-warp/README.md](../prototypes/ae-warp/README.md) beschrieben. Sie vergleicht
+die bisherige Max-/Screen-/Advektionsarchitektur kritisch mit Transform-Shutter,
+getrennten A-/B-Skalierungen, Mirror Tile und optischer Projektion. Die bisherigen
+P2-Abschnitte oben dokumentieren den existierenden Legacy-Code, nicht die neue
+Zielwirkung. Kein Produktions-/Projektpfad wurde für die Studie geändert.
+Erst nach visueller Freigabe durch NanoTank wird ein expliziter versionierter
+Stil integriert; fehlende Stil-Property muss die bestehende Semantik erhalten.
+Keine neue globale Default-Änderung, keine P3-Überblendung.

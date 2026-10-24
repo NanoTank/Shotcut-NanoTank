@@ -4,6 +4,10 @@ Stand: 24.10.2026. Aktive Entwicklung ausschließlich in **NanoTank/shotcut**,
 Branch **feature/speedzoom**, auf Basis von `main` bei
 `34dde4fce394652c00d8f7af9ac2ce37dab1ed92` (22.10.2026).
 `master` und `main` wurden nicht verändert. Kein automatischer Merge.
+Review: [Pull Request #1](https://github.com/NanoTank/shotcut/pull/1).
+Die [AppImage-Actions](https://github.com/NanoTank/shotcut/actions/workflows/nanotank-linux.yml)
+sind im Fork aktiviert und wurden durch den PR gestartet; deren aktuelles
+Ergebnis ist auf GitHub zu prüfen.
 
 ## Verbindliche Repository-Zuordnung
 
@@ -47,6 +51,8 @@ Zoom-/Blur-Regler im P0-Panel.
   Fehlende Entwicklungspakete ausschließlich im Projekt entpackt.
 - Vollständiger SDK-Build mit Qt 6.10.3 und MLT 7.41.0 im offiziellen
   Shotcut-Container mit festem OCI-Digest.
+- Vollständiger zusätzlicher Linux-Build mit `SHOTCUT_OWN_EXTENSIONS=OFF`
+  einschließlich erfolgreicher Versionsabfrage; die Eigen-UI ist dann ausgeblendet.
 - CTest in beiden Builds: Zeitlogik, native Instanziierung/Frame-Auswahl und
   echter Playlist-/Mix-Tractor-Graph erfolgreich. Assertions bleiben auch
   unter RelWithDebInfo aktiv.

@@ -49,7 +49,9 @@
 #include "docks/recentdock.h"
 #include "docks/subtitlesdock.h"
 #include "docks/timelinedock.h"
+#ifdef SHOTCUT_OWN_EXTENSIONS
 #include "extensions/transitions/videotransition.h"
+#endif
 #include "gpuinfo.h"
 #include "hdrpreviewwindow.h"
 #include "jobqueue.h"
@@ -4429,6 +4431,7 @@ QWidget *MainWindow::loadProducerWidget(Mlt::Producer *producer)
         if (!m_timelineDock->selection().isEmpty()) {
             int trackIndex = m_timelineDock->selection().first().y();
             int clipIndex = m_timelineDock->selection().first().x();
+#ifdef SHOTCUT_OWN_EXTENSIONS
             QPointer<LumaMixTransition> transitionWidget(lumaMixTransition);
             connect(lumaMixTransition,
                     &LumaMixTransition::videoTransitionRequested,
@@ -4478,6 +4481,7 @@ QWidget *MainWindow::loadProducerWidget(Mlt::Producer *producer)
                                 transitionWidget->setTransitionProducer(parent);
                         }
                     });
+#endif
             connect(lumaMixTransition,
                     &LumaMixTransition::resizeTransitionRequested,
                     this,

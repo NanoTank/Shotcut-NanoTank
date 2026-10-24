@@ -39,6 +39,9 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
     , m_producer(producer)
 {
     ui->setupUi(this);
+#ifndef SHOTCUT_OWN_EXTENSIONS
+    ui->speedZoomPanel->hide();
+#endif
     Util::setColorsToHighlight(ui->label_2);
     m_maxStockIndex = ui->lumaCombo->count() - 1;
 
@@ -53,6 +56,7 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         item->setToolTip(item->text());
     }
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
     m_speedZoomIndex = ui->lumaCombo->count();
     ui->lumaCombo->addItem(tr("SpeedZoom")); // Appended after wipes, preserving old indices.
     Mlt::Transition probe(MLT.profile(), "speedzoom_transition");
@@ -71,6 +75,7 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         state.properties["switch_point"] = QString::number(point, 'g', 12);
         emit videoTransitionRequested(state);
     });
+#endif
     QScopedPointer<Mlt::Transition> transition(getTransition("luma"));
     if (transition && transition->is_valid()) {
         QString resource = transition->get("resource");
@@ -129,7 +134,9 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         QString::fromLatin1("<a href=\"https://shotcut.org/resources/#transitions\">%1</a>")
             .arg(ui->getCustomLabel->text()));
     updateDuration();
+#ifdef SHOTCUT_OWN_EXTENSIONS
     refreshVideoTransition();
+#endif
 }
 
 LumaMixTransition::~LumaMixTransition()
@@ -255,6 +262,7 @@ void LumaMixTransition::updateCustomLumaLabel(Mlt::Transition &transition)
 
 void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
 {
+#ifdef SHOTCUT_OWN_EXTENSIONS
     const auto current = Extensions::readState(m_producer);
     if (index == m_speedZoomIndex || current.service == "speedzoom_transition") {
         Extensions::State next;
@@ -295,6 +303,7 @@ void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
         refreshVideoTransition();
         return;
     }
+#endif
     if (index == kLumaComboDissolveIndex || index == kLumaComboCutIndex) {
         on_invertCheckBox_clicked(false);
         ui->invertCheckBox->setChecked(false);
@@ -390,6 +399,7 @@ void LumaMixTransition::on_favoriteButton_clicked()
     }
 }
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
 void LumaMixTransition::stopPreview()
 {
     if (m_preview)
@@ -449,3 +459,5 @@ void LumaMixTransition::setTransitionProducer(Mlt::Producer producer)
     m_producer = producer;
     refreshVideoTransition();
 }
+
+#endif

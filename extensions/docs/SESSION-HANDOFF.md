@@ -21,3 +21,14 @@ Die lokalen SDKs, Laufzeitpakete und Artefakte sind ignoriert. Ihre unveränderl
 Eingaben stehen in `extensions/build/*.lock.json`. Fehlen lokale Dateien, die
 zugehörigen Vorbereitungsbefehle mit `--download` verwenden; keine systemweite
 Installation als stillschweigende Abkürzung durchführen.
+
+Aktueller Review: [NanoTank/shotcut PR #1](https://github.com/NanoTank/shotcut/pull/1).
+Nicht mit dem historischen PR #1 in `ShotcutPlugins` verwechseln.
+Die neuen [AppImage-Checks](https://github.com/NanoTank/shotcut/actions/workflows/nanotank-linux.yml)
+müssen anhand ihres tatsächlichen letzten Ergebnisses beurteilt werden.
+
+Geprüfte lokale Remotes: `origin` zeigt auf `NanoTank/shotcut` (HTTPS zum Lesen,
+SSH zum Pushen). Der vorhandene SSH-Zugang wurde verwendet, weil der CLI-
+HTTPS-Token keine Workflow-Dateien schreiben darf. `upstream` zeigt zum Lesen
+auf `mltframework/shotcut`; seine Push-URL ist lokal auf `DISABLED` gesetzt.
+Keine globalen Git-Einstellungen oder GitHub-Berechtigungen wurden geändert.

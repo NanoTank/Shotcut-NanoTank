@@ -39,9 +39,104 @@ Die gerade zuvor gepushte Fassung `cda7eae` ist nach der zusätzlichen Zieldefin
   Optimierung bytegleich (SHA-256-Vergleich). Kernel-CPU bei 25 FPS je nach
   Auflösung um ca. 8–10 % geringer; keine visuelle Abschwächung.
 
-Abschließende Export-, Speicher-, Performance- und AppImage-Ergebnisse werden
-für diese neue Fassung nachgetragen. Alle Berichte darunter sind historische
-Messungen der jeweils genannten Fassung, keine finale Abnahme.
+## Finale lokale Nachprüfung der Bildauflösung (4b37580)
+
+CTest 6/6 in 3,61 s: Timing, Bild/Blur, eingefrorenes P1, Übergang, Graph und
+ungerade HD-/4K-Alpha-Puffer. Skalare Exportreferenz plus alle bisherigen
+P1-/Audiofälle bei 25/30/50/60 FPS erfolgreich. ASan/UBSan/LSan einschließlich
+1921×1081 und 3841×2161, Wechsel 25/50/75 %: keine Meldung. Valgrind:
+0 Fehler, 0 Bytes verbleibend, 2867881 Allokationen/Freigaben.
+
+Pixelgenauigkeit der CPU-Optimierung: komplette 75-Frame-RGBA-Sequenzen
+bei 60/100 % vor/nach Inline-Min/Max bytegleich; zusätzlich native vollständige
+RGBA-Matrix mit fraktionalem Alpha, Zoom 1/3/8/12, Blur 0/60/100, kurzen und
+asymmetrischen Phasen sowie jeder Frameposition bytegleich.
+
+**Referenzfall:** Ryzen 9 7950X, 75 Frames / 25 FPS / 3 s / Zoom 8 / Wechsel 50 %.
+Detailkarte mit weißem Marker, FFV1/BGRA-Decodierung, MLT-null-Consumer
+`real_time=-1`, vollständiges RGBA-Bild; keine GUI/GPU/VSync. Je ein Lauf,
+CPU-Zeit über alle Prozess-Threads, RSS einschließlich Laufzeit/Decoder/Pool.
+RSS-Schwankungen sind kein Beleg für einen stärkebedingten Speichergewinn.
+
+| Auflösung | Blur | Wandzeit (s) | CPU (s) | RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 960×540 | 0 % | 0.565 | 1.13 | 91.97 |
+| 960×540 | 60 % | 1.116 | 4.93 | 94.55 |
+| 960×540 | 100 % | 1.115 | 5.06 | 95.49 |
+| 1920×1080 | 0 % | 1.065 | 3.78 | 118.95 |
+| 1920×1080 | 60 % | 3.169 | 18.15 | 122.56 |
+| 1920×1080 | 100 % | 3.369 | 19.12 | 130.25 |
+| 3840×2160 | 0 % | 2.918 | 13.91 | 190.08 |
+| 3840×2160 | 60 % | 10.530 | 69.22 | 215.54 |
+| 3840×2160 | 100 % | 10.881 | 71.11 | 215.14 |
+
+Die 36 Decode-/Transition-Kombinationen aus 540p/1080p/4K, 25/30/50/60 FPS
+und Blur 0/60/100 % sowie acht vollständige kurze HD-/4K-FFV1-Exporte mit
+Dekodierprüfung sind erfolgreich. Separate reine Kernelmessung (synthetisches
+RGBA, 1 s, Zoom 8, ohne Decoder/GUI): 540p bei 100 % etwa 9–10 ms/Frame;
+1080p/25 etwa 32,5 ms/Frame, 4K/25 etwa 120,3 ms/Frame. 4K ist deutlich
+unter Echtzeit, 1080p bei hoher FPS ebenfalls; 540p lässt wesentlich mehr
+Vorschaureserve. Keine interaktive Echtzeitgarantie; keine GPU-Optimierung.
+
+**Lokale fehlgeschlagene Läufe:** Host-MLT 7.36.1 lieferte in zwei Läufen
+eine leere Low-Datei trotz Exit 0 und einmal einen Timeout im zusätzlichen
+direkten Export. Die Dateiprüfungen haben diese Läufe zurückgewiesen.
+Eine vollständige Wiederholung vor der pixelgleichen CPU-Optimierung bestand
+inklusive normal/low-Video-/Audioidentität. Die sporadische Host-Leerausgabe
+ist nicht als behoben ausgewiesen; AppImage und dessen gebündelter Renderer
+wurden gesondert auf dem Host geprüft (Ergebnis unten). Kein automatisches Wiederholen im Test,
+kein Abschwächen der Erfolgskriterien. Upstream-JavaScript-Tests lokal nicht
+ausgeführt: Node.js fehlt; die sechs nativen und die Pakettests sind separat.
+
+Lokale Belege: `build/p2-dissolve-fast-render.log`,
+`build/p2-dissolve-fast-asan{,-stress}.log`,
+`build/p2-dissolve-fast-valgrind.log`,
+`build/p2-fast-equivalence.log`,
+`build/p2-dissolve-fast-alpha-equivalence.log`,
+`build/p2-dissolve-reference-benchmark/results.json`,
+`build/p2-dissolve-preview-benchmark/results.json`,
+`build/p2-dissolve-fast-kernel-benchmark.jsonl`.
+
+## Getestete finale AppImage
+
+Implementierung `4b3758082fed4c6ee944de8b1b4c893e451faee5`.
+[AppImage-CI #26](https://github.com/NanoTank/shotcut/actions/runs/40116582857)
+vollständig erfolgreich, ebenso Linux-Build und Formatprüfung. Native SDK-Tests
+6/6 in 21,15 s; Paket-Exportreferenz, echte JobQueue normal/low und visuelle
+synthetische/fotografische Vergleiche erfolgreich. Der Download wurde lokal
+gegen die mitgelieferte SHA-256-Datei geprüft.
+
+- [Getestete AppImage samt SHA-Datei und Manifest](https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12570397316)
+- [CI-Diagnosen einschließlich fotografischer Vergleichsvideos, Peak-Frames und HTML](https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12569407515)
+- Dateiname: `Shotcut-NanoTank-0d25534a-x86_64.AppImage`
+- SHA-256: `23f7c3b81905c60e5c329dded8b9a796171168b81bcd3147e7424f18459fc056`
+
+Manifest `dirty=false`, Commit `0d25534a1449449167039e4ff47f4700ef2cbe81`:
+das ist ausschließlich GitHubs synthetischer PR-Prüfmerge mit den überprüften
+Eltern `main=f67db69` und `feature/speedzoom-p2=4b37580`, kein erfolgter Merge.
+PR #3 bleibt offen. Keine Veröffentlichung als Release; Artefakt 30 Tage.
+
+**Zusätzliche Kubuntu-Prüfung genau dieses Pakets:** Zwei vollständige isolierte
+Qt-Anwendungs-/JobQueue-Läufe erfolgreich. Jeweils nice 0/3, echte normale und
+niedrige EncodeJobs, beide vollständigen Ausgaben mit identischen dekodierten
+75 Video-Frames und PCM-Prüfsummen. Undo/Redo, stabile UI-Liste, Speichern/Öffnen,
+Preview-Start/Stop ebenfalls erfolgreich. Die vollständige Paket-Exportmatrix
+mit skalarem Bild-Oracle und Audiovergleich bei 25/30/50/60 FPS ebenfalls
+lokal erfolgreich. Keine leere Datei und kein Timeout in diesen Paketläufen.
+Damit wird die sporadische Host-MLT-Leerausgabe ausdrücklich **nicht** als
+behoben ausgegeben; der gebündelte Renderer hat seine gesonderten Tests bestanden.
+
+Lokale Paketbelege: `build/p2-final-appimage-application-{1,2}.log`,
+`build/p2-final-appimage-render.log`, die zugehörigen isolierten Projekte
+`appdata/application-test-l73b8l4n` und `appdata/application-test-8zpvrmez`.
+Das geprüfte Paket liegt unter `build/p2-final-tested-artifact`, die vollständigen
+CI-Diagnosen unter `build/p2-final-diagnostics`. Tatsächlich inspizierter
+fotografischer Paketvergleich: `build/p2-final-diagnostics/build/p2-visual/photographic/review.html`.
+Alle 19 frühen Markerpositionen im CI-Paket bei 60/100 % exakt P1 (0 Pixel Fehler).
+
+Der Abschlusscommit ergänzt ausschließlich STATUS/Handoff; der oben genannte
+Quellstand bleibt die nachvollziehbare Grundlage des lokal und in CI geprüften
+Artefakts. Manuelle visuelle Abnahme durch NanoTank bleibt erforderlich.
 
 ---
 

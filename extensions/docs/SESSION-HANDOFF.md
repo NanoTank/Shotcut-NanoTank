@@ -47,6 +47,37 @@ Dichte helle Motive können Fächer erzeugen; starke Inhaltssprünge bleiben sic
 Keine P3-Mischung ohne Auftrag. Artefakt vor Abschluss vollständig testen.
 Git-Identität ausschließlich NanoTank mit festgelegter Noreply-Adresse.
 
+## Abgeschlossene Prüfung dieser Fassung
+
+Implementierung `4b37580`, AppImage-CI #26 vollständig erfolgreich:
+https://github.com/NanoTank/shotcut/actions/runs/40116582857
+
+Getestete AppImage (inklusive SHA-Datei/Manifest):
+https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12570397316
+
+`Shotcut-NanoTank-0d25534a-x86_64.AppImage`, SHA-256
+`23f7c3b81905c60e5c329dded8b9a796171168b81bcd3147e7424f18459fc056`.
+0d25534a ist der synthetische CI-Prüfmerge aus main f67db69 und Feature 4b37580,
+kein tatsächlicher Merge. Manifest sauber. Native Tests 6/6, ASan/UBSan/LSan
+auch mit ungeraden HD-/4K-Puffern, Valgrind 0 Fehler/0 Bytes, volle Exportmatrix
+und 36 Leistungsfälle/acht HD-/4K-Exporte erfolgreich. Zwei echte isolierte
+AppImage-Anwendungs-/Auftragsläufe auf Kubuntu plus komplette Paket-Exportmatrix
+erfolgreich; normale/niedrige Priorität mit vollständiger Video-/Audioidentität.
+
+Lokale Host-MLT-7.36.1-Läufe hatten sporadische Leerausgaben/Timeouts; diese sind
+als fehlgeschlagen dokumentiert und nicht als behoben ausgegeben. Der gebündelte
+Renderer bestand seine gesonderten Pakettests. Node.js fehlt für die nicht
+lokal ausgeführten Upstream-JavaScript-Tests. Präzise Messwerte, Logs und
+weitere Grenzen in STATUS.md. Bei 100 %: 3-s-Referenz etwa 1,1 s/540p,
+3,4 s/1080p, 10,9 s/4K; keine 4K-Echtzeitgarantie. Keine produktiven Änderungen.
+
+CI-Fotografie-/Videodiagnosen:
+https://github.com/NanoTank/shotcut/actions/runs/40116582857/artifacts/12569407515
+Lokal `build/p2-final-diagnostics/build/p2-visual/photographic/review.html`.
+Die Bilder am Peak wirklich ansehen: ganze Bildstruktur wird radial transportiert,
+100 % hat dort keinen unverzerrten Kern. Keine P3-Überblendung implementieren.
+PR #3 nicht mergen; visuelle Kubuntu-Abnahme durch NanoTank steht aus.
+
 Historische P0-Hinweise darunter sind hinsichtlich Branch/Merge/Phase überholt.
 
 # Wiederaufnahme einer Codex-/ChatGPT-Sitzung

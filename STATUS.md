@@ -40,7 +40,74 @@ optischen Zoomverzug. Die früheren Standberichte darunter sind historisch.
   3,557 s CPU (`build/p2-shutter-valgrind.log`, `build/p2-shutter-asan.log`).
 - Visuelle Artefakte: `build/p2-visual/early-comparison.png`,
   `early-review.html`, `early-tracking.csv`, Einzelbilder für alle 19 Frames,
-  vollständige Videos 0/60/100 %. CPU-/RSS-Nachprüfung und neue AppImage-CI folgen.
+  vollständige Videos 0/60/100 %. CPU-/RSS-Nachprüfung und neue AppImage-CI
+  sind im Abschluss unten dokumentiert.
+
+## Nachmessung des kurvengebundenen Shutters
+
+Implementierung `83ffcb6`, Ryzen 9 7950X. Referenzfall: 75 Frames/25 FPS,
+Zoom 8, Wechsel 50 %, Blur 0/60/100 %. Aktuelle Detailkarte mit weißem Marker,
+FFV1/BGRA-Decodierung und MLT-null-Consumer (`real_time=-1`, RGBA, Video an,
+Audio aus). Ohne GPU/GUI/VSync; ein Lauf pro Kombination, kein interaktiver
+Langzeit-FPS-Nachweis. Die frühere Farbkarte hat andere Decode-Eigenschaften;
+absolute Zahlen beider Fassungen deshalb nicht als reiner A/B-Codebenchmark lesen.
+
+| Auflösung | Blur | Wandzeit (s) | CPU (s) | Prozess-RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 960×540 | 0 % | 0.966 | 0.92 | 95.4 |
+| 960×540 | 60 % | 1.216 | 5.64 | 94.4 |
+| 960×540 | 100 % | 1.466 | 7.52 | 94.0 |
+| 1920×1080 | 0 % | 2.969 | 3.69 | 131.2 |
+| 1920×1080 | 60 % | 3.520 | 21.22 | 130.8 |
+| 1920×1080 | 100 % | 4.420 | 28.38 | 130.4 |
+| 3840×2160 | 0 % | 10.481 | 13.44 | 220.0 |
+| 3840×2160 | 60 % | 12.234 | 82.37 | 190.4 |
+| 3840×2160 | 100 % | 15.938 | 111.69 | 221.7 |
+
+Mit Blur 60 % etwa Faktor 5,8–6,1 CPU-Arbeit gegenüber Blur 0; Wandzeit +17–26 %.
+Bei 100 % etwa Faktor 7,7–8,3 CPU-Arbeit und ungefähr +50 % Wandzeit. Die begrenzte
+Samplezahl und MLT-Slices halten die Kosten kontrolliert, 4K ist hier weiterhin
+nicht echtzeitfähig. Für Vorschau mit hohem Blur ist reduzierte Auflösung sinnvoll.
+RSS ist der ganze Decoder-/MLT-Prozess einschließlich Framequeues/Pools; hier
+maximal etwa 222 MiB. Der eigene zusätzliche Vollbild-Ausgabepuffer bleibt wie
+P1 (7,91 MiB 1080p / 31,64 MiB 4K). Der feste Frame-Snapshot für Samplepositionen
+und Gewichte belegt 400 Bytes; kein Bildcache oder Blur-Zwischenbild.
+
+Die vollständige zusätzliche Decode-Matrix (25/30/50/60 FPS, 540p/1080p/4K,
+Zoom 8, eine Sekunde, Blur 0/60 %) und acht kurze HD-/4K-FFV1/BGRA-Exporte sind
+erfolgreich. Logs: `build/p2-shutter-benchmark.log`,
+`build/p2-shutter-reference-benchmark.log`,
+`build/p2-preview-benchmark/results.json`,
+`build/p2-revision-reference-benchmark/results.json`.
+Die vorherigen Messdateien wurden unter `build/p2-pre-shutter-*-benchmark/`
+aufbewahrt. AppImage-CI und finale Downloadlinks stehen im Abschluss unten.
+
+## Erfolgreicher Abschluss der Shutter-Korrektur
+
+Vollständiger [Actions-Lauf 40102309926](https://github.com/NanoTank/shotcut/actions/runs/40102309926)
+erfolgreich, getesteter Implementierungsstand
+`83ffcb63bddc3d669d8fb4a1884ff15a0f2149b3`. Der anschließende STATUS-Commit
+ändert nur die Dokumentation, keine Implementierungs-/Build-/Testquellen.
+
+- SDK-Build und alle fünf nativen CTests, Packaging und Extraktion erfolgreich.
+- Gepackte P1-/P2-Video-/Audio-Exportmatrix bei 25/30/50/60 FPS erfolgreich.
+- Tatsächlicher Qt-Anwendungs-/JobQueue-Test inklusive normaler und niedriger
+  Priorität, Undo/Redo und Projekt-Roundtrip erfolgreich. Exportkorrektur erhalten.
+- Visueller Test im neu gebauten Paket erfolgreich: für alle 19 frühen Frames
+  jeweils Blur 0/60/100 %, Kernposition monoton und innerhalb der geforderten
+  Zwei-Pixel-Grenze zu P1. Alle 57 Einzelbilder plus CSV/HTML und Videos gesichert.
+- Zusätzlicher GitHub-Linux-Build und Codeformatcheck erfolgreich.
+- [Getestete AppImage mit SHA-256-Datei und Buildmanifest](https://github.com/NanoTank/shotcut/actions/runs/40102309926/artifacts/12563701458)
+  (GitHub-Anmeldung, rund 249 MB ZIP, verfügbar bis 23.11.2026).
+- [Frameweiser Frühphasenvergleich, CSV, HTML, Videos und Auftragsdiagnosen](https://github.com/NanoTank/shotcut/actions/runs/40102309926/artifacts/12563786231)
+  (rund 17 MB ZIP; `build/p2-visual/early-review.html` nach Extraktion öffnen).
+
+PR bleibt [#3](https://github.com/NanoTank/shotcut/pull/3), Branch
+`feature/speedzoom-p2`, nicht gemergt. Kein Crossfade/Release. Produktive
+Installation/Einstellungen und main/master unverändert. Alle eigenen Commits
+verwenden NanoTank als Autor und Committer mit der festgelegten Noreply-Adresse.
+Die Bildfolgenprüfung hier ersetzt keine interaktive Kubuntu-Abnahme mit eigenen
+Clips; die gezielte frühe Geometrieregression ist jetzt jedoch messbar abgesichert.
 
 Historischer Stand der vorherigen P2-Korrektur folgt.
 

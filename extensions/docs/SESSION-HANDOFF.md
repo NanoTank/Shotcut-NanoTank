@@ -4,8 +4,9 @@ Checkout `~/Projekte/ShotcutNanoTank`, ausschließlich `feature/speedzoom-p2` un
 PR #3. Basis main `f67db69`. Kein Merge/Release. NanoTank hat P1 und das letzte
 Zoom-Timing abgenommen; die bisherige weiche 55/45-Integration war visuell zu schwach.
 
-Aktuell: vollständiger unveränderter P1-Kern plus räumlicher, quellbildabhängiger
-Peak-Transport. Lange gerichtete Trails, adaptive 3–10 Halbauflösungs-Durchgänge,
+Aktuell: frühe P1-Geometrie plus räumlicher, quellbildabhängiger Peak-Transport;
+zum Peak geht das gesamte Bild in radial verzerrte Streifen über. Kein lesbarer
+P1-Kern als separate Ebene am Peak (bei 100 % vollständig ersetzt). Lange gerichtete Trails, adaptive 3–10 Halbauflösungs-Durchgänge,
 Premultiplied-Alpha und Screen-Komposition. Kein künstlicher Lichtstrahl und
 kein Crossfade. Die gültige P1-Belichtung misst reale Bewegung, extrapoliert aber
 keine historischen Zoomzustände. Architektur enthält Formeln und Grenzen.
@@ -22,10 +23,14 @@ keine historischen Zoomzustände. Architektur enthält Formeln und Grenzen.
 - `python3 extensions/tests/prepare-visual.py --download`, danach
   `visual.py --bundle ...`: synthetische und echte fotografische Vergleiche,
   3 s / 8x / 50 %, 0/60/100, volle erste 25 %, Peak-/Richtungsvergleich.
-  Lokale neue Vergleiche: `build/p2-warp-visual`, CI: `build/p2-visual`.
-- Volle weiße Kernposition prüfen; Halbhelligkeitskontur darf durch bewusst lange
-  Trails wachsen. Native Lichtpunktprüfung misst >100-Pixel-Spuren bei 60 %
-  und längere bei 100 %, vor/nach Schnitt getrennt.
+  Lokale neue Vergleiche: `build/p2-dissolve-final-visual`, CI: `build/p2-visual`.
+- Frühe weiße Kernposition am hellsten Plateau prüfen; Halbhelligkeitskontur
+  darf durch lange Trails wachsen. Am Peak muss sich der Kern tatsächlich
+  auflösen. Tests weisen die frühere reine Auflage zurück. Normierte radiale
+  Advektion: A schaut nach innen und streckt nach außen, B umgekehrt;
+  dissolve=amount^0.6*phase^6, bei 100 % am Switch exakt 1.
+- Die frühere Fassung cda7eae erhielt den ganzen Kern und ist nach der finalen
+  Zieldefinition überholt. Deren CI/Artefakt ist kein aktueller Abnahmenachweis.
 - `benchmark.py --bundle ... --exports`: FPS-/HD-/4K-Matrix und kurze Exporte.
   Kernelbenchmark über `extension_blur_image ... --benchmark`. Keine reine
   Renderwandzeit als interaktive Echtzeitgarantie ausgeben.

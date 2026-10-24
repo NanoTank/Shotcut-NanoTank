@@ -92,11 +92,20 @@ static inline double speedzoom_sample_scale(
     t = fmax(0.0, fmin(1.0, t));
     return 1 + (zoom - 1) * t * t;
 }
+// Whole-image radial advection in a bounded, normalized image radius.
+// A looks inward to stretch details outward; B looks outward to pull them in.
+static inline double speedzoom_warp_radius(double radius, double span, int zoom_in)
+{
+    radius = fmax(0, fmin(1, radius));
+    if (radius == 0 || span <= 0)
+        return radius;
+    return zoom_in ? radius / (1 + 5 * span * radius) : pow(radius, 1 / (1 + 6 * span));
+}
 typedef struct
 {
     double scale;
     int active;
-    double span, gain;
+    double span, gain, dissolve;
     int outward;
 } speedzoom_shutter;
 
@@ -126,6 +135,9 @@ static inline speedzoom_shutter speedzoom_make_shutter(
     amount = isfinite(amount) ? fmax(0, fmin(1, amount)) : 0.6;
     result.span = fabs(log(last / first)) * (0.9 + 1.8 * amount);
     result.gain = sqrt(amount);
+    const double phase = use_b ? (double) (out - position) / (out - in - peak)
+                               : (double) (position - in) / peak;
+    result.dissolve = pow(amount, 0.6) * pow(fmax(0, fmin(1, phase)), 6);
     result.outward = !use_b;
     result.active = result.span > 0 ? 1 : 0;
     return result;

@@ -47,11 +47,25 @@ def warp_reference(rgb, width, height, position, count, point, zoom, amount, fps
                     result[i] = max(result[i], int(sample(pixels,sx,sy,c)*attenuation))
         pixels = result
     result = bytearray(rgb)
+    phase = position/peak if zoom_in else (count-1-position)/(count-1-peak)
+    dissolve = amount**.6 * phase**6
+    radial = [0]+[(q/(1+5*span*q) if zoom_in else q**(1/(1+6*span)))
+                  for q in (i/1024 for i in range(1,1025))]
+    cx,cy = (width-1)/2,(height-1)/2
     for y in range(height):
         for x in range(width):
             sx,sy = x/2-.25 if width>1 else 0,y/2-.25 if height>1 else 0
+            radius = max(abs(x-cx)/cx if width>1 else 0,abs(y-cy)/cy if height>1 else 0)
+            at = min(1024,radius*1024);index = int(at)
+            mapped = radial[index]
+            if index<1024: mapped += (radial[index+1]-mapped)*(at-index)
+            ratio = mapped/radius if radius else 0
+            tx = (cx+(x-cx)*ratio)/2-.25 if width>1 else 0
+            ty = (cy+(y-cy)*ratio)/2-.25 if height>1 else 0
             for c in range(3):
                 trail = max(0,sample(pixels,sx,sy,c)-sample(seed,sx,sy,c))*math.sqrt(amount)/255
                 i = (y*width+x)*3+c
-                result[i] = min(255,math.floor(rgb[i]+(255-rgb[i])*trail+.5))
+                screen = rgb[i]+(255-rgb[i])*trail
+                transported = sample(pixels,tx,ty,c)
+                result[i] = min(255,math.floor(screen*(1-dissolve)+transported*dissolve+.5))
     return bytes(result)

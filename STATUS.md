@@ -1,3 +1,38 @@
+# SpeedZoom P2 – finale Zieldefinition: Bild wird selbst zu Speed-Streaks
+
+Stand 24.10.2026, weiter `feature/speedzoom-p2` / PR #3. Kein Merge/Release.
+Die gerade zuvor gepushte Fassung `cda7eae` ist nach der zusätzlichen Zieldefinition
+überholt: Sie hielt einen vollständig lesbaren P1-Kern unter dem Effekt.
+
+- Zusätzliche räumliche Advektion des **gesamten** ausgewählten Bildes: A streckt
+  Konturen nach außen, B zieht sie nach innen. Am Peak bei 100 % bleibt keine
+  unverzerrte P1-Ebene erhalten; Ausgabe stammt vollständig aus dem radial
+  transportierten Streak-Bild. Keine dekorativen Strahlen, kein A/B-Crossfade.
+- Fortschreitende Bildauflösung mit `amount^0.6 * phaseProgress^6`:
+  60 % ergeben am Peak 73,6 % räumlich transportiertes Bild, 100 % ergeben 100 %.
+  Frühe Bewegung bleibt lesbar; P1-Zoomkurve und Switch sind unverändert.
+  Der Streak selbst beginnt weiterhin mit der Zoombewegung, ohne Zeitfenster.
+- Bounded monotone radiale Lookups innerhalb des Bildes, gemeinsame Tabelle
+  mit 1025 Einträgen statt einer Potenz pro Pixel. Premultiplied-Alpha auch
+  bei der räumlichen Bildauflösung; keine Veränderung der Eingangsframes.
+- Erneute synthetische/fotografische Vergleiche 3 s / 8x / 50 % / 0/60/100 %:
+  am Peak echte radiale Bildstreifen statt lesbarer Motivebene, deutlich stärkere
+  Auflösung bei 100 %. Bildfolgen tatsächlich inspiziert, einschließlich frühem
+  Zoom und getrennt A/B am Peak. Dunkler Turm mit Einzellicht erzeugt naturgemäß
+  wenige breite Strahlen; die dichte Nachtstadt viele feinere radiale Streifen.
+- Alle 19 frühen Markerzentren bei 60/100 % exakt an den P1-Positionen im
+  fotografisch ergänzten Test (`build/p2-dissolve-final-visual/early-tracking.csv`).
+  Der Marker wird am hellsten Plateau verfolgt; am Peak soll er sich auflösen.
+- Native Regression ersetzt die alte "Kern immer erhalten"-Vorgabe durch
+  tatsächlichen Kernverlust/Transport am Peak. Blur 0 weiterhin bytegleich P1;
+  Alpha, unsichtbare Farben, Ränder, Seeks und kurze Übergänge bleiben geprüft.
+
+Abschließende Export-, Speicher-, Performance- und AppImage-Ergebnisse werden
+für diese neue Fassung nachgetragen. Alle Berichte darunter sind historische
+Messungen der jeweils genannten Fassung, keine finale Abnahme.
+
+---
+
 # SpeedZoom P2 – räumlicher Warp-Streak-Stil
 
 Stand 24.10.2026, `feature/speedzoom-p2`, PR #3, kein Merge/Release. Die bisherigen

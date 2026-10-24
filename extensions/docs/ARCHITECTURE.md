@@ -181,7 +181,7 @@ für das bisherige P1-Bild ausdrücklich Motion Blur 0 % setzen. Zoom- und
 Wechselpunktdefinitionen bleiben unverändert. Das UI zeigt nur diesen einen
 zusätzlichen Parameter unter den vorhandenen Parametern im reservierten Panel.
 
-### P2: räumliche Warp-Streaks (24.10.2026, aktuelle Definition)
+### P2: Bildauflösung in radiale Warp-Streaks (24.10.2026, aktuelle Definition)
 
 P1-Zoomkurve und Switch-Frame bleiben unverändert. Der verworfene 55/45-Mittelwert
 verteilte Lichtdetails auf viele schwache Kopien. Der aktuelle Effekt transportiert
@@ -223,9 +223,29 @@ sowie Breite/Höhe 1. Bilineare Interpolation nur in gültigen Puffern.
 
 Nach Hochskalierung wird der Seed vom transportierten Signal abgezogen. Dadurch
 entstehen keine statischen Pooling-Halos oder Strahlen auf konstanten Flächen.
-Das positive Trailsignal wird mittels Premultiplied-Screen in den **vollständigen**
-aktuellen P1-Kern eingebracht. Die Transport-Alpha umfasst mindestens alle
+In der frühen Bewegung ergänzt Premultiplied-Screen das positive Trailsignal
+zum aktuellen P1-Kern. Zum Peak hin wird jedoch das **gesamte** Bild radial
+transportiert; der aktuelle Kern bleibt dort ausdrücklich nicht als lesbare
+Ebene erhalten. Die Transport-Alpha umfasst mindestens alle
 transportierten premultiplizierten Farbkanäle; erst am Ende wird entpremultipliziert.
+Die Bildauflösung verwendet `dissolve = amount^0.6 * phaseProgress^6`, wobei
+phaseProgress für A von 0 auf 1 steigt und für B von 1 auf 0 fällt. Bei 100 %
+ist der unverzerrte Kern am Switch vollständig ersetzt; bei 60 % sind bereits
+73,6 % der Ausgabe räumlich transportiert. Die erste Hälfte jeder Phase bleibt
+überwiegend lesbar, während die schon aktive Streak-Verarbeitung mit der
+Zoombewegung wächst. Keine Verzögerung oder Änderung der P1-Zoomkurve.
+
+Der normierte Radius `q=max(abs(dx)/cx,abs(dy)/cy)` liegt auf jedem Bildstrahl
+zwischen Zentrum und Bildrand in [0,1]. A verwendet `q/(1+5*span*q)` als
+Lookup-Radius und streckt damit Konturen nach außen. B verwendet
+`q^(1/(1+6*span))` und zieht sie nach innen. Beide sind stetig, monoton und
+bleiben vollständig im Bild. Am Peak komprimiert dies die abgetasteten
+Radialbereiche zu langen Streifen aus echten Bilddetails. Eine gemeinsame
+1025-Einträge-Tabelle begrenzt die CPU-Kosten (keine Potenz pro Pixel). Danach
+bilinearer Lookup im bereits gerichteten premultiplizierten Streak-Bild und
+Intensitätsinterpolation innerhalb desselben ausgewählten Clips, **kein A/B-Blend**.
+Für Breite/Höhe 1 werden die degenerierten Achsen ohne Division behandelt.
+
 Unsichtbare Quellfarben erzeugen keine Trails; rote transparente Kanten behalten
 ihre Farbe ohne dunkle/bläuliche Säume. Der Frame besitzt einen unveränderlichen
 kleinen Parameter-Snapshot; sämtliche Zwischenpuffer werden vor Rückgabe freigegeben.
@@ -235,8 +255,11 @@ P1-Ausgabe 31,64 MiB; MLT-Pool/Decoder/Consumer haben eigenen Speicherbedarf.
 Abnahme: unabhängige skalare räumliche RGB-Referenz für tatsächliche Exporte,
 native P1-Bytegleichheit, gerichtete Lichtpunkt-Spurlängen, verstecktes RGB/Alpha,
 Randpixel, kurze/asymmetrische Übergänge und beliebige Seeks. Das frühe weiße
-Markerzentrum wird nun bei **voller** Helligkeit verfolgt: Lange helle Trails
-verschieben absichtlich die Halbhelligkeitskontur, nicht den aktuellen Kern.
+Markerzentrum wird am hellsten Plateau verfolgt: Lange helle Trails verschieben
+absichtlich die Halbhelligkeitskontur. Die Kernposition bleibt in den ersten
+25 % P1-treu; der Kern darf zum Peak hin verblassen und sich räumlich auflösen.
+Ein separater Test muss den Erhalt einer bloß überlagerten hellen P1-Struktur
+am Peak zurückweisen und den räumlichen Transport nachweisen.
 Alle 19 frühen Frames bleiben als Bilder/CSV/HTML prüfbar.
 
 `visual.py` erzeugt zusätzlich echte fotografische Vergleiche (Nachtstadt und

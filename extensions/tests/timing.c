@@ -54,6 +54,15 @@ int main(void)
                     }
                     assert(sh.active && isfinite(sh.span) && sh.span > 0);
                     assert(sh.gain == 1);
+                    assert(sh.dissolve > 0 && sh.dissolve <= 1);
+                    if (n == peak)
+                        assert(sh.dissolve == 1);
+                    for (int r = 1; r <= 100; ++r) {
+                        double radius = r / 100.0;
+                        assert(speedzoom_warp_radius(radius, sh.span, 1) <= radius);
+                        assert(speedzoom_warp_radius(radius, sh.span, 0) >= radius);
+                        assert(speedzoom_warp_radius(radius, sh.span, 0) <= 1);
+                    }
                     assert(sh.outward == (n < peak));
                     assert(sh.span < 2.7 * log(z) + 1e-12);
                     speedzoom_shutter weak = speedzoom_make_shutter(n + 100,

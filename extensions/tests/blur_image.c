@@ -55,9 +55,12 @@ static uint8_t *render(mlt_transition transition,
 static double marker_center(const uint8_t *image, int w)
 {
     double sum = 0;
-    int count = 0;
+    int count = 0, maximum = 0;
     for (int x = w / 2; x < w; ++x)
-        if (image[4 * x] == 255) {
+        if (image[4 * x] > maximum)
+            maximum = image[4 * x];
+    for (int x = w / 2; x < w; ++x)
+        if (image[4 * x] >= maximum - 1) {
             sum += x;
             ++count;
         }
@@ -78,6 +81,14 @@ static void early_zoom_test(mlt_transition current, mlt_transition p1)
             uint8_t *sharp = render(p1, source, source, w, h, n, 75, 0.5, 8, 0);
             uint8_t *blur = render(current, source, source, w, h, n, 75, 0.5, 8, strength / 100.0);
             double a = marker_center(sharp, w), b = marker_center(blur, w);
+            if (fabs(a - b) > 2 || b < previous)
+                fprintf(stderr,
+                        "early n=%d amount=%d sharp=%g warped=%g previous=%g\n",
+                        n,
+                        strength,
+                        a,
+                        b,
+                        previous);
             assert(fabs(a - b) <= 2.0 && b >= previous);
             previous = b;
             free(sharp);
@@ -126,14 +137,9 @@ static void test(mlt_transition current, mlt_transition p1, int w, int h, int op
                             uint8_t *again = render(current, a, b, w, h, n, count, point, z, blur);
                             assert(!memcmp(actual, again, size));
                             free(again);
-                            uint8_t *sharp = render(p1, a, b, w, h, n, count, point, z, 0);
-                            for (int pixel = 0; pixel < w * h; ++pixel) {
-                                assert(actual[4 * pixel + 3] >= sharp[4 * pixel + 3]);
-                                if (opaque)
-                                    for (int c = 0; c < 3; ++c)
-                                        assert(actual[4 * pixel + c] >= sharp[4 * pixel + c]);
-                            }
-                            free(sharp);
+                            if (opaque)
+                                for (int pixel = 0; pixel < w * h; ++pixel)
+                                    assert(actual[4 * pixel + 3] == 255);
                         }
                         free(actual);
                     }
@@ -156,47 +162,26 @@ static void streak_test(mlt_transition current, mlt_transition p1)
         for (int x = 501; x <= 503; ++x)
             source[4 * (y * w + x)] = source[4 * (y * w + x) + 1] = source[4 * (y * w + x) + 2]
                 = 255;
+    // At 100% the readable P1 core must actually be replaced, not retained
+    // beneath an overlay. A bright line off center must lose its old footprint.
     for (int n = 36; n <= 37; ++n) {
+        uint8_t *sharp = render(p1, source, source, w, h, n, 75, .5, 8, 0);
+        uint8_t *warped = render(current, source, source, w, h, n, 75, .5, 8, 1);
+        int bright = 0, lost = 0, transported = 0;
         for (int i = 0; i < w * h; ++i)
-            source[4 * i] = source[4 * i + 1] = source[4 * i + 2] = 0;
-        int marker = n == 36 ? 501 : 489;
-        for (int y = 15; y <= 17; ++y)
-            for (int x = marker; x <= marker + 2; ++x)
-                source[4 * (y * w + x)] = source[4 * (y * w + x) + 1] = source[4 * (y * w + x) + 2]
-                    = 255;
-        uint8_t *base = render(p1, source, source, w, h, n, 75, .5, 8, 0);
-        int left = w, right = 0, previous = 0;
-        for (int x = 0; x < w; ++x)
-            if (base[4 * (16 * w + x)] > 16) {
-                if (x < left)
-                    left = x;
-                right = x;
+            if (sharp[4 * i] >= 240) {
+                ++bright;
+                lost += warped[4 * i] < 180;
             }
-        for (int strength = 60; strength <= 100; strength += 40) {
-            uint8_t *image = render(current, source, source, w, h, n, 75, .5, 8, strength / 100.0);
-            int lo = w, hi = 0;
-            for (int x = 0; x < w; ++x)
-                if (image[4 * (16 * w + x)] > 16) {
-                    if (x < lo)
-                        lo = x;
-                    hi = x;
-                }
-            int length = n == 36 ? left - lo : hi - right;
-            assert(length > 80 && length > previous);
-            // Tails follow the past spatial position: inward on A, outward on B.
-            assert(n == 36 ? hi <= right + 3 : lo >= left - 3);
-            printf("streak frame %d strength %d: tail %d pixels, core [%d,%d], extent [%d,%d]\n",
-                   n,
-                   strength,
-                   length,
-                   left,
-                   right,
-                   lo,
-                   hi);
-            previous = length;
-            free(image);
-        }
-        free(base);
+        for (int i = 0; i < w * h; ++i)
+            transported += sharp[4 * i] < 16 && warped[4 * i] > 64;
+        printf("dissolution frame %d: %d/%d original bright core pixels replaced\n",
+               n,
+               lost,
+               bright);
+        assert(bright && (n == 36 ? lost > bright / 2 : transported > bright * 5));
+        free(sharp);
+        free(warped);
     }
     // Invisible source RGB must never generate light rays or dark alpha fringes.
     for (int i = 0; i < w * h; ++i) {

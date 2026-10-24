@@ -63,7 +63,8 @@ typedef struct
     uint8_t *image, *seed;
     const uint8_t *trail;
     int width, height, w, h;
-    double gain;
+    double gain, dissolve;
+    float radial[1025];
 } image_job;
 
 static int seed_streak(int id, int index, int jobs, void *cookie)
@@ -117,12 +118,35 @@ static int composite_streak(int id, int index, int jobs, void *cookie)
             uint8_t *dst = image + 4 * (y * width + x);
             float alpha = dst[3] / 255.0f;
             float out_alpha = alpha + (1 - alpha) * ta;
+            // The whole current image is advected along the zoom direction.
+            // A compresses lookup radii (features shoot out); B expands them
+            // (features pull in). Valid normalized radii avoid any border fill.
+            float cx = (width - 1) * 0.5f, cy = (height - 1) * 0.5f;
+            float dx = x - cx, dy = y - cy;
+            float radius = fmaxf(width > 1 ? fabsf(dx) / cx : 0, height > 1 ? fabsf(dy) / cy : 0);
+            float at = fminf(1024, radius * 1024);
+            int index = (int) at;
+            float mapped = job->radial[index];
+            if (index < 1024)
+                mapped += (job->radial[index + 1] - mapped) * (at - index);
+            float ratio = radius > 0 ? mapped / radius : 0;
+            float transported[4];
+            sample_rgba(input,
+                        w,
+                        h,
+                        width > 1 ? (cx + dx * ratio) * .5f - .25f : 0,
+                        height > 1 ? (cy + dy * ratio) * .5f - .25f : 0,
+                        transported);
+            float target_alpha = transported[3] / 255;
+            float final_alpha = out_alpha * (1 - job->dissolve) + target_alpha * job->dissolve;
             for (int c = 0; c < 3; ++c) {
                 float base = dst[c] * alpha / 255;
                 float color = base + (1 - base) * trail[c];
-                dst[c] = out_alpha > 0 ? (uint8_t) fminf(255, color / out_alpha * 255 + 0.5f) : 0;
+                color = color * (1 - job->dissolve) + transported[c] / 255 * job->dissolve;
+                dst[c] = final_alpha > 0 ? (uint8_t) fminf(255, color / final_alpha * 255 + 0.5f)
+                                         : 0;
             }
-            dst[3] = (uint8_t) (out_alpha * 255 + 0.5f);
+            dst[3] = (uint8_t) (final_alpha * 255 + 0.5f);
         }
     return 0;
 }
@@ -138,7 +162,12 @@ static int add_streak(uint8_t *pixels, int width, int height, const animation *m
         mlt_pool_release(two);
         return 1;
     }
-    image_job image = {pixels, seed, NULL, width, height, w, h, motion->gain};
+    image_job image = {pixels, seed, NULL, width, height, w, h, motion->gain, motion->dissolve, {0}};
+    // A small shared lookup table bounds the cost: no per-pixel transcendental.
+    for (int i = 1; i <= 1024; ++i) {
+        double radius = i / 1024.0;
+        image.radial[i] = speedzoom_warp_radius(radius, motion->span, motion->outward);
+    }
     if (h < 128)
         seed_streak(0, 0, 1, &image);
     else

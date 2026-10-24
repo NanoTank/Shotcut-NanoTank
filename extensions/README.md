@@ -1,7 +1,7 @@
 # NanoTank-Erweiterungen
 
 Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.
-Aktuelle Entwicklungsphase: **SpeedZoom P2** (zentrierter Zoom mit radialen Warp-Streaks).
+Aktuelle Entwicklungsphase: **SpeedZoom P2** (zentrierter Zoom mit radialer Bildauflösung in Warp-Streaks).
 Zusätzliche Kurven und Presets sind nicht implementiert.
 Der vorhandene Übergang wird über die normalen Übergangseigenschaften bedient;
 es gibt keinen zusätzlichen Filter-Workflow.
@@ -140,3 +140,8 @@ die Spurlänge und Richtung vor/nach dem Wechsel. Fotos sind hash-gepinnt und
 liegen ausschließlich in ignorierten Testdaten; Quellen/Credits in
 `tests/visual-media.json`. Keine Lichtstrahlen unabhängig vom Bildinhalt, kein
 Crossfade. P1 bleibt bei Blur 0 bytegleich. Aktuelle Grenzen und Messwerte in STATUS.md.
+
+Bei 100 % Motion Blur löst sich das Bild am Peak vollständig in räumlich
+transportierte Streaks auf; ein lesbarer P1-Kern bleibt dort nicht erhalten.
+Das ist Bildverarbeitung innerhalb des ausgewählten Clips, keine A/B-Überblendung.
+Die frühe Geometrie und die zugrunde liegende P1-Zoomkurve bleiben erhalten.

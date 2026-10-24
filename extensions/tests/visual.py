@@ -81,8 +81,12 @@ for strength in [0,60,100]:
     for frame in range(19):
         pixels=process.stdout.read(width*height*3)
         assert len(pixels)==width*height*3, 'Early comparison frame missing'
-        marks=[x for x in range(width//2+50,width)
-               if min(pixels[(height//2*width+x)*3:(height//2*width+x)*3+3])==255]
+        levels=[min(pixels[(height//2*width+x)*3:(height//2*width+x)*3+3])
+                for x in range(width//2+50,width)]
+        # Track the brightest current white core while the whole image starts
+        # dissolving. A half-intensity contour intentionally includes long tails.
+        threshold=max(levels)-1
+        marks=[x for x,level in zip(range(width//2+50,width),levels) if level>=threshold]
         assert marks, f'Current landmark disappeared: {strength=} {frame=}'
         positions.append(sum(marks)/len(marks))
     process.stdout.close();assert process.wait(timeout=30)==0
@@ -104,7 +108,7 @@ with (work/'early-tracking.csv').open('w',newline='') as report:
 html=['<!doctype html><meta charset="utf-8"><title>SpeedZoom early zoom review</title>',
       '<style>body{font-family:sans-serif;background:#222;color:white}td img{width:30vw}th,td{text-align:center}</style>',
       '<h1>3 seconds / 8x / switch 50%: every frame of the first 25%</h1>',
-      '<p>Columns: P1 (blur 0), blur 60, blur 100. White landmark core tracked at full intensity (the streak intentionally extends the half-intensity contour).</p>',
+      '<p>Columns: P1 (blur 0), blur 60, blur 100. White landmark core tracked at its brightest plateau (the image dissolves toward the peak).</p>',
       '<table><tr><th>Frame / P1 zoom</th><th>0%</th><th>60%</th><th>100%</th></tr>']
 for n in range(19):
     html.append(f'<tr><td>{n} / {1+7*(n/37)**2:.4f}x</td>'+''.join(

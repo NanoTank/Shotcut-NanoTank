@@ -32,8 +32,75 @@ Die älteren P2-Berichte darunter beschreiben den vorherigen Stand.
   stockte in einem unveränderten Blur-0-Fall (45-s-Timeout). Wiederholung ohne
   parallelen Anwendungstest besteht: komplette P1-/P2-Exportmatrix bei allen
   vier FPS einschließlich Audio (`build/p2-revision-render-retry.log`).
-- Neue Leistungsmessungen und vollständiger AppImage-/Auftragstest folgen.
-  Frühere Performancewerte unten gelten für den schwächeren Fenster-Blur.
+- Vollständiger AppImage-/Auftragstest für Implementierung `458f95d` erfolgreich;
+  Codeformatcheck und zusätzlicher Linux-Build ebenfalls erfolgreich. Frühere Performancewerte unten gelten für den
+  schwächeren Fenster-Blur.
+
+## Leistung der korrigierten Fassung
+
+Ryzen 9 7950X, identischer Referenzfall: 75 Frames bei 25 FPS (3 Sekunden),
+Zoom 8, Wechsel 50 %. FFV1-Testkarten, Decodierung + Skalierung + Transition,
+MLT-null-Consumer `real_time=-1`, RGBA, Video an, Audio aus. Ohne GPU-Upload,
+Qt-Display oder VSync. Je ein Prozess pro Messung, ungebremste Verarbeitung,
+keine Behauptung einer interaktiv gemessenen GUI-Framerate.
+
+| Auflösung | Blur | Wandzeit (s) | CPU-Zeit (s) | Prozess-RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 960×540 | 0 % | 0.915 | 0.87 | 90.1 |
+| 960×540 | 60 % | 0.965 | 4.60 | 88.1 |
+| 960×540 | 100 % | 1.216 | 6.07 | 87.7 |
+| 1920×1080 | 0 % | 2.969 | 3.63 | 125.3 |
+| 1920×1080 | 60 % | 2.968 | 17.61 | 124.4 |
+| 1920×1080 | 100 % | 3.720 | 23.38 | 125.7 |
+| 3840×2160 | 0 % | 10.631 | 13.67 | 185.3 |
+| 3840×2160 | 60 % | 10.230 | 68.64 | 218.1 |
+| 3840×2160 | 100 % | 13.285 | 92.36 | 249.5 |
+
+Bei 60 % bleibt die Wandzeit dank Slice-Parallelisierung ungefähr bei P1; die
+CPU-Arbeit steigt etwa auf Faktor 4,9–5,3. Bei 100 % steigt sie auf etwa 6,4–7,0,
+die Wandzeit ungefähr um ein Viertel bis ein Drittel. Der stärkere Blur über
+sämtliche Bewegungsframes kostet bewusst mehr als der vorige kurze Fensterblur.
+540p bietet auf diesem Rechner Reserve, 1080p/60-%-Blur ist bereits knapp, 100 %
+und 4K überschreiten das Echtzeitbudget. Reduzierte Vorschauauflösung ist dafür
+sinnvoll; produktive Einstellungen wurden nicht geändert.
+
+RSS enthält den gesamten Decoder-/MLT-Prozess einschließlich asynchroner
+Framequeues und Pool-Caches; beim langsameren 4K-Fall werden mehr Frames zugleich
+gehalten (hier bis etwa 250 MiB). Der eigene Kernel hat weiterhin nur einen
+RGBA-Ausgabepuffer (7,91 MiB 1080p / 31,64 MiB 4K), keine weiteren Vollbilder
+für Blur. Kein Leak im nativen Valgrind-/Sanitizer-Nachweis.
+
+Zusätzlich gesamte Decode-Benchmarkmatrix bei 25/30/50/60 FPS, 540p/1080p/4K,
+Zoom 8 mit einer Sekunde Transition und Blur 0/60 % erfolgreich. Kürzere Dauer
+bedeutet dabei stärkere Geschwindigkeit als im Dreisekundenfall. Acht zusätzliche
+fünf-Frame-FFV1/BGRA-Exporte in 1080p/4K bei allen vier FPS erfolgreich dekodiert.
+Ergebnisse: `build/p2-revision-benchmark.log`,
+`build/p2-preview-benchmark/results.json`,
+`build/p2-revision-reference-benchmark/results.json` und `.log`.
+Referenzmessungen verwenden die XMLs aus `visual.py`, angepasst auf die jeweilige
+Auflösung, und `/usr/bin/time` für CPU/RSS. Mittelwerte/Varianz und langes
+interaktives Playback wurden nicht behauptet.
+
+## Abschluss der P2-Korrektur
+
+[Actions 40097221086](https://github.com/NanoTank/shotcut/actions/runs/40097221086)
+ist vollständig erfolgreich, getestete Implementierung
+`458f95dd3e8a6acc1c96fdb3d923c5e1693d9e49`. Der nachfolgende STATUS-Commit
+ändert ausschließlich Dokumentation. SDK-Build/CTest, Packaging, Extraktion,
+P1-/P2-Renderprüfungen, echter Qt-Anwendungstest und Erzeugung der 3-Sekunden-/8×-
+Vergleichsvideos sind bestanden. Der Anwendungstest enthält jetzt zwingend
+normale und niedrig priorisierte EncodeJobs in der echten JobQueue: OS-Priorität,
+Exit-Code und identische dekodierte Video-/PCM-Prüfsummen sind geprüft.
+Ein direkter melt-Erfolg allein zählt dafür ausdrücklich nicht als Nachweis.
+
+- [Aktuelle getestete AppImage, SHA-256-Datei und Manifest](https://github.com/NanoTank/shotcut/actions/runs/40097221086/artifacts/12561304257)
+  (GitHub-Anmeldung, rund 249 MB ZIP, verfügbar bis 23.11.2026).
+- [3-Sekunden-/8×-Vergleichsvideos, Storyboard und Auftragsdiagnosen](https://github.com/NanoTank/shotcut/actions/runs/40097221086/artifacts/12561533067).
+- PR bleibt [#3](https://github.com/NanoTank/shotcut/pull/3) auf
+  `feature/speedzoom-p2`, nicht gemergt. Kein Release/Crossfade.
+- Alle eigenen Commits ausschließlich NanoTank als Autor und Committer mit der
+  festgelegten Noreply-Adresse. `main`/`master` und produktive Installation/
+  Einstellungen wurden bei dieser Korrektur nicht verändert.
 
 Historische P2-Dokumentation folgt.
 

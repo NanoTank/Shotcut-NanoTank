@@ -1,3 +1,27 @@
+# Aktuell: AE-Warp-Prototyp vor visueller Freigabe
+
+NanoTank verlangt jetzt die tatsächliche Wirkung des konkreten AE-Tutorials.
+Die bisherige Peak-/Advektionsarchitektur gilt dafür als nicht geeignet.
+Zuerst `extensions/prototypes/ae-warp/README.md` lesen. Nur eine kleine Offline-
+Studie; bestehender nativer Code/Projekte bleiben unverändert. A 1→3, B 0,25→1,
+26 Frames / 30 FPS, Transform-Shutter 360°, Mirror Tile 400 %, Lens bis FOV 160.
+Noch unbestätigte Referenzdetails ausdrücklich nicht als rekonstruiert ausgeben.
+
+**Keine endgültige Integration, Optimierung oder volle CI-/AppImage-Matrix vor
+NanoTanks visueller Freigabe.** Prototyp-Push mit `[skip ci]`, bestehender PR #3,
+kein Merge/Release. Danach Rückwärtskompatibilität über expliziten versionierten
+Stil prüfen; keine automatische Umdeutung bestehender Legacy-Projekte.
+Vergleichsdaten: `build/ae-warp-prototype/index.html` sowie
+`{card,photo}/review.html`, `comparison-loop.mp4` und `review-bundle.zip`.
+Kleine Prüfungen und vier native Baseline-Renders bestanden; acht Offline-
+Varianten gerendert, 248,9 s NumPy bei 640×360 (kein nativer Benchmark).
+Noch kein bestätigter Original-Tutorial-/AE-Framevergleich. Nicht als visuell
+freigegeben oder endgültig integriert ausgeben.
+Die bisherigen Abschnitte/Artefakte darunter sind historische P2-Iterationen,
+keine Abnahme des jetzt verlangten AE-Stils.
+
+---
+
 # SpeedZoom P2 – Warp-Streak-Korrektur (24.10.2026)
 
 Checkout `~/Projekte/ShotcutNanoTank`, ausschließlich `feature/speedzoom-p2` und

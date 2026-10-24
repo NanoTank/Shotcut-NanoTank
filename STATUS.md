@@ -1,3 +1,47 @@
+# SpeedZoom P2 – AE-Referenzstudie, visuelle Freigabe ausstehend
+
+Aktueller Auftrag: konkrete AE-Effektkette statt weiterer freier Warp-Interpretation.
+Die früheren P2-Abnahmen/Artefakte darunter sind historisch und bestätigen keine
+Übereinstimmung mit dem neu benannten Tutorial.
+
+- Kleine Offline-Studie unter `extensions/prototypes/ae-warp/`; 26 Frames bei
+  30 FPS (0,867 s), A 100→300 %, B 25→100 %, Mirror Tile 400 %, Transform-
+  Shutter 360° und zusätzliche optische Linsenabbildung bis FOV 160.
+- Keine neue Streak-/Advektionsschicht. Bildinhalt wird direkt transformiert und
+  zeitlich gemittelt. Die zwei noch unbestätigten Effektreihenfolgen werden
+  getrennt gezeigt; Kurve, Phase und Linsenmodell sind explizite Annahmen.
+- Noch kein bestätigter Tutorial-Link/Originalvergleich. Keine Behauptung eines
+  pixelgleichen oder visuell freigegebenen AE-Nachbaus. Details und Primärquellen
+  in `extensions/prototypes/ae-warp/README.md`.
+- Native MLT-/UI-/Projekt-/Audio-/Exportpfade unverändert. Keine endgültige
+  Integration, Performanceoptimierung, vollständige Testmatrix oder AppImage-CI
+  vor visueller Freigabe durch NanoTank. Prototype-Commit mit `[skip ci]`.
+- Architekturvorschlag: expliziter versionierter Referenzstil; fehlende Stil-
+  Property behält Legacy-Verhalten. Legacy + Blur 0 bleibt P1, keine verdeckte
+  Migration. Die zwei ungleichen Skalierungen werden nicht in die alte
+  symmetrische Zoomdefinition gezwungen.
+
+Fokussierte Prüfungen bestanden: A/B-Skalen und Richtung, endliche 400-%-Tiles,
+scharfe Endpunkte, Premultiplied-Alpha, unveränderte Eingaben. 48/96-Sample-
+Vergleich maximal 1/255 Differenz in sichtbaren premultiplizierten Farb-/Alpha-
+Kanälen an den vier geprüften Frames. Keine Aussage zur vollständigen Regression.
+Acht kurze Kandidaten-/Stufen-/Reihenfolge-Sequenzen (zwei Motive × vier Varianten)
+in 640×360 gerendert; Offline-NumPy-Wandzeit 248,9 s, ausdrücklich kein nativer
+Performancewert. Dazu vier kleine native P1-/Alt-P2-Baseline-Exporte, gleiche
+Motive, Dauer, FPS und Schnitt. Bilder vor/nach dem Schnitt tatsächlich inspiziert:
+weiche inhaltsabhängige Trails, ohne alte Max-/Screen-Fächer. Der harte
+Farb-/Motivwechsel bleibt sichtbar; keine visuelle Übereinstimmung mit dem noch
+unbestätigten Originalvideo behauptet.
+
+Lokale Vorlage zur Abnahme: `build/ae-warp-prototype/index.html`,
+`photo/comparison-loop.mp4`, `card/comparison-loop.mp4`, frameweise PNGs,
+`parameters.csv` und `review-bundle.zip`. Logs: `build/ae-warp-prototype.log`,
+`build/ae-warp-prototype-baselines.log`, `build/ae-warp-prototype-check.log`.
+PR #3 bleibt offen, kein Merge/Release. Erst nach NanoTanks visueller Freigabe
+native Integration, Optimierung und vollständige Testmatrix.
+
+---
+
 # SpeedZoom P2 – finale Zieldefinition: Bild wird selbst zu Speed-Streaks
 
 Stand 24.10.2026, weiter `feature/speedzoom-p2` / PR #3. Kein Merge/Release.

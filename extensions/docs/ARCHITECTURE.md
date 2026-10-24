@@ -288,3 +288,15 @@ fügt sie JobQueue hinzu und prüft den tatsächlich laufenden Prozess mit getpr
 Auftragsstatus, realer Exit-Code, Dateierzeugung, dekodierte Frameprüfsummen und
 PCM-SHA-256 werden geprüft. Der frische Erfolg-Marker entsteht erst nach beiden
 Aufträgen. Damit ersetzt ein bloßer direkter melt-Test den Auftragstest nicht mehr.
+
+## Neuausrichtung: AE-Referenz erst visuell validieren
+
+Die aktuelle Offline-Studie ist in
+[ae-warp/README.md](../prototypes/ae-warp/README.md) beschrieben. Sie vergleicht
+die bisherige Max-/Screen-/Advektionsarchitektur kritisch mit Transform-Shutter,
+getrennten A-/B-Skalierungen, Mirror Tile und optischer Projektion. Die bisherigen
+P2-Abschnitte oben dokumentieren den existierenden Legacy-Code, nicht die neue
+Zielwirkung. Kein Produktions-/Projektpfad wurde für die Studie geändert.
+Erst nach visueller Freigabe durch NanoTank wird ein expliziter versionierter
+Stil integriert; fehlende Stil-Property muss die bestehende Semantik erhalten.
+Keine neue globale Default-Änderung, keine P3-Überblendung.

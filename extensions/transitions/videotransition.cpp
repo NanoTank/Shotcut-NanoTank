@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "extensions/transitions/videotransition.h"
+#include <MltField.h>
+#include <MltService.h>
+#include <MltTractor.h>
+#include <QDebug>
+
+namespace Extensions {
+std::unique_ptr<Mlt::Transition> videoTransition(Mlt::Producer &producer)
+{
+    std::unique_ptr<Mlt::Service> service(producer.producer());
+    while (service && service->is_valid()) {
+        if (service->type() == mlt_service_transition_type) {
+            const QString name = QString::fromUtf8(service->get("mlt_service"));
+            if (name == "luma" || name == "movit.luma_mix" || name == "speedzoom_transition")
+                return std::unique_ptr<Mlt::Transition>(new Mlt::Transition(*service));
+        }
+        service.reset(service->producer());
+    }
+    return {};
+}
+State readState(Mlt::Producer &producer)
+{
+    State state;
+    auto video = videoTransition(producer);
+    if (!video)
+        return state;
+    state.service = QString::fromUtf8(video->get("mlt_service"));
+    for (int i = 0; i < video->count(); ++i) {
+        const QString key = QString::fromUtf8(video->get_name(i));
+        const char *value = video->get(i);
+        if (value && !key.startsWith('_') && key != "mlt_service" && key != "mlt_type"
+            && key != "in" && key != "out" && key != "a_track" && key != "b_track")
+            state.properties.insert(key, QString::fromUtf8(value));
+    }
+    return state;
+}
+bool applyState(Mlt::Producer &producer, Mlt::Profile &profile, const State &state)
+{
+    if (state.service != "luma" && state.service != "movit.luma_mix"
+        && state.service != "speedzoom_transition")
+        return false;
+    Mlt::Tractor tractor(producer);
+    auto old = videoTransition(producer);
+    if (!tractor.is_valid() || !old)
+        return false;
+    Mlt::Transition replacement(profile, state.service.toUtf8().constData());
+    if (!replacement.is_valid())
+        return false; // Leave the old graph intact.
+    for (auto it = state.properties.cbegin(); it != state.properties.cend(); ++it)
+        replacement.set(it.key().toUtf8().constData(), it.value().toUtf8().constData());
+    const int a = old->get_a_track(), b = old->get_b_track();
+    replacement.set_in_and_out(old->get_in(), old->get_out());
+    std::unique_ptr<Mlt::Field> field(tractor.field());
+    // Plant before disconnecting so a failed connection cannot destroy the old service.
+    if (field->plant_transition(replacement, a, b))
+        return false;
+    field->disconnect_service(*old);
+    return true;
+}
+ChangeCommand::ChangeCommand(Apply apply, const State &before, const State &after)
+    : m_apply(std::move(apply))
+    , m_before(before)
+    , m_after(after)
+{
+    setText(QObject::tr("Change video transition"));
+}
+void ChangeCommand::undo()
+{
+    if (!m_apply(m_before))
+        qWarning("Could not undo video transition change");
+}
+void ChangeCommand::redo()
+{
+    if (!m_apply(m_after)) {
+        qWarning("Could not apply video transition change");
+        setObsolete(true);
+    }
+}
+} // namespace Extensions

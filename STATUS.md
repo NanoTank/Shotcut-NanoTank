@@ -1,0 +1,200 @@
+# NanoTank Shotcut – Entwicklungsstand
+
+Stand: 24.10.2026. Aktive Entwicklung ausschließlich in **NanoTank/shotcut**,
+Branch **feature/speedzoom**, auf Basis von `main` bei
+`34dde4fce394652c00d8f7af9ac2ce37dab1ed92` (22.10.2026).
+`master` und `main` wurden nicht verändert. Kein automatischer Merge.
+Review: [Pull Request #1](https://github.com/NanoTank/shotcut/pull/1).
+Die [AppImage-Actions](https://github.com/NanoTank/shotcut/actions/workflows/nanotank-linux.yml)
+sind im Fork aktiviert. Der vollständige PR-Lauf vom 24.10.2026 ist erfolgreich;
+Testnachweis und Download stehen im Abschlussabschnitt unten.
+
+## Verbindliche Repository-Zuordnung
+
+Alle zukünftigen Eigenentwicklungen einschließlich nativer MLT-Dienste liegen
+in diesem Fork. Ihre aktive Quelle ist `extensions/`. `NanoTank/ShotcutPlugins`
+und dessen PR #1 sind historische Übernahmequellen und werden später archiviert;
+sie werden von unserem Build nicht als bewegliche Abhängigkeit verwendet.
+Die organisatorische Festlegung und die Architekturentscheidung sind in
+[extensions/docs/ARCHITECTURE.md](extensions/docs/ARCHITECTURE.md) dokumentiert.
+
+Lokaler aktiver Checkout in der bestehenden Entwicklungsumgebung:
+`~/Projekte/Shotcut-SpeedZoom/fork/shotcut`.
+Der übergeordnete Checkout gehört weiterhin zum alten Repository und enthält
+noch nicht veröffentlichte frühere Versuche. Neue Arbeit dort nicht fortsetzen
+und diese Versuche nicht ungeprüft übernehmen.
+
+## Implementiert: P0
+
+- Nativer MLT-Videoübergang `speedzoom_transition` im gemeinsamen Modul
+  `libmltnanotank.so`, mit Zugriff auf beide Videostreams und Wechselpunkt.
+- Auswahl in Shotcuts normalen Übergangseigenschaften; Wechsel zurück zu
+  Dissolve, Cut und Wipes; Audio-Transition bleibt erhalten.
+- Undo/Redo für Dienst-/Parameterwechsel und framebezogene Daueränderungen.
+- Wiederherstellung eigener Übergänge nach Entfernen durch Trimmen von beiden
+  Seiten, einschließlich Audio, Parametern und Live-Mix-Referenzen.
+- Korrekte erneute Serialisierung des wiederhergestellten Mix-Tractors.
+- Isolierter lokaler Build und eigener AppImage-Build für den **aktuellen Fork**.
+- Gepinnter SDK-Container, offizielle portable Abhängigkeitsbasis, exakter
+  MLT-Headerquellstand, AppImage-Packwerkzeuge und Buildmanifest.
+- GitHub-Actions-Workflow für getestete Review-Artefakte; kein automatisches
+  Release, Upstream-Update oder Merge.
+
+**P0 ist ein harter A/B-Schnitt, noch kein sichtbarer Zoom.** P1 (Zoom 1–12,
+Zoommaximum/Clipwechsel, deterministische Kurve ohne Blur) und P2 (Blur, Kurven,
+Presets, Optimierungen) sind nicht implementiert. Es gibt keine wirkungslosen
+Zoom-/Blur-Regler im P0-Panel.
+
+## Tatsächlich ausgeführte Prüfungen
+
+- Vollständiger lokaler Fork-Build mit Host-Qt 6.10.2 und MLT 7.36.1.
+  Fehlende Entwicklungspakete ausschließlich im Projekt entpackt.
+- Vollständiger SDK-Build mit Qt 6.10.3 und MLT 7.41.0 im offiziellen
+  Shotcut-Container mit festem OCI-Digest.
+- Vollständiger zusätzlicher Linux-Build mit `SHOTCUT_OWN_EXTENSIONS=OFF`
+  einschließlich erfolgreicher Versionsabfrage; die Eigen-UI ist dann ausgeblendet.
+- CTest in beiden Builds: Zeitlogik, native Instanziierung/Frame-Auswahl und
+  echter Playlist-/Mix-Tractor-Graph erfolgreich. Assertions bleiben auch
+  unter RelWithDebInfo aktiv.
+- Graph-Test: 50 wiederholte Dienstewechsel, Audio-Objektidentität, zufällige
+  Seeks mit Bildanforderung, XML-Klon und Erhalt geänderter In-/Out-Grenzen.
+- Lokale reale FFV1/PCM-Renders mit Rot-/Blauclips und 440-/880-Hz-Tönen:
+  25 Kombinationen aus 1/2/3/24/25 Frames und fünf Wechselpunkten erfolgreich.
+  Audio der 25-Frame-Fälle bytegleich zum normalen Luma-/Mix-Baseline-Export.
+- Zusätzlicher Export eines durch den C++-Helfer ausgetauschten echten Mixes:
+  Audio ebenfalls bytegleich.
+- Isolierter nativer Transition-Test unter Valgrind: **0 Fehler, 0 verbleibende
+  Allokationen**. Kein solcher Nachweis für sämtliche geladenen Fremdmodule.
+- Tatsächlicher Qt-Anwendungstest lokal und aus der extrahierten eigenen
+  AppImage: Überlappung erzeugen, normales Eigenschaften-Widget auswählen,
+  Wechselpunkt, Undo/Redo, Größenänderung, Entfernen/Undo von beiden Seiten,
+  eingebettete Vorschau starten/stoppen, speichern und erneut öffnen: erfolgreich.
+- Danach tatsächlicher Export des gespeicherten vollständigen Shotcut-Projekts:
+  75 Frames, Wechsel auf Frame 30, alle dekodierten Farben geprüft: erfolgreich.
+- Eigene AppImage **erzeugt** (etwa 239 MiB); Test ohne FUSE nach Extraktion.
+  Dieselben 25 Renderfälle mit dem gepackten MLT-/FFmpeg-Modul erfolgreich.
+
+Der Anwendungstest benötigt eine nicht restriktive Host-Umgebung: Unter der
+Sandbox blockierte die Audio-Anbindung beim Projektwechsel. Tests wurden dort
+nicht als bestanden gewertet und auf dem Host mit isolierten Daten wiederholt.
+Ein frischer Erfolg-Marker ist Pflicht; der Upstream-Watchdog kann einen
+Kindprozess-Fehler beim Prozess-Exit verdecken.
+
+Die AppImage wurde aus ihren entpackten Inhalten getestet. Ein normaler
+FUSE-/Desktopstart sowie physische Mausbedienung mit eigenen Testclips wurden
+noch nicht interaktiv abgenommen. GitHub Actions sind vorbereitet; deren
+entferntes Ergebnis ist getrennt vom lokalen Erfolg zu beurteilen.
+
+## Artefakte und Wiederaufnahme
+
+- Build-/Testbefehle: [extensions/README.md](extensions/README.md).
+- AppImage und Prüfsumme: `out/`, nicht versioniert.
+- Manifest: `out/nanotank-build.json`; benennt Commit, Dirty-Status,
+  SDK-/Assethashes und originale Quellenliste der Laufzeit.
+- Lokale Logs: `build/local/`, `build/sdk-build.log`,
+  `build/package-render-test.log`, `build/package-application-test.log`.
+- Anwendungstestprojekte/-logs: `appdata/application-test-*/`.
+- Quellen-/Buildentscheidungen: `extensions/docs/ARCHITECTURE.md`.
+- Übernahmeprüfung: `extensions/docs/PR1-REVIEW.md`.
+
+## Nächste Schritte
+
+1. PR prüfen und die AppImage unter Kubuntu interaktiv mit zwei Testclips
+   abnehmen. Keine produktiven Projekte für erste Versuche verwenden.
+2. Actions-Build nach PR-Eröffnung verfolgen; erst bestandene Review-Artefakte
+   explizit für eine Release-Veröffentlichung freigeben.
+3. P1 im selben Fork/Build ergänzen: eigene Bildbuffer, bilinearer Zoom um die
+   Bildmitte, 1–12, Wechsel im Peak-Frame, feste Kurve ohne Blur.
+4. Pixel-/Alpha-/Speichertests für P1 erweitern, danach 1080p/4K und
+   25/30/50/60 FPS einschließlich sehr kurzer Übergänge prüfen.
+5. Erst anschließend P2 und Leistungsoptimierungen.
+
+MLT und FFmpeg werden für diese AppImage nicht aus Quellen neu kompiliert,
+sondern als festgelegte offizielle Binärbasis wiederverwendet. Deren Quellstände
+sind identifiziert; die offiziellen vollständigen Buildskripte bleiben erhalten.
+Die produktive Shotcut-AppImage und deren Konfiguration wurden nicht verändert.
+
+## Nachprüfung: Identität und CI-FFmpeg
+
+Die ersten beiden eigenen Commits wurden einschließlich ihrer Nachfolger
+inhaltsgleich neu geschrieben: Autor und Committer sind ausschließlich
+`NanoTank <2279938+NanoTank@users.noreply.github.com>`. Die Quellbäume blieben
+identisch; `main` und `master` bleiben unverändert. Alte lokale Klone dürfen die
+frühere Historie nicht erneut veröffentlichen. Alte GitHub-Commitansichten,
+PR-Verweise und Actions-Logs können separat fortbestehen; ein Force-Push löscht
+solche Daten nicht zuverlässig. Eine vollständige Entfernung kann eine Anfrage
+an GitHub Support erfordern.
+
+Der AppImage-Test verwendet jetzt ausdrücklich den FFmpeg-Launcher aus der
+per Hash fixierten portablen Laufzeit, sowohl für die synthetischen Clips als
+auch für die Exportprüfung. Kein Host-FFmpeg und keine zusätzliche Paketquelle
+sind im Pakettest erforderlich. Actions protokolliert FFmpeg-Version sowie
+Render-/Anwendungstests und lädt diese auch bei Fehlern als Diagnose hoch.
+Der entfernte Erfolg ist im Abschlussabschnitt unten nachgewiesen.
+
+Der erste korrigierte Actions-Lauf baute und entpackte die AppImage erfolgreich,
+zeigte danach aber die fehlende Host-Bibliothek `libva.so.2`. Der Ubuntu-24.04-
+Runner erhält deshalb ausdrücklich `libva2`, `libva-drm2` und `libva-x11-2` aus
+seinem Distributionsarchiv; die aufgelösten Paketversionen werden protokolliert.
+Diese Host-Pakete sind nicht per Versionsnummer fixiert; FFmpeg und seine
+gebündelten Bibliotheken bleiben über den Runtime-Hash festgelegt.
+
+Der Folgelauf bestand alle 25 Video-/Audio-Renderfälle mit dem gebündelten
+FFmpeg. Der Qt-Start zeigte zusätzlich die fehlende Host-Bibliothek
+`libOpenGL.so.0`; `libopengl0` ist nun ebenfalls explizite Runner-Abhängigkeit.
+
+Die Prüfung der gepackten Qt-Anwendung zeigte außerdem den Bedarf an EGL.
+Die expliziten Grafik-Loader-Pakete im Runner umfassen jetzt `libopengl0`,
+`libegl1`, `libgl1` und `libglx0`; ihr Bedarf wurde am gepackten Binary geprüft.
+
+## Abschluss der Nachprüfung: 24.10.2026
+
+**Erfolgreicher vollständiger PR-AppImage-Lauf:**
+[Actions 40084727495](https://github.com/NanoTank/shotcut/actions/runs/40084727495),
+Feature-Quellstand `15c762128e65cf8a78c044a7773073480733a68d`.
+Der anschließende Dokumentationscommit ändert keine Build-/Testquellen.
+
+- SDK-Build, Packaging und Extraktion: erfolgreich.
+- Gebündeltes FFmpeg `n9.0.2-12-gc867e13549`: gestartet und protokolliert.
+- Alle 25 FFV1/PCM-Renderfälle: erfolgreich; framegenauer A/B-Wechsel und
+  Audio bytegleich zum normalen Luma-/Mix-Übergang.
+- Tatsächlicher Qt-Anwendungstest: Eigenschaften, Trimmen/Entfernen von beiden
+  Seiten, Undo/Redo, Speichern/Öffnen, Vorschau und kompletter Timeline-Export
+  erfolgreich. Frischer Erfolgsmarker und exportierte Frames wurden geprüft.
+- AppImage, SHA-256-Datei und Buildmanifest wurden als getestetes Review-Artefakt
+  hochgeladen, rund 249 MB als Download. Aufbewahrung: 30 Tage, kein Release.
+
+[AppImage-Artefakt herunterladen](https://github.com/NanoTank/shotcut/actions/runs/40084727495/artifacts/12556623386)
+(GitHub-Anmeldung erforderlich).
+[Diagnoseartefakt](https://github.com/NanoTank/shotcut/actions/runs/40084727495/artifacts/12556508963).
+
+Alle eigenen Commits im PR tragen Autor **und** Committer `NanoTank` mit der
+festgelegten Noreply-Adresse; dies wurde über die GitHub-API geprüft. `main`
+und `master` bleiben bei `34dde4fce394652c00d8f7af9ac2ce37dab1ed92`.
+Alte GitHub-Verweise und Logs wurden nicht gelöscht; deren mögliche Entfernung
+bleibt eine separate Datenschutz-Nacharbeit. Keine Änderung im historischen
+Repository, kein PR-Merge, kein P1-Beginn, keine produktive Installation verändert.
+
+Offen bleibt die interaktive Kubuntu-Abnahme (normaler AppImage-/Desktopstart
+und Mausbedienung mit eigenen Testclips). Dafür isolierte Testdaten verwenden;
+die automatischen Pakettests verwenden die extrahierte AppImage ohne FUSE.
+
+## Separate UI-Korrektur: SpeedZoom-Parameterbereich
+
+`speedZoomPanel` liegt im normalen Parameter-Grid unter der Übergangsliste.
+Sein Platz bleibt bei Builds mit Eigen-Erweiterungen auch ausgeblendet
+reserviert: Das verhindert Größenänderungen des Listenfensters und damit
+Scrollsprünge beim Umschalten. SpeedZoom blendet sein Panel nur für den eigenen
+Typ ein; Wipe-/Cut-Parameter bleiben wie bisher passend aktiviert/deaktiviert.
+Transition-Dienste und Undo-Kommandos wurden nicht geändert.
+
+Separat lokal geprüft: inkrementeller Build und tatsächlicher Qt-Anwendungstest
+mit isolierten Daten. Der erweiterte Test klickt sechsmal zwischen SpeedZoom und
+Dissolve/Cut/Wipe, prüft die unveränderte Geometrie von Überschrift und Liste,
+die Scrollposition beim Klick, die gewünschte Auswahl, Parameterzustände und
+wiederholtes Undo/Redo. Das Panel liegt nachweislich unterhalb der Liste.
+Auch der komplette bisherige Anwendungstest einschließlich Trimmen von beiden
+Seiten, Vorschau, Speichern/Öffnen und 75-Frame-Export besteht weiterhin.
+Log: `appdata/application-test-l2jb9uop/shotcut-log.txt` (nicht versioniert).
+Dieser Nachweis gilt für den lokalen Build; die zuvor verlinkte CI-AppImage
+enthält diese spätere UI-Korrektur noch nicht. P1 ist weiterhin nicht begonnen.

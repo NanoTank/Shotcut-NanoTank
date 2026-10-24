@@ -1,0 +1,99 @@
+# NanoTank-Erweiterungen
+
+Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.
+Aktuelle Entwicklungsphase: **SpeedZoom P0** (framegenauer A/B-Schnitt).
+Zoom, Blur, zusätzliche Kurven und Presets folgen erst nach der P0-Prüfung.
+Der vorhandene Übergang wird über die normalen Übergangseigenschaften bedient;
+es gibt keinen zusätzlichen Filter-Workflow.
+
+## Unter Kubuntu lokal bauen
+
+Im Checkout des Forks:
+
+```bash
+extensions/build/local.sh --download
+ctest --test-dir build/local --output-on-failure
+python3 extensions/tests/render.py
+python3 extensions/tests/application.py
+extensions/build/run-local.sh
+```
+
+Das SDK-Skript lädt die festgelegten **Entwicklungspakete** herunter und entpackt
+sie unter `.local-sdk/`. Es installiert keine Systempakete. Die vorhandenen
+Host-Pakete müssen zu `build/kubuntu-26.04.lock.json` passen; insbesondere dürfen
+private Qt-Header nicht mit einer anderen Qt-Laufzeit gemischt werden.
+Inkrementelle Builds: `cmake --build build/local --parallel 6`, danach
+`cmake --install build/local`. Konfiguration/Testprojekte liegen unter `appdata/`.
+
+Der Anwendungstest verwendet Qt `offscreen`, betätigt die echten Eigenschaften-
+Controls und Undo-Kommandos und prüft anschließend einen tatsächlich gerenderten
+Export. Er muss außerhalb restriktiver Sandboxes laufen: Die Qt-/Audio-Anbindung
+kann dort beim Projektwechsel blockieren. Ein frischer `.passed`-Marker ist
+zwingend; der Exit-Code allein reicht wegen des Upstream-Watchdogs nicht aus.
+
+## Eigene AppImage
+
+Wir verwenden das **offizielle Shotcut-Buildimage**, die offizielle portable
+Laufzeit und das AppDir-Layout aus `packaging/linux/appimage/appimage.yml`.
+Unser aktueller Fork wird gegen die passenden SDK-/MLT-Header neu gebaut;
+das alte Shotcut-Binary und die QML-Dateien der Laufzeitbasis werden ersetzt.
+Die Quellen des Forks werden dabei nicht auf den Stand der Laufzeitbasis gesetzt.
+
+```bash
+# Docker muss verfügbar sein. Alle Builddaten bleiben im Checkout.
+python3 extensions/build/prepare-appimage.py --download
+IMAGE=$(python3 -c 'import json; print(json.load(open("extensions/build/appimage.lock.json"))["sdk_image"])')
+docker pull "$IMAGE"
+extensions/build/appimage.sh
+```
+
+Ergebnis: `out/Shotcut-NanoTank-<commit>-x86_64.AppImage`, SHA-256-Datei und
+`nanotank-build.json`. Das Manifest enthält Commit, Dirty-Status, Eingabehashes
+und die Quellenliste der Laufzeit. Keine Binärdatei wird in Git aufgenommen.
+Die AppImage verwendet einen eigenen Datenbereich `shotcut-nanotank`; mit
+`SHOTCUT_NANOTANK_APPDATA` lässt er sich explizit festlegen:
+
+```bash
+SHOTCUT_NANOTANK_APPDATA="$PWD/appdata/appimage-manual" out/Shotcut-NanoTank-*-x86_64.AppImage
+```
+
+Test ohne FUSE:
+
+```bash
+mkdir -p build/package-test
+(cd build/package-test && ../../out/Shotcut-NanoTank-*-x86_64.AppImage --appimage-extract)
+python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin
+python3 extensions/tests/application.py --appdir build/package-test/squashfs-root
+```
+
+Nur eine gewünschte AppImage im Glob belassen oder den Dateinamen ausdrücklich
+angeben. Normaler Mount-/Desktopstart und die Bedienung mit eigenen Testclips
+sind zusätzliche lokale Abnahmeschritte.
+
+## Bedienung von P0
+
+1. Zwei Clips auf derselben Videospur überlappen.
+2. Übergangsregion auswählen und ihre normalen Eigenschaften öffnen.
+3. **SpeedZoom** auswählen und den Wechselpunkt ändern.
+4. Bei Bedarf auf Dissolve, Cut oder einen vorhandenen Wipe zurückwechseln.
+
+P0 liefert einen harten Bildwechsel; es zeigt noch keinen Zoom. Der separate
+Audioübergang bleibt bestehen. SpeedZoom wird im GPU-Modus oder bei fehlendem
+nativem Modul nicht zur Neuauswahl angeboten. Fehlende Module werden beim Öffnen
+eines entsprechenden Projekts als Fehler erkannt.
+
+## Automatischer Build und Pflege
+
+`.github/workflows/nanotank-linux.yml` erstellt auf PRs nach `main` und bei
+manuellem Start eine AppImage und prüft die gepackte Laufzeit. Nur nach bestandenen
+Tests wird sie als Review-Artefakt hochgeladen. Es gibt keinen automatischen Merge,
+kein automatisches Release und keine Übernahme neuer Upstream-Versionen.
+
+`master` bleibt die Upstream-Spur. Upstream-Updates zunächst in einem eigenen
+Integrationsbranch gegen `main` prüfen. Bei neuen ABI-Anforderungen SDK, portable
+Laufzeit, MLT-Header und `appimage.lock.json` gemeinsam aktualisieren. Erst nach
+Tests einen PR nach `main` stellen. Freigegebene AppImages separat als GitHub
+Releases mit Prüfsummen und Buildmanifest archivieren; Actions-Artefakte laufen ab.
+
+Details: [Architektur](docs/ARCHITECTURE.md), [PR-Review](docs/PR1-REVIEW.md),
+[Entwicklungsstand](../STATUS.md).

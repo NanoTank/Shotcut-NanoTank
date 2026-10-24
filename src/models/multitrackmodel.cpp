@@ -2622,6 +2622,71 @@ void MultitrackModel::relinkTransitions(int trackIndex, int clipIndex)
     }
 }
 
+// Restore the serialized mix itself: recreating a default mix can discard a
+// custom video service, and MLT mix_in may remove a short left-hand clip.
+bool MultitrackModel::restoreClipTransition(int trackIndex,
+                                            int clipIndex,
+                                            Mlt::Producer &saved,
+                                            bool trimIn)
+{
+    if (trackIndex < 0 || trackIndex >= m_trackList.size() || clipIndex < 1)
+        return false;
+    Mlt::Tractor mix(saved);
+    if (!mix.is_valid() || mix.count() != 2 || !saved.get(kShotcutTransitionProperty))
+        return false;
+    QScopedPointer<Mlt::Producer> track(m_tractor->track(m_trackList.at(trackIndex).mlt_index));
+    Mlt::Playlist playlist(*track);
+    if (clipIndex >= playlist.count() || playlist.is_blank(clipIndex - 1)
+        || playlist.is_blank(clipIndex))
+        return false;
+    auto left = std::unique_ptr<Mlt::ClipInfo>(playlist.clip_info(clipIndex - 1));
+    auto right = std::unique_ptr<Mlt::ClipInfo>(playlist.clip_info(clipIndex));
+    QScopedPointer<Mlt::Producer> a(mix.track(0)), b(mix.track(1));
+    const int rightIn = trimIn ? b->get_out() + 1 : right->frame_in;
+    const int leftOut = trimIn ? left->frame_out : a->get_in() - 1;
+    if (rightIn > right->frame_out || leftOut < left->frame_in)
+        return false;
+    // xml-string marks the loaded root as an external XML producer. Restore
+    // container identity before embedding it, otherwise the next save writes
+    // resource="<tractor>" as a filename and loses the nested transitions.
+    saved.set("mlt_service", "tractor");
+    saved.set("xml", static_cast<const char *>(nullptr));
+    MLT.pause();
+    auto consumer = MLT.consumer();
+    if (consumer)
+        consumer->stop();
+    playlist.block();
+    if (trimIn) {
+        MLT.adjustClipFilters(*right->producer,
+                              right->frame_in,
+                              right->frame_out,
+                              rightIn - right->frame_in,
+                              0,
+                              rightIn - right->frame_in);
+        playlist.resize_clip(clipIndex, rightIn, right->frame_out);
+    } else {
+        MLT.adjustClipFilters(*left->producer,
+                              left->frame_in,
+                              left->frame_out,
+                              0,
+                              left->frame_out - leftOut,
+                              0);
+        playlist.resize_clip(clipIndex - 1, left->frame_in, leftOut);
+    }
+    beginInsertRows(index(trackIndex), clipIndex, clipIndex);
+    playlist.insert(saved, clipIndex, saved.get_in(), saved.get_out());
+    endInsertRows();
+    playlist.unblock();
+    relinkTransitions(trackIndex, clipIndex);
+    m_isMakingTransition = false;
+    emit dataChanged(createIndex(clipIndex - 1, 0, trackIndex),
+                     createIndex(clipIndex + 1, 0, trackIndex));
+    if (consumer)
+        consumer->start();
+    emit modified();
+    return true;
+}
+
 /*!
     \qmlmethod void MultitrackModel::removeTransition(int trackIndex, int clipIndex)
     \brief Removes the transition at (\a trackIndex, \a clipIndex).

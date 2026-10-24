@@ -1,0 +1,72 @@
+name: NanoTank Linux AppImage (review artifact)
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'extensions/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/nanotank-linux.yml'
+permissions:
+  contents: read
+concurrency:
+  group: nanotank-linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare pinned inputs
+        run: python3 extensions/build/prepare-appimage.py --download
+      - name: Fetch the pinned official SDK
+        run: |
+          IMAGE=$(python3 -c 'import json; print(json.load(open("extensions/build/appimage.lock.json"))["sdk_image"])')
+          docker pull "$IMAGE"
+      - name: Build current fork and package extensions
+        run: extensions/build/appimage.sh > appimage-build.log 2>&1
+      - name: Extract review artifact without FUSE
+        run: |
+          mkdir -p build/package-test
+          cd build/package-test
+          ../../out/*.AppImage --appimage-extract > extract.log
+      - name: Install host libraries required by the portable runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libva2 libva-drm2 libva-x11-2 libopengl0 libegl1 libgl1 libglx0
+          dpkg-query -W libva2 libva-drm2 libva-x11-2 libopengl0 libegl1 libgl1 libglx0 > build/package-host-libraries.log
+      - name: Test the packaged runtime and actual Qt application
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -o pipefail
+          build/package-test/squashfs-root/usr/bin/ffmpeg -version | tee build/package-ffmpeg.log
+          python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-render-test.log
+          python3 extensions/tests/application.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-application-test.log
+      - name: Upload tested review artifact (no automatic release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Shotcut-NanoTank-linux-x86_64
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            out/*.AppImage
+            out/*.sha256
+            out/nanotank-build.json
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: NanoTank-build-diagnostics
+          path: |
+            appimage-build.log
+            build/sdk/Testing/Temporary/LastTest.log
+            build/render-package/results.json
+            build/package-*.log
+            appdata/application-test-*/application.log
+            appdata/application-test-*/shotcut-log.txt
+            appdata/application-test-*/render.log

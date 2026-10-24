@@ -1,0 +1,21 @@
+#!/bin/sh
+# All path calculations happen before loading bundled libraries.
+SZ_APPDIR=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
+SZ_BUNDLE="$SZ_APPDIR/usr/bin"
+SZ_DATA=${SHOTCUT_NANOTANK_APPDATA:-${XDG_DATA_HOME:-$HOME/.local/share}/shotcut-nanotank}
+export XDG_CONFIG_HOME="$SZ_DATA/config"
+export XDG_DATA_HOME="$SZ_DATA/data"
+export XDG_CACHE_HOME="$SZ_DATA/cache"
+export XDG_STATE_HOME="$SZ_DATA/state"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+export LD_LIBRARY_PATH="$SZ_BUNDLE/lib"
+export MLT_REPOSITORY="$SZ_BUNDLE/lib/mlt-7"
+export MLT_DATA="$SZ_BUNDLE/share/mlt-7"
+export MLT_PROFILES_PATH="$SZ_BUNDLE/share/mlt-7/profiles"
+export MLT_MOVIT_PATH="$SZ_BUNDLE/share/movit"
+export FREI0R_PATH="$SZ_BUNDLE/lib/frei0r-1"
+export LADSPA_PATH="$SZ_BUNDLE/lib/ladspa"
+export QT_PLUGIN_PATH="$SZ_BUNDLE/lib/qt6"
+export QML2_IMPORT_PATH="$SZ_BUNDLE/lib/qml"
+export QML_IMPORT_PATH="$SZ_BUNDLE/lib/qml"
+exec "$SZ_BUNDLE/bin/shotcut" --appdata "$SZ_DATA" --noupgrade "$@"

@@ -18,6 +18,9 @@
 #ifndef LUMAMIXTRANSITION_H
 #define LUMAMIXTRANSITION_H
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/transitions/videotransition.h"
+#endif
 #include <MltProducer.h>
 #include <MltTransition.h>
 #include <QWidget>
@@ -38,9 +41,17 @@ public:
 public slots:
     void onPlaying();
     void updateDuration();
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    void refreshVideoTransition();
+    void stopPreview();
+    void setTransitionProducer(Mlt::Producer producer);
+#endif
 
 signals:
     void modified();
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    void videoTransitionRequested(const Extensions::State &state);
+#endif
     void resizeTransitionRequested(int delta);
 
 private slots:
@@ -67,6 +78,9 @@ private:
     Ui::LumaMixTransition *ui;
     Mlt::Producer m_producer;
     int m_maxStockIndex;
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    int m_speedZoomIndex;
+#endif
     ProducerPreviewWidget *m_preview;
     Mlt::Producer m_previewProducer;
 

@@ -72,6 +72,12 @@ endif()
 
 add_subdirectory(CuteLogger)
 add_subdirectory(src)
+
+option(SHOTCUT_OWN_EXTENSIONS "Build the fork's native extensions" ${UNIX})
+if(SHOTCUT_OWN_EXTENSIONS)
+  enable_testing()
+  add_subdirectory(extensions)
+endif()
 add_subdirectory(translations)
 if(UNIX AND NOT APPLE AND BUILD_MINIMAL_MEDIA_BACKEND)
   add_subdirectory(MinimalMediaBackend)

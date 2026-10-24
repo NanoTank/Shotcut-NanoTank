@@ -32,7 +32,18 @@ Checkout: `~/Projekte/ShotcutNanoTank`. `main`/`master` werden nicht verändert.
   separaten Peak. Neue Videoausgabe nicht verändert/untersucht. Interaktive
   Kubuntu-Abnahme und normale Desktop-/FUSE-Nutzung bleiben manuell zu prüfen.
 
-Weitere P1-Ergebnisse und AppImage-Nachweis werden nach Abschluss ergänzt.
+Zusätzliche lokale Paketprüfung mit MLT 7.41 aus der gepinnten Laufzeit und
+aktuellem Modul: alle 25 FFV1/PCM-Fälle erfolgreich (Audio bytegleich), außerdem
+16 Muster-Exporte bei 25/30/50/60 FPS mit Faktoren 1/3/4,5/12 und Peaks 25/50/75 %.
+Log: `build/p1-runtime-render.log`. Dies ist eine isolierte Modulprüfung, noch
+kein Nachweis einer vollständig neu gebauten P1-AppImage. Host-MLT 7.36 zeigt
+weiterhin sporadische Kurzexport-Timeouts, auch mit synchronem Consumer,
+einem Decoder-Thread und direkter Logdatei; dieselben Fälle bestehen mit der
+gepinnten MLT-7.41-Laufzeit. Die Ursache im Host wurde nicht abschließend geklärt.
+
+PR: [#2](https://github.com/NanoTank/shotcut/pull/2), zunächst Entwurf bis zur
+vollständigen AppImage-CI. Erster Formatcheck meldete einen Zeilenumbruchfehler;
+korrigiert. AppImage-Nachweis wird nach Abschluss ergänzt.
 Historischer P0-Nachweis folgt; dort genannte offene Merge-/Pfadangaben sind veraltet.
 
 # NanoTank Shotcut – Entwicklungsstand

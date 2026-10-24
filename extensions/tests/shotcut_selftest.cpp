@@ -13,9 +13,9 @@
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
 #include <QFile>
-#include <QListWidget>
 #include <QLabel>
 #include <QLayout>
+#include <QListWidget>
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QTimer>
@@ -76,7 +76,8 @@ void speedzoomSelfTest(MainWindow *window)
             auto zoom = widget->findChild<QDoubleSpinBox *>("speedZoomFactor");
             require(zoom && zoom->value() == 3.0, "default zoom");
             zoom->setValue(4.5);
-            require(QMetaObject::invokeMethod(zoom, "editingFinished", Qt::DirectConnection), "edit zoom");
+            require(QMetaObject::invokeMethod(zoom, "editingFinished", Qt::DirectConnection),
+                    "edit zoom");
             require(state().properties.value("zoom").toDouble() == 4.5, "zoom persisted");
             window->undoStack()->undo();
             require(state().properties.value("zoom").toDouble() == 3.0, "undo zoom");
@@ -103,13 +104,19 @@ void speedzoomSelfTest(MainWindow *window)
                 const auto headingGeometry = heading->geometry();
                 const int scroll = list->verticalScrollBar()->value();
                 const QPointF position = list->visualItemRect(list->item(row)).center();
-                QMouseEvent press(QEvent::MouseButtonPress, position,
+                QMouseEvent press(QEvent::MouseButtonPress,
+                                  position,
                                   list->viewport()->mapToGlobal(position.toPoint()),
-                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                                  Qt::LeftButton,
+                                  Qt::LeftButton,
+                                  Qt::NoModifier);
                 QCoreApplication::sendEvent(list->viewport(), &press);
-                QMouseEvent release(QEvent::MouseButtonRelease, position,
+                QMouseEvent release(QEvent::MouseButtonRelease,
+                                    position,
                                     list->viewport()->mapToGlobal(position.toPoint()),
-                                    Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                                    Qt::LeftButton,
+                                    Qt::NoButton,
+                                    Qt::NoModifier);
                 QCoreApplication::sendEvent(list->viewport(), &release);
                 settleLayout();
                 require(list->currentRow() == row, "click selects intended transition");

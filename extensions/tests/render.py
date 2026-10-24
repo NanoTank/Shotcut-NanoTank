@@ -66,14 +66,11 @@ def render(service, point, frames=25, zoom=3, fps=25):
     path = WORK / f'{tag}.mlt'
     ET.ElementTree(mlt).write(path)
     output = WORK / f'{tag}.mkv'
-    try:
-        run([MELT, path, '-consumer', f'avformat:{output}',
-             'vcodec=ffv1', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'], env=env, timeout=45)
-    except subprocess.TimeoutExpired as exc:
-        (WORK / f'{tag}-timeout.log').write_bytes((exc.stdout or b'') + (exc.stderr or b''))
-        raise
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError(exc.stderr.decode(errors='replace')) from exc
+    with (WORK / f'{tag}-melt.log').open('wb') as log:
+        subprocess.run([str(MELT), str(path), '-consumer', f'avformat:{output}',
+                        'vcodec=ffv1', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'],
+                       env=env, stdin=subprocess.DEVNULL, stdout=log,
+                       stderr=subprocess.STDOUT, check=True, timeout=45)
     rgb = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
     audio = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:a:0', '-f', 's16le', '-'])
     if len(rgb) != frames * 160 * 90 * 3:

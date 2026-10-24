@@ -427,9 +427,8 @@ void LumaMixTransition::refreshVideoTransition()
     const auto state = Extensions::readState(m_producer);
     const bool speed = state.service == "speedzoom_transition";
     const QSignalBlocker listBlock(ui->lumaCombo), pointBlock(ui->speedZoomPoint),
-        zoomBlock(ui->speedZoomFactor),
-        sliderBlock(ui->softnessSlider), spinnerBlock(ui->softnessSpinner),
-        invertBlock(ui->invertCheckBox);
+        zoomBlock(ui->speedZoomFactor), sliderBlock(ui->softnessSlider),
+        spinnerBlock(ui->softnessSpinner), invertBlock(ui->invertCheckBox);
     ui->speedZoomPanel->setVisible(speed);
     if (speed) {
         ui->lumaCombo->setCurrentRow(m_speedZoomIndex);

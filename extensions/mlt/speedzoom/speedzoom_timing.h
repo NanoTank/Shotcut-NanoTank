@@ -33,17 +33,21 @@ static inline int speedzoom_use_b_frame(int64_t position,
         switch_frame = count - 2;
     return (position - in) >= switch_frame;
 }
-static inline double speedzoom_scale(int64_t position, int64_t in, int64_t out,
-                                     double point, double zoom)
+static inline double speedzoom_scale(
+    int64_t position, int64_t in, int64_t out, double point, double zoom)
 {
-    if (!isfinite(zoom)) zoom = 3.0;
+    if (!isfinite(zoom))
+        zoom = 3.0;
     zoom = fmax(1.0, fmin(12.0, zoom));
-    if (out - in < 2) return 1.0;
+    if (out - in < 2)
+        return 1.0;
     int64_t peak = (int64_t) floor(speedzoom_normalize_switch_point(point) * (out - in) + 0.5);
-    if (peak < 1) peak = 1;
-    if (peak > out - in - 1) peak = out - in - 1;
-    double t = position - in <= peak ? (double)(position - in) / peak
-                                     : (double)(out - position) / (out - in - peak);
+    if (peak < 1)
+        peak = 1;
+    if (peak > out - in - 1)
+        peak = out - in - 1;
+    double t = position - in <= peak ? (double) (position - in) / peak
+                                     : (double) (out - position) / (out - in - peak);
     t = fmax(0.0, fmin(1.0, t));
     // Quadratic acceleration into the cut, deceleration out of it.
     return 1.0 + (zoom - 1.0) * t * t;

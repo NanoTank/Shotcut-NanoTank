@@ -45,7 +45,8 @@ with (work/'render.log').open('wb') as log:
     subprocess.run([str(melt),str(project),'-consumer',f'avformat:{output}',
                     'vcodec=ffv1','acodec=pcm_s16le','real_time=-1','threads=1'],
                    env=renderenv,stdout=log,stderr=subprocess.STDOUT,timeout=60,check=True)
-rgb=subprocess.check_output(['ffmpeg','-v','error','-i',str(output),'-map','0:v:0',
+ffmpeg=str(bundle/'ffmpeg') if bundle else 'ffmpeg'
+rgb=subprocess.check_output([ffmpeg,'-v','error','-i',str(output),'-map','0:v:0',
                              '-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'])
 if len(rgb)!=75*3:raise RuntimeError(f'Unexpected exported timeline length: {len(rgb)//3}')
 for n in range(75):

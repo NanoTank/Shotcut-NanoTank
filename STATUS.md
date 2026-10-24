@@ -113,3 +113,21 @@ MLT und FFmpeg werden für diese AppImage nicht aus Quellen neu kompiliert,
 sondern als festgelegte offizielle Binärbasis wiederverwendet. Deren Quellstände
 sind identifiziert; die offiziellen vollständigen Buildskripte bleiben erhalten.
 Die produktive Shotcut-AppImage und deren Konfiguration wurden nicht verändert.
+
+## Nachprüfung: Identität und CI-FFmpeg
+
+Die ersten beiden eigenen Commits wurden einschließlich ihrer Nachfolger
+inhaltsgleich neu geschrieben: Autor und Committer sind ausschließlich
+`NanoTank <2279938+NanoTank@users.noreply.github.com>`. Die Quellbäume blieben
+identisch; `main` und `master` bleiben unverändert. Alte lokale Klone dürfen die
+frühere Historie nicht erneut veröffentlichen. Alte GitHub-Commitansichten,
+PR-Verweise und Actions-Logs können separat fortbestehen; ein Force-Push löscht
+solche Daten nicht zuverlässig. Eine vollständige Entfernung kann eine Anfrage
+an GitHub Support erfordern.
+
+Der AppImage-Test verwendet jetzt ausdrücklich den FFmpeg-Launcher aus der
+per Hash fixierten portablen Laufzeit, sowohl für die synthetischen Clips als
+auch für die Exportprüfung. Kein Host-FFmpeg und keine zusätzliche Paketquelle
+sind im Pakettest erforderlich. Actions protokolliert FFmpeg-Version sowie
+Render-/Anwendungstests und lädt diese auch bei Fehlern als Diagnose hoch.
+Der entfernte Erfolg wird nach Abschluss des neuen Laufs hier ergänzt.

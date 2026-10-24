@@ -29,6 +29,7 @@ for name in ['LD_LIBRARY_PATH','QT_PLUGIN_PATH','QML2_IMPORT_PATH']:
 if BUNDLE:
     env['LD_LIBRARY_PATH']=str(BUNDLE/'lib')
     env['QT_PLUGIN_PATH']=str(BUNDLE/'lib/qt6')
+FFMPEG = str(BUNDLE/'ffmpeg') if BUNDLE else 'ffmpeg'
 MELT=BUNDLE/'bin/melt' if BUNDLE else Path('/usr/bin/melt')
 
 def run(args, **kwargs):
@@ -36,7 +37,7 @@ def run(args, **kwargs):
                           stderr=subprocess.PIPE, **kwargs).stdout
 
 for name, color, frequency in [('a', 'red', 440), ('b', 'blue', 880)]:
-    run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+    run([FFMPEG, '-v', 'error', '-y', '-f', 'lavfi', '-i',
          f'color=c={color}:s=160x90:r=25:d=2', '-f', 'lavfi', '-i',
          f'sine=frequency={frequency}:sample_rate=48000:duration=2',
          '-c:v', 'ffv1', '-c:a', 'pcm_s16le', WORK / f'{name}.mkv'])
@@ -68,8 +69,8 @@ def render(service, point, frames=25):
              'vcodec=ffv1', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'], env=env, timeout=45)
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(exc.stderr.decode(errors='replace')) from exc
-    rgb = run(['ffmpeg', '-v', 'error', '-i', output, '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
-    audio = run(['ffmpeg', '-v', 'error', '-i', output, '-map', '0:a:0', '-f', 's16le', '-'])
+    rgb = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:v:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
+    audio = run([FFMPEG, '-v', 'error', '-i', output, '-map', '0:a:0', '-f', 's16le', '-'])
     if len(rgb) != frames * 160 * 90 * 3:
         raise RuntimeError(f'Wrong frame count: {tag}: {len(rgb)}')
     return rgb, audio
@@ -101,7 +102,7 @@ if not BUNDLE:
         output = WORK/f'graph-{kind}.mkv'
         run([MELT, WORK/f'graph-{kind}.mlt', '-consumer', f'avformat:{output}',
              'vcodec=ffv1','acodec=pcm_s16le','real_time=-1','threads=1'],env=env,timeout=45)
-        audio = run(['ffmpeg','-v','error','-i',output,'-map','0:a:0','-f','s16le','-'])
+        audio = run([FFMPEG,'-v','error','-i',output,'-map','0:a:0','-f','s16le','-'])
         outputs.append(audio)
     if outputs[0] != outputs[1] or not any(outputs[1]):
         raise RuntimeError('Replacing the video service changed mix audio')

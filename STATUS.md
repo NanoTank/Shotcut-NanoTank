@@ -138,3 +138,7 @@ Runner erhält deshalb ausdrücklich `libva2`, `libva-drm2` und `libva-x11-2` au
 seinem Distributionsarchiv; die aufgelösten Paketversionen werden protokolliert.
 Diese Host-Pakete sind nicht per Versionsnummer fixiert; FFmpeg und seine
 gebündelten Bibliotheken bleiben über den Runtime-Hash festgelegt.
+
+Der Folgelauf bestand alle 25 Video-/Audio-Renderfälle mit dem gebündelten
+FFmpeg. Der Qt-Start zeigte zusätzlich die fehlende Host-Bibliothek
+`libOpenGL.so.0`; `libopengl0` ist nun ebenfalls explizite Runner-Abhängigkeit.

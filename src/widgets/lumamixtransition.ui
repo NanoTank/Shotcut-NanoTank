@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 NanoTank. -->
 <ui version="4.0">
  <class>LumaMixTransition</class>
  <widget class="QWidget" name="LumaMixTransition">
@@ -36,7 +37,7 @@
     <layout class="QGridLayout" name="gridLayout" columnstretch="0,10,9">
      <item row="3" column="1" colspan="2">
       <widget class="QGroupBox" name="speedZoomPanel">
-       <property name="title"><string>SpeedZoom (P0)</string></property>
+       <property name="title"><string>SpeedZoom</string></property>
        <layout class="QFormLayout" name="speedZoomForm">
         <item row="0" column="0"><widget class="QLabel" name="speedZoomLabel">
          <property name="text"><string>Switch point</string></property>
@@ -45,6 +46,16 @@
          <property name="suffix"><string> %</string></property>
          <property name="maximum"><double>100.000000000000000</double></property>
          <property name="value"><double>50.000000000000000</double></property>
+         <property name="keyboardTracking"><bool>false</bool></property>
+        </widget></item>
+        <item row="1" column="0"><widget class="QLabel" name="speedZoomFactorLabel">
+         <property name="text"><string>Zoom factor</string></property>
+        </widget></item>
+        <item row="1" column="1"><widget class="QDoubleSpinBox" name="speedZoomFactor">
+         <property name="minimum"><double>1.0</double></property>
+         <property name="maximum"><double>12.0</double></property>
+         <property name="value"><double>3.0</double></property>
+         <property name="singleStep"><double>0.1</double></property>
          <property name="keyboardTracking"><bool>false</bool></property>
         </widget></item>
        </layout>

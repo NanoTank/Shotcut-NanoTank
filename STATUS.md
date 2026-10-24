@@ -1,3 +1,40 @@
+# NanoTank Shotcut – SpeedZoom P1
+
+Stand: 24.10.2026. Aktiver Branch `feature/speedzoom-p1`, auf Basis des gemergten
+P0 in `main` (`5560c985b351887384fb35b918584606528de1ab`).
+Checkout: `~/Projekte/ShotcutNanoTank`. `main`/`master` werden nicht verändert.
+
+## P1-Implementierung und Prüfung
+
+- Sichtbarer zentrierter bilinearer Zoom, Faktor 1–12 (Default 3), Peak exakt
+  am bestehenden Wechselindex, feste quadratische Beschleunigung/Abbremsung.
+- Eigener verwalteter MLT-Ausgabebuffer, alpha-gewichtete Interpolation,
+  MLT-Formatkonversion, deterministische framebezogene Zeitlogik.
+- Zoomregler unter der Übergangsliste; deren stabile P0-Anordnung bleibt erhalten.
+- Parameter in Undo/Redo und Projektserialisierung integriert.
+- Lokaler Build nach Verzeichnisumzug neu konfiguriert; alte lokale und Plain-
+  Buildcaches unter `build/*-before-move` archiviert. SDK verwendet weiter `/work`
+  im Container. SDK-Overlay neu erzeugt; aktive Skripte enthalten keinen alten Pfad.
+- Lokaler vollständiger Build und CTest: 4/4 erfolgreich, 0,99 s.
+  Pixeltests: ganze Bilder, Faktoren 1/3/12, Wechselpunkte 0/25/50/75/100,
+  kurze Übergänge und Seek-Reihenfolgen; HD/4K bei 25/30/50/60-Zeitbasen.
+- Valgrind für native Pixel-/Alpha-Tests: 0 Fehler, 0 Bytes verbleibend,
+  137078 Allokationen/Freigaben; 26,01 s instrumentierte CPU-Zeit.
+- Tatsächlicher Qt-Anwendungstest auf dem Host erfolgreich: Zoom 4,5,
+  Undo/Redo, Geometrie der Liste, Trimmen von beiden Seiten, Wiederherstellung,
+  Vorschau, Speichern/Öffnen und kompletter 75-Frame-Export.
+  Log: `build/p1-application-host.log`.
+- Sandbox-Anwendungstest: Timeout, nicht bestanden. Render-Suite hatte auch auf
+  dem Host sporadische Timeouts des asynchronen Consumers bei sehr kurzen Clips;
+  synchroner Consumer wird separat geprüft. Ein verfrühter Graph-Test vor
+  Repository-Erzeugung schlug fehl; nach vollständigem Build erfolgreich.
+- Einschränkungen: RGBA8, keine Echtzeitgarantie für 4K/60; <=2 Frames ohne
+  separaten Peak. Neue Videoausgabe nicht verändert/untersucht. Interaktive
+  Kubuntu-Abnahme und normale Desktop-/FUSE-Nutzung bleiben manuell zu prüfen.
+
+Weitere P1-Ergebnisse und AppImage-Nachweis werden nach Abschluss ergänzt.
+Historischer P0-Nachweis folgt; dort genannte offene Merge-/Pfadangaben sind veraltet.
+
 # NanoTank Shotcut – Entwicklungsstand
 
 Stand: 24.10.2026. Aktive Entwicklung ausschließlich in **NanoTank/shotcut**,

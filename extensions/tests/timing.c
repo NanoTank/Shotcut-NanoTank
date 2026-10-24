@@ -1,3 +1,4 @@
+/* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
 #include "speedzoom_timing.h"
 #include <assert.h>
 #include <math.h>
@@ -9,6 +10,19 @@ static void expect_switch(int64_t in, int64_t out, double point, int64_t first_b
 }
 int main(void)
 {
+    for (int fps = 25; fps <= 60; ++fps) {
+        if (fps != 25 && fps != 30 && fps != 50 && fps != 60) continue;
+        for (int z = 1; z <= 12; ++z) {
+            for (int pct = 25; pct <= 75; pct += 25) {
+                int peak = (int)floor(pct / 100.0 * (fps - 1) + 0.5);
+                assert(speedzoom_scale(0, 0, fps-1, pct/100.0, z) == 1.0);
+                assert(speedzoom_scale(peak, 0, fps-1, pct/100.0, z) == z);
+                assert(speedzoom_scale(fps-1, 0, fps-1, pct/100.0, z) == 1.0);
+            }
+        }
+    }
+    assert(speedzoom_scale(0, 0, 0, 0.5, 12) == 1.0);
+    assert(speedzoom_scale(1, 0, 1, 0.5, 12) == 1.0);
     expect_switch(100, 124, 0.5, 112);
     expect_switch(100, 124, 0.0, 101);
     expect_switch(100, 124, 1.0, 123);

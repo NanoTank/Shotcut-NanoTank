@@ -70,6 +70,16 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
         item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
         item->setToolTip(tr("Requires CPU processing and the native SpeedZoom module."));
     }
+    connect(ui->speedZoomFactor, &QDoubleSpinBox::editingFinished, this, [this]() {
+        auto state = Extensions::readState(m_producer);
+        if (state.service != "speedzoom_transition")
+            return;
+        const double zoom = ui->speedZoomFactor->value();
+        if (qAbs(state.properties.value("zoom", "3").toDouble() - zoom) < 0.000001)
+            return;
+        state.properties["zoom"] = QString::number(zoom, 'g', 12);
+        emit videoTransitionRequested(state);
+    });
     connect(ui->speedZoomPoint, &QDoubleSpinBox::editingFinished, this, [this]() {
         auto state = Extensions::readState(m_producer);
         if (state.service != "speedzoom_transition")
@@ -274,6 +284,7 @@ void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
         if (index == m_speedZoomIndex) {
             next.service = "speedzoom_transition";
             next.properties["switch_point"] = "0.5";
+            next.properties["zoom"] = "3";
             next.properties["speedzoom_version"] = "1";
         } else {
             next.service = "luma";
@@ -416,11 +427,13 @@ void LumaMixTransition::refreshVideoTransition()
     const auto state = Extensions::readState(m_producer);
     const bool speed = state.service == "speedzoom_transition";
     const QSignalBlocker listBlock(ui->lumaCombo), pointBlock(ui->speedZoomPoint),
+        zoomBlock(ui->speedZoomFactor),
         sliderBlock(ui->softnessSlider), spinnerBlock(ui->softnessSpinner),
         invertBlock(ui->invertCheckBox);
     ui->speedZoomPanel->setVisible(speed);
     if (speed) {
         ui->lumaCombo->setCurrentRow(m_speedZoomIndex);
+        ui->speedZoomFactor->setValue(state.properties.value("zoom", "3").toDouble());
         ui->speedZoomPoint->setValue(state.properties.value("switch_point", "0.5").toDouble()
                                      * 100.0);
         ui->invertCheckBox->setDisabled(true);

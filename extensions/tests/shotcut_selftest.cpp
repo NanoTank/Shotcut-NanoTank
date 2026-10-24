@@ -1,3 +1,4 @@
+// Copyright (C) 2026 NanoTank.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Compiled only with SPEEDZOOM_ENABLE_SELFTEST. Runs inside the real Shotcut app.
 #include "commands/timelinecommands.h"
@@ -72,6 +73,15 @@ void speedzoomSelfTest(MainWindow *window)
             require(state().properties.value("switch_point").toDouble() == 0.5, "undo switch point");
             window->undoStack()->redo();
             require(state().properties.value("switch_point").toDouble() == 0.2, "redo switch point");
+            auto zoom = widget->findChild<QDoubleSpinBox *>("speedZoomFactor");
+            require(zoom && zoom->value() == 3.0, "default zoom");
+            zoom->setValue(4.5);
+            require(QMetaObject::invokeMethod(zoom, "editingFinished", Qt::DirectConnection), "edit zoom");
+            require(state().properties.value("zoom").toDouble() == 4.5, "zoom persisted");
+            window->undoStack()->undo();
+            require(state().properties.value("zoom").toDouble() == 3.0, "undo zoom");
+            window->undoStack()->redo();
+            require(state().properties.value("zoom").toDouble() == 4.5, "redo zoom");
             // Exercise real viewport clicks after scrolling, including layout changes
             // and command refreshes. A type change must not move the click target.
             auto panel = widget->findChild<QWidget *>("speedZoomPanel");
@@ -174,6 +184,7 @@ void speedzoomSelfTest(MainWindow *window)
                     require(state.service == "speedzoom_transition", "reopened native service");
                     require(state.properties.value("switch_point").toDouble() == 0.2,
                             "reopened native parameters");
+                    require(state.properties.value("zoom").toDouble() == 4.5, "reopened zoom");
                     QFile report(file + ".passed");
                     require(report.open(QIODevice::WriteOnly), "write test report");
                     report.write("PASS\n");

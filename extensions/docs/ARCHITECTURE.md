@@ -136,3 +136,38 @@ in zwei Repositories zu spiegeln, würde dieser Festlegung widersprechen.
 Wichtige Entscheidungen und prüfbare Zwischenstände werden regelmäßig hier
 beziehungsweise in `STATUS.md` dokumentiert. `SESSION-HANDOFF.md` ist der Einstieg
 nach Kontextkomprimierung oder einer neuen Sitzung.
+
+## SpeedZoom P1 (24.10.2026)
+
+P1 fordert über MLT gepacktes RGBA8 an. MLT übernimmt Format-/Farbraumkonversion
+und das Zusammenführen von Alpha; der native Resampler arbeitet mit dem definierten
+RGBA-Stride `width * 4`. Andere Formate werden niemals als RGBA interpretiert.
+Die Transformation liest den Quellbuffer ausschließlich und ersetzt das Bild erst
+nach vollständiger Berechnung durch einen eigenen MLT-Poolbuffer. Dimensionen und
+Multiplikation werden vor der Allokation auf den int-basierten MLT-Größenbereich
+geprüft. Es gibt keinen globalen Bild-/Zeitcache. Der Skalierungswert wird bei
+`process()` am Frame eingefroren; die verzögerte Bildanforderung hängt daher weder
+von späteren Parameteränderungen noch der Seek-Reihenfolge ab. Frame-Properties
+besitzen diese Snapshots auch dann, wenn kein Bild angefordert wird.
+
+Der Wechselindex bleibt die P0-Definition. Für N >= 3 und Peak k gilt lokal:
+`t = n/k` bis k, anschließend `t = (N-1-n)/(N-1-k)`;
+`scale = 1 + (clamp(zoom, 1, 12)-1) * t²`. Somit liegt das Maximum exakt auf
+dem ersten B-Frame; die Endframes haben Faktor 1. Für N <= 2 haben Endpunkte
+Vorrang und es gibt keinen Zoom. Die Bewegung beschleunigt zum Schnitt und
+verlangsamt sich danach. Der Richtungswechsel im Peak ist bewusst der Schnitt;
+es gibt keine Pause oder Plateau. Pixelkoordinaten beziehen sich auf Bildmitte
+`((w-1)/2, (h-1)/2)`. Faktoren >= 1 benötigen keine Randauffüllung.
+Bilineare Interpolation gewichtet RGB mit Alpha und entpremultipliziert danach;
+das verhindert Farbsäume transparenter Quellpixel. Ausgabe bleibt straight RGBA.
+Der Dienst verändert keine Audio-Callbacks oder Audio-Transition.
+
+`zoom` wird direkt am Transition-Dienst gespeichert (Default 3); die bestehende
+State-/Undo-/XML-Verarbeitung übernimmt ihn vollständig. Ältere P0-Projekte ohne
+`zoom` erhalten den P1-Standard 3. Das Panel behält seinen reservierten Platz
+unterhalb der Übergangsliste. Videoausgabe-Backends werden nicht verändert.
+
+Grenzen: RGBA8-Verarbeitung, kein zusätzlicher HDR-/10-Bit-Erhalt, CPU-Resampling,
+keine Echtzeitgarantie für 4K/60. Ein-/Zwei-Frame-Übergänge können keinen separaten
+Zoompeak zwischen unvergrößerten Endpunkten darstellen. Blur/Presets/weitere Kurven
+sind ausdrücklich nicht Bestandteil von P1.

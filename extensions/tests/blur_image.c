@@ -85,7 +85,7 @@ static void oracle(const uint8_t *source,
                 assert(fabs(p[c] - (alpha > 0 ? color[c] / alpha : 0)) < 0.502);
         }
 }
-static void test(mlt_transition current, mlt_transition p1, int w, int h)
+static void test(mlt_transition current, mlt_transition p1, int w, int h, int opaque)
 {
     int size = w * h * 4;
     uint8_t *a = malloc(size), *b = malloc(size), *saved = malloc(size * 2);
@@ -94,11 +94,11 @@ static void test(mlt_transition current, mlt_transition p1, int w, int h)
         a[4 * i] = (i * 47) % 256;
         a[4 * i + 1] = (i * 7) % 256;
         a[4 * i + 2] = 0;
-        a[4 * i + 3] = i % 3 ? 255 : 0;
+        a[4 * i + 3] = opaque || i % 3 ? 255 : 0;
         b[4 * i] = 0;
         b[4 * i + 1] = (i * 13) % 256;
         b[4 * i + 2] = (i * 37) % 256;
-        b[4 * i + 3] = i % 5 ? 255 : 0;
+        b[4 * i + 3] = opaque || i % 5 ? 255 : 0;
     }
     memcpy(saved, a, size);
     memcpy(saved + size, b, size);
@@ -232,11 +232,13 @@ int main(int argc, char **argv)
         return 0;
     }
     clock_t start = clock();
-    test(current, p1, 19, 11);
-    test(current, p1, 1, 3);
+    test(current, p1, 19, 11, 0);
+    test(current, p1, 19, 11, 1);
+    test(current, p1, 1, 3, 0);
     // Compare threaded and serial kernels on identical top-left pixels with a
     // complete independent oracle, including both alpha and image boundaries.
-    test(current, p1, 3, 129);
+    test(current, p1, 3, 129, 0);
+    test(current, p1, 3, 129, 1);
     printf(
         "PASS: frozen P1 exact, radial/alpha oracle, strength/zoom/peak/seek matrix; CPU %.3fs\n",
         (double) (clock() - start) / CLOCKS_PER_SEC);

@@ -14,7 +14,7 @@ typedef struct
 {
     const uint8_t *source;
     uint8_t *output;
-    int width, height;
+    int width, height, opaque;
     float reciprocal[8];
 } blur_job;
 
@@ -52,16 +52,18 @@ static int render_blur(int id, int index, int jobs, void *cookie)
                                     (1 - fx) * fy[sample],
                                     fx * fy[sample]};
                 for (int i = 0; i < 4; ++i) {
-                    float a = weights[i] * p[i][3];
-                    alpha += a;
+                    float a = weights[i] * (job->opaque ? 1.0f : p[i][3]);
+                    if (!job->opaque)
+                        alpha += a;
                     for (int c = 0; c < 3; ++c)
                         colors[c] += a * p[i][c];
                 }
             }
             uint8_t *dst = job->output + 4 * (y * job->width + x);
+            float reciprocal_alpha = job->opaque ? 0.125f : alpha > 0 ? 1.0f / alpha : 0;
             for (int c = 0; c < 3; ++c)
-                dst[c] = alpha > 0 ? (uint8_t) fminf(255.0f, colors[c] / alpha + 0.5f) : 0;
-            dst[3] = (uint8_t) fminf(255.0f, alpha / 8.0f + 0.5f);
+                dst[c] = (uint8_t) fminf(255.0f, colors[c] * reciprocal_alpha + 0.5f);
+            dst[3] = job->opaque ? 255 : (uint8_t) fminf(255.0f, alpha / 8.0f + 0.5f);
         }
     }
     return 0;
@@ -89,10 +91,19 @@ static int get_image(mlt_frame frame,
     if (!output)
         return 1;
     if (stored->blur > 0.0) {
-        blur_job job = {*image, output, *width, *height, {0}};
+        blur_job job = {*image, output, *width, *height, 1, {0}};
+        // Most video is opaque. One scan avoids needless alpha products at every
+        // shutter tap, while transparent input retains full premultiplied math.
+        for (int pixel = 0; pixel < size / 4; ++pixel) {
+            if ((*image)[4 * pixel + 3] != 255) {
+                job.opaque = 0;
+                break;
+            }
+        }
         for (int sample = 0; sample < 8; ++sample) {
             double shutter = stored->blur * 0.35 * sample / 7.0;
-            // Zoom-in trails point outward, zoom-out trails inward. Never sample
+            // Sample earlier zoom positions: larger source radii for zoom-in,
+            // smaller radii for zoom-out. Never sample
             // outside the source: even zooms close to 1 keep valid edge pixels.
             job.reciprocal[sample] = fmin(1.0,
                                           (1.0 + (stored->outgoing ? shutter : -shutter)) / scale);

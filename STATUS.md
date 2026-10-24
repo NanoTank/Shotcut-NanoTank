@@ -12,7 +12,8 @@ Kubuntu-Abnahme von NanoTank erfolgreich getestet. Kein eigener Merge/Release.
   den bestehenden diskreten Wechselindex. Endframes immer scharf; <=2 Frames
   ohne Blur/Zoompeak. Zoomfaktor 1 hat keine Zoombewegung und bleibt scharf.
 - Acht bilineare Shutter-Samples direkt aus dem Quellbild, Alpha-gewichtete
-  Akkumulation, radiale Spuren nach außen für A und nach innen für B. Keine
+  Akkumulation, radiale Zoombewegung nach außen für A und nach innen für B (Spuren an
+  den vorherigen Positionen). Keine
   Randauffüllung oder Quellpixeländerung. Nur ein Vollbild-Ausgabepuffer.
 - Blur 0 % durchläuft den unveränderten P1-Resampler. Pro Frame eingefrorene
   Parameter sichern unabhängige Seeks und verzögerte Bildanforderungen.
@@ -25,7 +26,7 @@ Kubuntu-Abnahme von NanoTank erfolgreich getestet. Kein eigener Merge/Release.
 
 - Vor Implementierung: P1-CTest 4/4 erfolgreich (1,21 s).
 - Vollständiger inkrementeller Build/Installation isoliert im Checkout.
-- P2-CTest 5/5 erfolgreich (1,40 s): eingefrorene echte P1-Referenz mit
+- P2-CTest zuletzt 5/5 erfolgreich (1,54 s): eingefrorene echte P1-Referenz mit
   bytegenauem Bildvergleich bei Blur 0; unabhängiger radialer Pixel-/Alpha-
   Oracle, Rand-/Einpixeltests, Zoom 1/3/6/12, Blur 0/20/60/100 %, Wechselpunkte
   25/50/75 %, kurze Übergänge, wechselnde Seeks, Parameter-Snapshots und
@@ -38,10 +39,10 @@ Kubuntu-Abnahme von NanoTank erfolgreich getestet. Kein eigener Merge/Release.
   und 16 zusätzliche P2-Kombinationen bei 25/30/50/60 FPS erfolgreich,
   einschließlich Richtung, Zeitfenster, scharfer Endpunkte und bytegleichem Audio
   (`build/p2-package-render.log`). Noch kein Ersatz für vollständige P2-AppImage.
-- Valgrind für native Blur-Matrix: 0 Fehler, 0 Bytes verbleibend, 1694327
-  Allokationen/Freigaben, 8,43 s CPU-Zeit (`build/p2-valgrind.log`).
+- Valgrind für native Blur-Matrix: 0 Fehler, 0 Bytes verbleibend, zuletzt 2557253
+  Allokationen/Freigaben, 14,703 s CPU-Zeit (`build/p2-valgrind.log`).
 - AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer auf dem Host:
-  erfolgreich ohne Meldung, 0,956 s CPU-Zeit (`build/p2-asan.log`).
+  zuletzt erfolgreich ohne Meldung, 1,649 s CPU-Zeit (`build/p2-asan.log`).
 - Ein erster Build des erweiterten Zeittests scheiterte an einer unter `-Werror`
   gemeldeten Integer-/fabs-Konvertierung. Expliziten Cast ergänzt; danach grün.
 
@@ -71,7 +72,13 @@ zu langsam, 4K ist hier auch ohne Blur nicht echtzeitfähig. Prozess-RSS-Peak
 8294400 Bytes, bei 4K 33177600 Bytes; gegenüber P1 kein weiterer Bildpuffer,
 Snapshot und acht Samplekoordinaten sind klein. MLT verwendet seinen vorhandenen
 Workerpool; keine zusätzlichen eigenen Threads oder globalen Bildcaches.
-Weitere Decode-/Vorschau-Näherungsmessungen und AppImage-CI folgen unten.
+Für opake Videoquellen wurde zusätzlich ein schneller Weg nach einmaliger
+Alpha-Prüfung ergänzt. Die finale Native-/Exportmatrix einschließlich beiden
+Alpha-Pfaden, Valgrind und Sanitizern besteht erneut. Abschließende Benchmarks
+mit diesem Stand und vollständige AppImage-CI folgen unten.
+
+PR: [#3](https://github.com/NanoTank/shotcut/pull/3), zunächst Entwurf bis zur
+vollständigen Paketprüfung. Erster GitHub-Codeformatcheck erfolgreich.
 
 Historischer P1-/P0-Nachweis folgt; frühere Branch-/Merge-Angaben sind überholt.
 

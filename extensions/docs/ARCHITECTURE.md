@@ -195,8 +195,8 @@ Mustern einschließlich Alpha. Sie ist kein zweiter produktiver Dienst.
 
 Im Fenster werden acht gleich gewichtete bilineare Samples direkt aus dem
 Quellbild akkumuliert. Für Sample j=0..7 ist der radiale Quellkoordinatenfaktor
-`min(1, (1 +/- 0.35*intensity*j/7)/scale)`: plus für ausgehendes A (sichtbare
-Spuren nach außen), minus für eingehendes B (Spuren nach innen). Die Integration
+`min(1, (1 +/- 0.35*intensity*j/7)/scale)`: plus für ausgehendes A (Zoombewegung nach außen,
+Spur zur Mitte), minus für eingehendes B (Bewegung nach innen, Spur nach außen). Die Integration
 stellt vergangene Zoompositionen räumlich nach; sie liest keine früheren Frames
 und mischt A/B nicht. Alle Faktoren liegen zwischen 0 und 1 und benötigen daher
 keine schwarzen/transparenten Randpixel. Pixelzentrum bleibt P1.
@@ -214,3 +214,8 @@ Die Methode kann den harten Schnitt bei stark verschiedenem Zentrum oder großen
 homogenen Farbflächen nicht unsichtbar machen. Acht Samples begrenzen CPU-Kosten,
 können aber diskrete Spuren erzeugen. Keine zusätzliche Überblendung, Kurvenwahl,
 Presets oder weitere Transitionen. RGBA8-/CPU-Grenzen von P1 bleiben bestehen.
+
+Opake Quellen werden einmal auf Alpha 255 geprüft; dann entfällt die wiederholte
+Alpha-Gewichtung pro Sample. Transparente Bilder behalten den vollständigen
+premultiplizierten Rechenweg. Die Ausgabe entpremultipliziert höchstens einmal
+pro Pixel; Blur 0 bleibt weiterhin exakt P1.

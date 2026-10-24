@@ -13,6 +13,10 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QListWidget>
+#include <QLabel>
+#include <QLayout>
+#include <QMouseEvent>
+#include <QScrollBar>
 #include <QTimer>
 
 static void require(bool ok, const char *message)
@@ -68,6 +72,59 @@ void speedzoomSelfTest(MainWindow *window)
             require(state().properties.value("switch_point").toDouble() == 0.5, "undo switch point");
             window->undoStack()->redo();
             require(state().properties.value("switch_point").toDouble() == 0.2, "redo switch point");
+            // Exercise real viewport clicks after scrolling, including layout changes
+            // and command refreshes. A type change must not move the click target.
+            auto panel = widget->findChild<QWidget *>("speedZoomPanel");
+            auto heading = widget->findChild<QLabel *>("label_2");
+            auto softness = widget->findChild<QWidget *>("softnessSlider");
+            auto settleLayout = [&]() {
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+                widget->layout()->activate();
+            };
+            settleLayout();
+            require(panel && heading && softness, "layout test controls");
+            require(panel->mapTo(widget, QPoint()).y()
+                        >= list->mapTo(widget, QPoint(0, list->height())).y(),
+                    "SpeedZoom parameters below transition list");
+            for (int row : {0, 1, 3, 0, 1, 3}) {
+                list->scrollToItem(list->item(row));
+                settleLayout();
+                const auto listGeometry = list->geometry();
+                const auto headingGeometry = heading->geometry();
+                const int scroll = list->verticalScrollBar()->value();
+                const QPointF position = list->visualItemRect(list->item(row)).center();
+                QMouseEvent press(QEvent::MouseButtonPress, position,
+                                  list->viewport()->mapToGlobal(position.toPoint()),
+                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(list->viewport(), &press);
+                QMouseEvent release(QEvent::MouseButtonRelease, position,
+                                    list->viewport()->mapToGlobal(position.toPoint()),
+                                    Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(list->viewport(), &release);
+                settleLayout();
+                require(list->currentRow() == row, "click selects intended transition");
+                require(panel->isHidden(), "stock transition hides SpeedZoom parameters");
+                require(softness->isEnabled() == (row != 0), "stock parameter availability");
+                require(list->geometry() == listGeometry && heading->geometry() == headingGeometry,
+                        "type change preserves heading and list geometry");
+                require(list->verticalScrollBar()->value() == scroll, "click preserves list scroll");
+                window->undoStack()->undo();
+                settleLayout();
+                require(list->currentRow() == speedRow && !panel->isHidden(),
+                        "undo restores SpeedZoom selection and panel");
+                require(!softness->isEnabled(), "SpeedZoom disables wipe softness");
+                require(list->geometry() == listGeometry && heading->geometry() == headingGeometry,
+                        "undo preserves heading and list geometry");
+                const int undoScroll = list->verticalScrollBar()->value();
+                settleLayout();
+                require(list->verticalScrollBar()->value() == undoScroll,
+                        "layout causes no additional list scrolling");
+                window->undoStack()->redo();
+                require(list->currentRow() == row && panel->isHidden(), "redo restores stock UI");
+                window->undoStack()->undo();
+            }
+            qInfo("PASS: transition panel below stable heading/list; viewport clicks, scroll, "
+                  "parameter availability and repeated type undo/redo");
             list->setCurrentRow(0);
             require(state().service == "luma", "return to Dissolve");
             window->undoStack()->undo();

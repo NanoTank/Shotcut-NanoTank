@@ -39,7 +39,12 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
     , m_producer(producer)
 {
     ui->setupUi(this);
-#ifndef SHOTCUT_OWN_EXTENSIONS
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    // Keep the list viewport stable when parameters appear after a type change.
+    auto speedZoomPolicy = ui->speedZoomPanel->sizePolicy();
+    speedZoomPolicy.setRetainSizeWhenHidden(true);
+    ui->speedZoomPanel->setSizePolicy(speedZoomPolicy);
+#else
     ui->speedZoomPanel->hide();
 #endif
     Util::setColorsToHighlight(ui->label_2);

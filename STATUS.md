@@ -178,3 +178,23 @@ Repository, kein PR-Merge, kein P1-Beginn, keine produktive Installation veränd
 Offen bleibt die interaktive Kubuntu-Abnahme (normaler AppImage-/Desktopstart
 und Mausbedienung mit eigenen Testclips). Dafür isolierte Testdaten verwenden;
 die automatischen Pakettests verwenden die extrahierte AppImage ohne FUSE.
+
+## Separate UI-Korrektur: SpeedZoom-Parameterbereich
+
+`speedZoomPanel` liegt im normalen Parameter-Grid unter der Übergangsliste.
+Sein Platz bleibt bei Builds mit Eigen-Erweiterungen auch ausgeblendet
+reserviert: Das verhindert Größenänderungen des Listenfensters und damit
+Scrollsprünge beim Umschalten. SpeedZoom blendet sein Panel nur für den eigenen
+Typ ein; Wipe-/Cut-Parameter bleiben wie bisher passend aktiviert/deaktiviert.
+Transition-Dienste und Undo-Kommandos wurden nicht geändert.
+
+Separat lokal geprüft: inkrementeller Build und tatsächlicher Qt-Anwendungstest
+mit isolierten Daten. Der erweiterte Test klickt sechsmal zwischen SpeedZoom und
+Dissolve/Cut/Wipe, prüft die unveränderte Geometrie von Überschrift und Liste,
+die Scrollposition beim Klick, die gewünschte Auswahl, Parameterzustände und
+wiederholtes Undo/Redo. Das Panel liegt nachweislich unterhalb der Liste.
+Auch der komplette bisherige Anwendungstest einschließlich Trimmen von beiden
+Seiten, Vorschau, Speichern/Öffnen und 75-Frame-Export besteht weiterhin.
+Log: `appdata/application-test-l2jb9uop/shotcut-log.txt` (nicht versioniert).
+Dieser Nachweis gilt für den lokalen Build; die zuvor verlinkte CI-AppImage
+enthält diese spätere UI-Korrektur noch nicht. P1 ist weiterhin nicht begonnen.

@@ -38,7 +38,7 @@ Kubuntu-Abnahme von NanoTank erfolgreich getestet. Kein eigener Merge/Release.
 - Gepinnte MLT-7.41-Testlaufzeit mit aktuellem Modul: gesamte P1-Exportmatrix
   und 16 zusätzliche P2-Kombinationen bei 25/30/50/60 FPS erfolgreich,
   einschließlich Richtung, Zeitfenster, scharfer Endpunkte und bytegleichem Audio
-  (`build/p2-package-render.log`). Noch kein Ersatz für vollständige P2-AppImage.
+  (`build/p2-package-render.log`). Der vollständige AppImage-Nachweis steht im Abschluss unten.
 - Valgrind für native Blur-Matrix: 0 Fehler, 0 Bytes verbleibend, zuletzt 2557253
   Allokationen/Freigaben, 14,703 s CPU-Zeit (`build/p2-valgrind.log`).
 - AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer auf dem Host:
@@ -77,8 +77,88 @@ Alpha-Prüfung ergänzt. Die finale Native-/Exportmatrix einschließlich beiden
 Alpha-Pfaden, Valgrind und Sanitizern besteht erneut. Abschließende Benchmarks
 mit diesem Stand und vollständige AppImage-CI folgen unten.
 
-PR: [#3](https://github.com/NanoTank/shotcut/pull/3), zunächst Entwurf bis zur
-vollständigen Paketprüfung. Erster GitHub-Codeformatcheck erfolgreich.
+PR: [#3](https://github.com/NanoTank/shotcut/pull/3), zur Review, nicht gemergt.
+GitHub-Codeformatcheck für den finalen Implementierungsstand erfolgreich.
+
+## Abschließende Vorschau-Näherung und HD-/4K-Exporte
+
+Stand der Implementierung: `211f998`. Nach der Optimierung wurden Kernel- und
+Decode-Messungen nacheinander ohne andere lokale Tests wiederholt.
+`python3 extensions/tests/benchmark.py --bundle build/p1-runtime/usr/bin --exports`
+fordert für jede Kombination eine Sekunde Material verlustfrei ohne Framedrops
+vom MLT-null-Consumer an (`real_time=-1`, RGBA, Video aktiv). Eingaben sind
+komprimierte FFV1-Testkarten; Decodierung, Skalierung, Framegraph und Transition
+sind enthalten, Audio/GPU-Upload/Qt-Display/VSync ausdrücklich nicht. Die
+Wandzeit ist ungebremste Verarbeitungszeit, nicht ein behaupteter GUI-FPS-Wert.
+CPU-Sekunden summieren die Arbeit aller Threads; sie entsprechen nicht Prozent
+aller 32 logischen Kerne des Testrechners. Ein Lauf pro Kombination, kein
+statistisch belastbarer Langzeitbenchmark.
+
+| Auflösung/FPS | Wandzeit 0 % / 60 % (s) | CPU 0 % / 60 % (s) | RSS 60 % (MiB) |
+|---|---:|---:|---:|
+| 540p/25 | 0,364 / 0,364 | 0,33 / 0,69 | 89,8 |
+| 540p/30 | 0,414 / 0,464 | 0,38 / 0,85 | 88,1 |
+| 540p/50 | 0,665 / 0,615 | 0,60 / 1,38 | 88,5 |
+| 540p/60 | 0,715 / 0,715 | 0,67 / 1,61 | 88,4 |
+| 1080p/25 | 1,015 / 0,965 | 1,24 / 2,59 | 126,1 |
+| 1080p/30 | 1,215 / 1,165 | 1,51 / 3,21 | 125,2 |
+| 1080p/50 | 1,967 / 1,867 | 2,41 / 5,18 | 124,5 |
+| 1080p/60 | 2,367 / 2,267 | 2,90 / 6,28 | 125,4 |
+| 4K/25 | 3,469 / 3,169 | 4,57 / 9,54 | 184,0 |
+| 4K/30 | 4,170 / 3,820 | 5,44 / 11,58 | 183,6 |
+| 4K/50 | 6,975 / 6,374 | 9,02 / 19,64 | 184,9 |
+| 4K/60 | 8,426 / 7,775 | 10,89 / 23,93 | 184,3 |
+
+Ergebnis: CPU-Arbeit mit Defaultblur etwa Faktor 2,1–2,4, Wandzeit ungefähr P1
+oder durch parallele Samples etwas kürzer. 540p hat auf diesem Rechner Reserve;
+1080p/25 ist bereits grenzwertig, 1080p/30 und darüber sowie 4K sind in dieser
+Messung auch mit P1 nicht echtzeitfähig. Für flüssige Vorschau ist reduzierte
+Vorschauauflösung sinnvoll; keine produktive Einstellung wurde dafür verändert.
+Interaktive GPU-/Audiowiedergabe kann weitere Kosten und Framedrops hinzufügen.
+
+Reiner RGBA-Kernel zuletzt: Prozess-RSS-Peak 87616 KiB (85,6 MiB), gegenüber
+86984 KiB im Erstlauf. Das ist kein zusätzlicher Blur-Bildpuffer, sondern die
+RSS des ganzen Prozesses einschließlich MLT-Pools/Worker; Messwerte schwanken.
+Die Decode-Prozesse oben sind jeweils separat gemessen; Quell-/Decodercaches
+und Consumerbuffer sind enthalten. Kein Anstieg über wiederholte Seeks als
+Leck festgestellt (Valgrind/Sanitizer-Nachweis oben).
+
+Acht tatsächliche zusätzliche FFV1/BGRA-Exporte nach der finalen Optimierung:
+1080p und 4K × 25/30/50/60 FPS, jeweils fünf Frames mit Zoom 3/Blur 60 %,
+Wechsel 50 %, erfolgreich dekodiert und Framezahl geprüft. Umfangreiche Pixel-
+Oracles laufen zusätzlich nativ bzw. im 160×90-Pakettest. Alle Resultate:
+`build/p2-benchmark-final.jsonl`, `build/p2-preview-benchmark/results.json`,
+`build/p2-preview-benchmark-final.log`; kurze Exporte im selben Build-Verzeichnis.
+
+## Erfolgreicher P2-AppImage-Abschluss
+
+Vollständiger [Actions-Lauf 40093892740](https://github.com/NanoTank/shotcut/actions/runs/40093892740)
+vom 24.10.2026 erfolgreich. Getesteter Implementierungsstand:
+`211f998bfda43f78d4a87c4951205829be0251c2`. Ein anschließender STATUS-Commit
+ändert ausschließlich die Dokumentation, keine Implementierungs-/Build-/Testquellen.
+
+- SDK-Build einschließlich aller fünf nativen CTests, Packaging und Extraktion:
+  erfolgreich.
+- Gepackte Laufzeit: sämtliche 25 bisherigen FFV1/PCM-Fälle und P1-Pixel-Exporte
+  erfolgreich, dazu die 16 P2-Exportkombinationen bei 25/30/50/60 FPS mit
+  Richtung/Fenster/Endpunkten und unverändertem Audio.
+- Gepackte echte Qt-Anwendung: Blur-Parameter, Undo/Redo, stabile Übergangsliste,
+  Wiederherstellung nach Trimmen von beiden Seiten, Vorschau starten/stoppen,
+  Speichern/Öffnen und vollständiger Timeline-Export erfolgreich.
+- Vergleichsvideos für Blur 0/60/100 % und das Storyboard wurden auch mit der
+  vollständig neu gebauten AppImage erzeugt und im Diagnoseartefakt gespeichert.
+- Zusätzlicher GitHub-Linux-Build und Codeformatcheck erfolgreich.
+- [Getestete P2-AppImage mit SHA-256-Datei und Buildmanifest herunterladen](https://github.com/NanoTank/shotcut/actions/runs/40093892740/artifacts/12560531834)
+  (GitHub-Anmeldung, rund 249 MB ZIP, verfügbar bis 23.11.2026).
+- [Vergleichsvideos, Storyboard und Diagnosen](https://github.com/NanoTank/shotcut/actions/runs/40093892740/artifacts/12560049122).
+
+Alle eigenen Commits verwenden NanoTank als Autor UND Committer mit der
+festgelegten Noreply-Adresse. `main` bleibt auf `f67db69`; `master`, produktive
+Installation und deren Einstellungen wurden nicht geändert. Kein Merge/Release.
+Die visuelle Abnahme hier besteht aus synthetischen Bildfolgen; interaktives
+Abspielen der AppImage mit realen Clips unter Kubuntu bleibt die manuelle
+Abnahme. Die dokumentierte Sichtbarkeit des harten Schnitts ist keine behobene
+Eigenschaft und wird ausdrücklich nicht als unsichtbarer Wechsel ausgegeben.
 
 Historischer P1-/P0-Nachweis folgt; frühere Branch-/Merge-Angaben sind überholt.
 

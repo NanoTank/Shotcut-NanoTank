@@ -83,6 +83,16 @@ void speedzoomSelfTest(MainWindow *window)
             require(state().properties.value("zoom").toDouble() == 3.0, "undo zoom");
             window->undoStack()->redo();
             require(state().properties.value("zoom").toDouble() == 4.5, "redo zoom");
+            auto blur = widget->findChild<QDoubleSpinBox *>("speedZoomBlur");
+            require(blur && blur->value() == 60.0, "default motion blur");
+            blur->setValue(85.0);
+            require(QMetaObject::invokeMethod(blur, "editingFinished", Qt::DirectConnection),
+                    "edit blur");
+            require(state().properties.value("motion_blur").toDouble() == 0.85, "blur persisted");
+            window->undoStack()->undo();
+            require(state().properties.value("motion_blur").toDouble() == 0.6, "undo blur");
+            window->undoStack()->redo();
+            require(state().properties.value("motion_blur").toDouble() == 0.85, "redo blur");
             // Exercise real viewport clicks after scrolling, including layout changes
             // and command refreshes. A type change must not move the click target.
             auto panel = widget->findChild<QWidget *>("speedZoomPanel");
@@ -192,6 +202,8 @@ void speedzoomSelfTest(MainWindow *window)
                     require(state.properties.value("switch_point").toDouble() == 0.2,
                             "reopened native parameters");
                     require(state.properties.value("zoom").toDouble() == 4.5, "reopened zoom");
+                    require(state.properties.value("motion_blur").toDouble() == 0.85,
+                            "reopened blur");
                     QFile report(file + ".passed");
                     require(report.open(QIODevice::WriteOnly), "write test report");
                     report.write("PASS\n");

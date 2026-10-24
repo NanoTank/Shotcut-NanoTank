@@ -1,3 +1,80 @@
+# NanoTank Shotcut – SpeedZoom P2
+
+Stand: 24.10.2026. Branch `feature/speedzoom-p2`, Basis `main` nach Merge von
+PR #2 (`f67db69`). Checkout `~/Projekte/ShotcutNanoTank`. P1 wurde laut
+Kubuntu-Abnahme von NanoTank erfolgreich getestet. Kein eigener Merge/Release.
+
+## Implementiert
+
+- Nativer räumlicher radialer Motion Blur, 0–100 %, Standard 60 %, direkt im
+  bestehenden Videoübergang. Keine zusätzlichen Filter, Spuren oder Fenster.
+- Weiches Raised-Cosine-Fenster ungefähr ±20 % der gesamten Übergangsdauer um
+  den bestehenden diskreten Wechselindex. Endframes immer scharf; <=2 Frames
+  ohne Blur/Zoompeak. Zoomfaktor 1 hat keine Zoombewegung und bleibt scharf.
+- Acht bilineare Shutter-Samples direkt aus dem Quellbild, Alpha-gewichtete
+  Akkumulation, radiale Spuren nach außen für A und nach innen für B. Keine
+  Randauffüllung oder Quellpixeländerung. Nur ein Vollbild-Ausgabepuffer.
+- Blur 0 % durchläuft den unveränderten P1-Resampler. Pro Frame eingefrorene
+  Parameter sichern unabhängige Seeks und verzögerte Bildanforderungen.
+- Motion-Blur-Regler unter den bestehenden SpeedZoom-Parametern; reservierter
+  Panelplatz erhält Geometrie und Scrollposition der Übergangsliste.
+- Speicherung/Undo/Redo über die vorhandene Transition-State-Verarbeitung;
+  Videoausgabe-Backends und Audio-Transition unverändert.
+
+## Tatsächlich ausgeführte lokale Prüfungen
+
+- Vor Implementierung: P1-CTest 4/4 erfolgreich (1,21 s).
+- Vollständiger inkrementeller Build/Installation isoliert im Checkout.
+- P2-CTest 5/5 erfolgreich (1,40 s): eingefrorene echte P1-Referenz mit
+  bytegenauem Bildvergleich bei Blur 0; unabhängiger radialer Pixel-/Alpha-
+  Oracle, Rand-/Einpixeltests, Zoom 1/3/6/12, Blur 0/20/60/100 %, Wechselpunkte
+  25/50/75 %, kurze Übergänge, wechselnde Seeks, Parameter-Snapshots und
+  unveränderte Quellbilder. Zeitkurve zusätzlich bei Wechselpunkten 0/100 %.
+- Tatsächlicher Qt-Anwendungstest auf dem Host: Default 60 %, Änderung auf
+  85 %, Undo/Redo, stabile Liste, Trimmen von beiden Seiten, Wiederherstellung,
+  Vorschau starten/stoppen, Speichern/Öffnen und kompletter Timeline-Export:
+  erfolgreich (`build/p2-application.log`).
+- Gepinnte MLT-7.41-Testlaufzeit mit aktuellem Modul: gesamte P1-Exportmatrix
+  und 16 zusätzliche P2-Kombinationen bei 25/30/50/60 FPS erfolgreich,
+  einschließlich Richtung, Zeitfenster, scharfer Endpunkte und bytegleichem Audio
+  (`build/p2-package-render.log`). Noch kein Ersatz für vollständige P2-AppImage.
+- Valgrind für native Blur-Matrix: 0 Fehler, 0 Bytes verbleibend, 1694327
+  Allokationen/Freigaben, 8,43 s CPU-Zeit (`build/p2-valgrind.log`).
+- AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer auf dem Host:
+  erfolgreich ohne Meldung, 0,956 s CPU-Zeit (`build/p2-asan.log`).
+- Ein erster Build des erweiterten Zeittests scheiterte an einer unter `-Werror`
+  gemeldeten Integer-/fabs-Konvertierung. Expliziten Cast ergänzt; danach grün.
+
+## Optik und Performance
+
+Reproduzierbare Testsequenzen: `python3 extensions/tests/visual.py --bundle
+build/p1-runtime/usr/bin`. Die Laufzeit dort ist eine isolierte Testkopie mit
+aktuellem Modul, keine produktive Installation. Bewegte Testkarte A und andere
+Farbbalken B, Zoom 3, Blur 0/60/100 %. Videos und Vergleichsbild liegen unter
+`build/p2-visual/`. Das Vergleichsbild wurde tatsächlich visuell inspiziert:
+radiale Kantenspuren und mitlaufendes Zeitfenster sichtbar; der Wechsel zwischen
+stark verschiedenen Farbflächen bleibt auch bei 100 % deutlich erkennbar.
+Die Mitte hat keinen radialen Weg, große homogene Bereiche werden nicht
+angeglichen. Acht Samples können bei feinen kontrastreichen Details diskrete
+Spuren zeigen. Keine zusätzliche Überblendung implementiert. Künftige Optionen
+wären mehr/adaptive Samples (CPU-Kosten) oder eine ausdrücklich abzustimmende
+kurze Mischung beider Clips; das ist nicht Teil dieses Auftrags.
+
+Native Benchmarkmatrix: `build/local/extensions/extension_blur_image
+build/local/extensions --benchmark`. 540p/1080p/4K, 25/30/50/60 FPS, Blur
+0/60/100 %, jeweils eine Sekunde Transition, Zoom 3/Wechsel 50 %. RGBA-Eingang,
+kein Decoder/GPU/Audio. Ryzen 9 7950X, MLT-Slices (höchstens acht Zeilenaufträge).
+Erster Lauf: Wandzeit bei Blur ungefähr P1, CPU-Arbeit etwa Faktor 3–3,4;
+540p erfüllt sämtliche Framebudgets, 1080p wird bei 50/60 FPS bereits mit P1
+zu langsam, 4K ist hier auch ohne Blur nicht echtzeitfähig. Prozess-RSS-Peak
+über den gesamten Lauf 86984 KiB. Ein RGBA-Ausgabebuffer benötigt bei 1080p
+8294400 Bytes, bei 4K 33177600 Bytes; gegenüber P1 kein weiterer Bildpuffer,
+Snapshot und acht Samplekoordinaten sind klein. MLT verwendet seinen vorhandenen
+Workerpool; keine zusätzlichen eigenen Threads oder globalen Bildcaches.
+Weitere Decode-/Vorschau-Näherungsmessungen und AppImage-CI folgen unten.
+
+Historischer P1-/P0-Nachweis folgt; frühere Branch-/Merge-Angaben sind überholt.
+
 # NanoTank Shotcut – SpeedZoom P1
 
 Stand: 24.10.2026. Aktiver Branch `feature/speedzoom-p1`, auf Basis des gemergten

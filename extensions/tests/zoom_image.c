@@ -102,6 +102,7 @@ int main(int argc, char **argv)
     mlt_profile profile = mlt_profile_init("atsc_1080p_25");
     mlt_transition transition = mlt_factory_transition(profile, "speedzoom_transition", NULL);
     assert(transition);
+    mlt_properties_set_double(MLT_TRANSITION_PROPERTIES(transition), "motion_blur", 0);
     check_alpha(transition);
     clock_t start = clock();
     for (int count = 1; count <= 60; ++count) {

@@ -1,8 +1,8 @@
 # NanoTank-Erweiterungen
 
 Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.
-Aktuelle Entwicklungsphase: **SpeedZoom P1** (sichtbarer zentrierter Zoom, Faktor 1–12).
-Blur, zusätzliche Kurven und Presets folgen später.
+Aktuelle Entwicklungsphase: **SpeedZoom P2** (zentrierter Zoom mit radialem Motion Blur).
+Zusätzliche Kurven und Presets sind nicht implementiert.
 Der vorhandene Übergang wird über die normalen Übergangseigenschaften bedient;
 es gibt keinen zusätzlichen Filter-Workflow.
 
@@ -70,14 +70,16 @@ Nur eine gewünschte AppImage im Glob belassen oder den Dateinamen ausdrücklich
 angeben. Normaler Mount-/Desktopstart und die Bedienung mit eigenen Testclips
 sind zusätzliche lokale Abnahmeschritte.
 
-## Bedienung von P1
+## Bedienung von P2
 
 1. Zwei Clips auf derselben Videospur überlappen.
 2. Übergangsregion auswählen und ihre normalen Eigenschaften öffnen.
-3. **SpeedZoom** auswählen, Zoomfaktor und Wechselpunkt ändern.
+3. **SpeedZoom** auswählen, Zoomfaktor, Wechselpunkt und Motion Blur ändern.
 4. Bei Bedarf auf Dissolve, Cut oder einen vorhandenen Wipe zurückwechseln.
 
-P1 zoomt zum Bildwechsel hinein und danach wieder heraus. Der separate
+P2 zoomt zum Bildwechsel hinein und danach wieder heraus. Motion Blur (Standard
+60 %) wirkt ungefähr 20 % der Dauer vor und nach dem Wechsel. Bei 0 % ist das
+Bild pixelgenau P1; Zoomfaktor 1 bleibt scharf. Der separate
 Audioübergang bleibt bestehen. SpeedZoom wird im GPU-Modus oder bei fehlendem
 nativem Modul nicht zur Neuauswahl angeboten. Fehlende Module werden beim Öffnen
 eines entsprechenden Projekts als Fehler erkannt.
@@ -97,3 +99,18 @@ Releases mit Prüfsummen und Buildmanifest archivieren; Actions-Artefakte laufen
 
 Details: [Architektur](docs/ARCHITECTURE.md), [PR-Review](docs/PR1-REVIEW.md),
 [Entwicklungsstand](../STATUS.md).
+
+## P2-Zusatzprüfungen
+
+```bash
+# Reproduzierbare visuelle Sequenzen mit der extrahierten eigenen AppImage
+python3 extensions/tests/visual.py --bundle build/package-test/squashfs-root/usr/bin
+# Decode + Transition ohne GPU-/Desktopausgabe; zusätzliche HD-/4K-Exporte
+python3 extensions/tests/benchmark.py --bundle build/package-test/squashfs-root/usr/bin --exports
+# Reiner RGBA-Kernel, JSON-Zeilen mit CPU-, Wandzeit und Prozess-RSS
+build/local/extensions/extension_blur_image build/local/extensions --benchmark
+```
+
+Visuelle Testsequenzen und Vergleichsbild liegen unter `build/p2-visual/`.
+Ein stark abweichender Bildinhalt bleibt trotz Blur als Schnitt wahrnehmbar;
+es gibt keine implizite Überblendung. Konkrete Grenzen und Messwerte: `STATUS.md`.

@@ -43,8 +43,8 @@ for name, color, frequency in [('a', 'red', 440), ('b', 'blue', 880)]:
          f'sine=frequency={frequency}:sample_rate=48000:duration=2',
          '-c:v', 'ffv1', '-c:a', 'pcm_s16le', WORK / f'{name}.mkv'])
 
-def render(service, point, frames=25, zoom=3, fps=25):
-    tag = f'{service}-{point}-{frames}-{zoom}-{fps}'
+def render(service, point, frames=25, zoom=3, fps=25, blur=0):
+    tag = f'{service}-{point}-{frames}-{zoom}-{fps}-blur{blur}'
     mlt = ET.Element('mlt', producer='tractor')
     ET.SubElement(mlt, 'profile', frame_rate_num=str(fps), frame_rate_den='1',
                   width='160', height='90', progressive='1', sample_aspect_num='1',
@@ -60,7 +60,7 @@ def render(service, point, frames=25, zoom=3, fps=25):
     for kind in ['mix', service]:
         t = ET.SubElement(tractor, 'transition', **{'in': '0', 'out': str(frames-1)})
         props = {'a_track': '0', 'b_track': '1', 'mlt_service': kind}
-        props.update({'start': '-1', 'sum': '1'} if kind == 'mix' else {'switch_point': str(point), 'zoom': str(zoom)})
+        props.update({'start': '-1', 'sum': '1'} if kind == 'mix' else {'switch_point': str(point), 'zoom': str(zoom), 'motion_blur': str(blur)})
         for key, value in props.items():
             ET.SubElement(t, 'property', name=key).text = value
     path = WORK / f'{tag}.mlt'
@@ -142,3 +142,41 @@ for fps in [25,30,50,60]:
                         if abs(actual-expected)>6:
                             raise RuntimeError(f'Zoom export mismatch: {fps=} {point=} {zoom=} {n=} {actual=} {expected=}')
 print('PASS: patterned zoom export oracle at 25/30/50/60 FPS, asymmetric peaks and zoom 1/3/4.5/12')
+
+# P2 export oracle, sharing the P1 identity reference but independently integrating
+# radial shutter positions in source coordinates. Audio must remain byte-identical.
+blur_results = []
+for fps in [25,30,50,60]:
+    identity, _ = render('speedzoom_transition',0.5,13,1,fps,0)
+    for point, zoom, strength in [(0.25,1,1),(0.25,3,0.6),(0.5,6,1),(0.75,12,1)]:
+        sharp, sharp_audio = render('speedzoom_transition',point,13,zoom,fps,0)
+        blurred, blurred_audio = render('speedzoom_transition',point,13,zoom,fps,strength)
+        assert sharp_audio == blurred_audio, 'Blur changed mix audio'
+        peak = math.floor(point*12+0.5)
+        changed = 0
+        for n in range(13):
+            distance = abs(n-peak)/(0.2*12)
+            amount = 0 if n in [0,12] or distance>=1 else strength*(1+math.cos(math.pi*distance))/2
+            t = n/peak if n<=peak else (12-n)/(12-peak)
+            scale = 1+(zoom-1)*t*t
+            frame = slice(n*160*90*3,(n+1)*160*90*3)
+            if amount==0 or zoom==1:
+                assert sharp[frame] == blurred[frame], f'Blur outside window: {fps=} {n=}'
+                continue
+            changed += sharp[frame] != blurred[frame]
+            for y in range(5,85,13):
+                for x in range(5,155,17):
+                    for c in range(3):
+                        expected = 0
+                        for sample in range(8):
+                            reciprocal = min(1,(1+(1 if n<peak else -1)*amount*0.35*sample/7)/scale)
+                            sx=(x-79.5)*reciprocal+79.5; sy=(y-44.5)*reciprocal+44.5
+                            x0,y0=int(sx),int(sy);fx,fy=sx-x0,sy-y0
+                            expected += sum(identity[(yy*160+xx)*3+c]*weight
+                                for xx,yy,weight in [(x0,y0,(1-fx)*(1-fy)),(x0+1,y0,fx*(1-fy)),
+                                (x0,y0+1,(1-fx)*fy),(x0+1,y0+1,fx*fy)])/8
+                        assert abs(blurred[(n*160*90+y*160+x)*3+c]-expected)<=6, 'Radial export mismatch'
+        if zoom>1: assert changed>0, 'Blur has no visible pixel effect'
+        blur_results.append(dict(fps=fps,zoom=zoom,switch_point=point,motion_blur=strength))
+(WORK/'blur-results.json').write_text(json.dumps(blur_results,indent=2)+'\n')
+print('PASS: radial blur exports, direction/peak/window, exact sharp endpoints, unchanged audio at 25/30/50/60 FPS')

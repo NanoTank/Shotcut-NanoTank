@@ -171,3 +171,46 @@ Grenzen: RGBA8-Verarbeitung, kein zusätzlicher HDR-/10-Bit-Erhalt, CPU-Resampli
 keine Echtzeitgarantie für 4K/60. Ein-/Zwei-Frame-Übergänge können keinen separaten
 Zoompeak zwischen unvergrößerten Endpunkten darstellen. Blur/Presets/weitere Kurven
 sind ausdrücklich nicht Bestandteil von P1.
+
+## SpeedZoom P2: räumlicher radialer Motion Blur
+
+`motion_blur` ist eine normalisierte Transition-Property (0–1, Standard 0,6).
+Die bestehende State-/XML-/Undo-Verarbeitung trägt sie ohne separaten Sonderpfad.
+Auch alte Projekte ohne diese Property erhalten den neuen Dienststandard 0,6;
+für das bisherige P1-Bild ausdrücklich Motion Blur 0 % setzen. Zoom- und
+Wechselpunktdefinitionen bleiben unverändert. Das UI zeigt nur diesen einen
+zusätzlichen Parameter unter den vorhandenen Parametern im reservierten Panel.
+
+Für N>=3: Peak k wie P1; `d = abs(n-k)/(0.2*(N-1))`.
+Bei d<1: `intensity = amount*(1+cos(pi*d))/2`, sonst 0. Endframes haben unabhängig
+von asymmetrischen/clampenden Peaks immer 0. Bei N<=2 gibt es keinen Blur;
+Zoom 1 bleibt ebenfalls ohne Motion Blur, weil keine Zoombewegung stattfindet.
+Das Fenster ist relativ zur gesamten Dauer, nicht separat auf A/B normiert;
+an den Grenzen wird es abgeschnitten, der jeweilige Endframe bleibt scharf.
+
+Blur 0 und Frames außerhalb des Fensters benutzen exakt den unveränderten
+P1-Double-Resampler. Die Tests kompilieren eine eingefrorene P1-Implementierung
+nur als Referenz und vergleichen deren Ausgabe bytegenau auf zufälligen RGBA-
+Mustern einschließlich Alpha. Sie ist kein zweiter produktiver Dienst.
+
+Im Fenster werden acht gleich gewichtete bilineare Samples direkt aus dem
+Quellbild akkumuliert. Für Sample j=0..7 ist der radiale Quellkoordinatenfaktor
+`min(1, (1 +/- 0.35*intensity*j/7)/scale)`: plus für ausgehendes A (sichtbare
+Spuren nach außen), minus für eingehendes B (Spuren nach innen). Die Integration
+stellt vergangene Zoompositionen räumlich nach; sie liest keine früheren Frames
+und mischt A/B nicht. Alle Faktoren liegen zwischen 0 und 1 und benötigen daher
+keine schwarzen/transparenten Randpixel. Pixelzentrum bleibt P1.
+
+Der Blur akkumuliert in Float mit Alpha multiplizierte RGB-Werte und dividiert
+abschließend durch das Gesamtalpha. Damit tragen unsichtbare RGB-Farben nicht
+zu dunklen/farbigen Säumen bei. Pro Frame genau ein Vollbild-Ausgabepuffer wie
+P1, kein Blur-Zwischenbild. Parameter einschließlich Richtung werden beim
+`process()` eingefroren. Bis zu acht MLT-Slice-Aufträge schreiben disjunkte
+Zeilen; die Sample-Reihenfolge ist fest und unabhängig von Scheduling/Seek.
+Kleine Bilder unter 128 Zeilen laufen direkt ohne Slice-Aufruf. Keine eigenen
+Threads, kein neuer globaler Cache. `MLT_SLICES_COUNT` bleibt eine MLT-Einstellung.
+
+Die Methode kann den harten Schnitt bei stark verschiedenem Zentrum oder großen
+homogenen Farbflächen nicht unsichtbar machen. Acht Samples begrenzen CPU-Kosten,
+können aber diskrete Spuren erzeugen. Keine zusätzliche Überblendung, Kurvenwahl,
+Presets oder weitere Transitionen. RGBA8-/CPU-Grenzen von P1 bleiben bestehen.

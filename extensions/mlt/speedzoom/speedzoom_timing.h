@@ -52,4 +52,23 @@ static inline double speedzoom_scale(
     // Quadratic acceleration into the cut, deceleration out of it.
     return 1.0 + (zoom - 1.0) * t * t;
 }
+// Raised cosine in a duration-relative window; endpoints always stay sharp.
+static inline double speedzoom_blur(
+    int64_t position, int64_t in, int64_t out, double point, double amount)
+{
+    if (!isfinite(amount))
+        amount = 0.6;
+    amount = fmax(0.0, fmin(1.0, amount));
+    if (out - in < 2 || position <= in || position >= out || amount == 0.0)
+        return 0.0;
+    int64_t peak = (int64_t) floor(speedzoom_normalize_switch_point(point) * (out - in) + 0.5);
+    if (peak < 1)
+        peak = 1;
+    if (peak > out - in - 1)
+        peak = out - in - 1;
+    const double distance = fabs((double) (position - in - peak)) / (0.2 * (out - in));
+    if (distance >= 1.0)
+        return 0.0;
+    return amount * (0.5 + 0.5 * cos(3.14159265358979323846 * distance));
+}
 #endif

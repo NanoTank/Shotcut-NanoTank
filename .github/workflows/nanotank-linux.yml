@@ -47,6 +47,8 @@ jobs:
           build/package-test/squashfs-root/usr/bin/ffmpeg -version | tee build/package-ffmpeg.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-render-test.log
           python3 extensions/tests/application.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-application-test.log
+      - name: Generate radial blur visual review sequences
+        run: python3 extensions/tests/visual.py --bundle build/package-test/squashfs-root/usr/bin > build/package-visual-test.log 2>&1
       - name: Upload tested review artifact (no automatic release)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -66,6 +68,9 @@ jobs:
             appimage-build.log
             build/sdk/Testing/Temporary/LastTest.log
             build/render-package/results.json
+            build/render-package/blur-results.json
+            build/p2-visual/*.mp4
+            build/p2-visual/comparison.png
             build/package-*.log
             appdata/application-test-*/application.log
             appdata/application-test-*/shotcut-log.txt

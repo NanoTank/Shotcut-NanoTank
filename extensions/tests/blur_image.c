@@ -1,0 +1,247 @@
+/* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
+#include "speedzoom_timing.h"
+#include <assert.h>
+#include <framework/mlt.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <time.h>
+void *speedzoom_p1_create(mlt_profile, mlt_service_type, const char *, const void *);
+
+static uint8_t *render(mlt_transition transition,
+                       uint8_t *a,
+                       uint8_t *b,
+                       int w,
+                       int h,
+                       int n,
+                       int count,
+                       double point,
+                       double zoom,
+                       double blur)
+{
+    mlt_properties props = MLT_TRANSITION_PROPERTIES(transition);
+    mlt_properties_set_double(props, "zoom", zoom);
+    mlt_properties_set_double(props, "switch_point", point);
+    mlt_properties_set_double(props, "motion_blur", blur);
+    mlt_transition_set_in_and_out(transition, 0, count - 1);
+    mlt_frame frames[2] = {mlt_frame_init(NULL), mlt_frame_init(NULL)};
+    for (int i = 0; i < 2; ++i) {
+        mlt_properties p = MLT_FRAME_PROPERTIES(frames[i]);
+        mlt_properties_set_int(p, "format", mlt_image_rgba);
+        mlt_properties_set_int(p, "width", w);
+        mlt_properties_set_int(p, "height", h);
+        mlt_frame_set_position(frames[i], n);
+        mlt_frame_set_image(frames[i], i ? b : a, w * h * 4, NULL);
+    }
+    mlt_frame frame = mlt_transition_process(transition, frames[0], frames[1]);
+    mlt_properties_set_double(props, "zoom", 1);
+    mlt_properties_set_double(props, "motion_blur", 0);
+    uint8_t *image = NULL;
+    mlt_image_format format = mlt_image_rgba;
+    int width = w, height = h;
+    assert(!mlt_frame_get_image(frame, &image, &format, &width, &height, 0));
+    assert(width == w && height == h && format == mlt_image_rgba);
+    uint8_t *result = malloc(w * h * 4);
+    assert(result);
+    memcpy(result, image, w * h * 4);
+    uint8_t *again = NULL;
+    assert(!mlt_frame_get_image(frame, &again, &format, &width, &height, 0));
+    assert(again == image);
+    mlt_frame_close(frames[0]);
+    mlt_frame_close(frames[1]);
+    return result;
+}
+static void oracle(const uint8_t *source,
+                   const uint8_t *actual,
+                   int w,
+                   int h,
+                   double scale,
+                   double amount,
+                   int outgoing)
+{
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            double alpha = 0, color[3] = {0, 0, 0};
+            for (int sample = 0; sample < 8; ++sample) {
+                double reciprocal
+                    = fmin(1.0, (1 + (outgoing ? 1 : -1) * amount * 0.35 * sample / 7) / scale);
+                double sx = (x - (w - 1) * 0.5) * reciprocal + (w - 1) * 0.5;
+                double sy = (y - (h - 1) * 0.5) * reciprocal + (h - 1) * 0.5;
+                int x0 = (int) sx, y0 = (int) sy;
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx) {
+                        int xx = x0 + dx < w ? x0 + dx : x0, yy = y0 + dy < h ? y0 + dy : y0;
+                        double weight = (dx ? sx - x0 : 1 - sx + x0) * (dy ? sy - y0 : 1 - sy + y0);
+                        const uint8_t *p = source + 4 * (yy * w + xx);
+                        alpha += weight * p[3];
+                        for (int c = 0; c < 3; ++c)
+                            color[c] += weight * p[3] * p[c];
+                    }
+            }
+            const uint8_t *p = actual + 4 * (y * w + x);
+            assert(fabs(p[3] - alpha / 8) < 0.501);
+            for (int c = 0; c < 3; ++c)
+                assert(fabs(p[c] - (alpha > 0 ? color[c] / alpha : 0)) < 0.502);
+        }
+}
+static void test(mlt_transition current, mlt_transition p1, int w, int h)
+{
+    int size = w * h * 4;
+    uint8_t *a = malloc(size), *b = malloc(size), *saved = malloc(size * 2);
+    assert(a && b && saved);
+    for (int i = 0; i < size / 4; ++i) {
+        a[4 * i] = (i * 47) % 256;
+        a[4 * i + 1] = (i * 7) % 256;
+        a[4 * i + 2] = 0;
+        a[4 * i + 3] = i % 3 ? 255 : 0;
+        b[4 * i] = 0;
+        b[4 * i + 1] = (i * 13) % 256;
+        b[4 * i + 2] = (i * 37) % 256;
+        b[4 * i + 3] = i % 5 ? 255 : 0;
+    }
+    memcpy(saved, a, size);
+    memcpy(saved + size, b, size);
+    for (int count = 1; count <= 60; ++count) {
+        if (h > 128 && count != 7)
+            continue;
+        if (count > 3 && count != 7 && count != 25 && count != 30 && count != 50 && count != 60)
+            continue;
+        for (int pct = 25; pct <= 75; pct += 25)
+            for (int z = 1; z <= 12; z += (z == 1 ? 2 : z == 3 ? 3 : 6)) {
+                for (int strength = 0; strength <= 100; strength += (strength == 0    ? 20
+                                                                     : strength == 20 ? 40
+                                                                                      : 40)) {
+                    for (int i = 0; i < count; ++i) {
+                        int n = (17 * i) % count;
+                        double point = pct / 100.0, blur = strength / 100.0;
+                        uint8_t *actual = render(current, a, b, w, h, n, count, point, z, blur);
+                        double scale = speedzoom_scale(n, 0, count - 1, point, z);
+                        double amount = speedzoom_blur(n, 0, count - 1, point, blur);
+                        if (amount == 0 || scale == 1) {
+                            uint8_t *reference = render(p1, a, b, w, h, n, count, point, z, 0);
+                            assert(!memcmp(actual, reference, size));
+                            free(reference);
+                        } else {
+                            int use_b = speedzoom_use_b_frame(n, 0, count - 1, point);
+                            oracle(use_b ? b : a, actual, w, h, scale, amount, !use_b);
+                        }
+                        free(actual);
+                    }
+                }
+            }
+    }
+    assert(!memcmp(a, saved, size) && !memcmp(b, saved + size, size));
+    free(a);
+    free(b);
+    free(saved);
+}
+static void benchmark(mlt_transition transition, int w, int h, int fps, double blur)
+{
+    uint8_t *source = malloc(w * h * 4);
+    assert(source);
+    for (int i = 0; i < w * h; ++i) {
+        source[4 * i] = (i * 47) % 256;
+        source[4 * i + 1] = (i * 13) % 256;
+        source[4 * i + 2] = (i * 7) % 256;
+        source[4 * i + 3] = 255;
+    }
+    mlt_properties props = MLT_TRANSITION_PROPERTIES(transition);
+    mlt_properties_set_double(props, "motion_blur", blur);
+    mlt_properties_set_double(props, "zoom", 3);
+    mlt_properties_set_double(props, "switch_point", 0.5);
+    mlt_transition_set_in_and_out(transition, 0, fps - 1);
+    struct timespec begin, end, start, stop;
+    double maximum = 0;
+    int late = 0;
+    clock_t cpu = clock();
+    clock_gettime(CLOCK_MONOTONIC, &begin);
+    for (int n = 0; n < fps; ++n) {
+        mlt_frame a = mlt_frame_init(NULL), b = mlt_frame_init(NULL);
+        for (int f = 0; f < 2; ++f) {
+            mlt_frame frame = f ? b : a;
+            mlt_properties p = MLT_FRAME_PROPERTIES(frame);
+            mlt_properties_set_int(p, "format", mlt_image_rgba);
+            mlt_properties_set_int(p, "width", w);
+            mlt_properties_set_int(p, "height", h);
+            mlt_frame_set_image(frame, source, w * h * 4, NULL);
+            mlt_frame_set_position(frame, n);
+        }
+        clock_gettime(CLOCK_MONOTONIC, &start);
+        mlt_frame frame = mlt_transition_process(transition, a, b);
+        uint8_t *image = NULL;
+        int width = w, height = h;
+        mlt_image_format format = mlt_image_rgba;
+        assert(!mlt_frame_get_image(frame, &image, &format, &width, &height, 0));
+        clock_gettime(CLOCK_MONOTONIC, &stop);
+        double elapsed = stop.tv_sec - start.tv_sec + (stop.tv_nsec - start.tv_nsec) / 1e9;
+        if (elapsed > maximum)
+            maximum = elapsed;
+        if (elapsed > 1.0 / fps)
+            ++late;
+        mlt_frame_close(a);
+        mlt_frame_close(b);
+    }
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    printf("{\"width\":%d,\"height\":%d,\"fps\":%d,\"blur\":%.1f,\"wall_seconds\":%.6f,"
+           "\"cpu_seconds\":%.6f,\"peak_frame_ms\":%.3f,\"missed_frame_deadlines\":%d,\"process_"
+           "peak_rss_kib\":%ld}\n",
+           w,
+           h,
+           fps,
+           blur,
+           end.tv_sec - begin.tv_sec + (end.tv_nsec - begin.tv_nsec) / 1e9,
+           (double) (clock() - cpu) / CLOCKS_PER_SEC,
+           maximum * 1000,
+           late,
+           usage.ru_maxrss);
+    fflush(stdout);
+    free(source);
+}
+
+int main(int argc, char **argv)
+{
+    assert((argc == 2 || argc == 3) && mlt_factory_init(argv[1]));
+    mlt_profile profile = mlt_profile_init("atsc_1080p_25");
+    mlt_transition current = mlt_factory_transition(profile, "speedzoom_transition", NULL);
+    mlt_transition p1 = speedzoom_p1_create(profile, mlt_service_transition_type, NULL, NULL);
+    assert(current && p1);
+    assert(mlt_properties_get_double(MLT_TRANSITION_PROPERTIES(current), "motion_blur") == 0.6);
+    if (argc == 3) {
+        for (int res = 0; res < 3; ++res)
+            for (int fps = 25; fps <= 60; ++fps) {
+                if (fps != 25 && fps != 30 && fps != 50 && fps != 60)
+                    continue;
+                for (int strength = 0; strength <= 100; strength += (strength == 0 ? 60 : 40))
+                    benchmark(current,
+                              res == 0   ? 960
+                              : res == 1 ? 1920
+                                         : 3840,
+                              res == 0   ? 540
+                              : res == 1 ? 1080
+                                         : 2160,
+                              fps,
+                              strength / 100.0);
+            }
+        mlt_transition_close(current);
+        mlt_transition_close(p1);
+        mlt_profile_close(profile);
+        mlt_factory_close();
+        return 0;
+    }
+    clock_t start = clock();
+    test(current, p1, 19, 11);
+    test(current, p1, 1, 3);
+    // Compare threaded and serial kernels on identical top-left pixels with a
+    // complete independent oracle, including both alpha and image boundaries.
+    test(current, p1, 3, 129);
+    printf(
+        "PASS: frozen P1 exact, radial/alpha oracle, strength/zoom/peak/seek matrix; CPU %.3fs\n",
+        (double) (clock() - start) / CLOCKS_PER_SEC);
+    mlt_transition_close(current);
+    mlt_transition_close(p1);
+    mlt_profile_close(profile);
+    mlt_factory_close();
+}

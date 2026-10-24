@@ -1,21 +1,32 @@
-# SpeedZoom P1 – aktueller Einstieg (24.10.2026)
+# SpeedZoom P2 – aktueller Einstieg (24.10.2026)
 
-Checkout `~/Projekte/ShotcutNanoTank`, Branch `feature/speedzoom-p1`, Basis
-`main` nach Merge von PR #1 (`5560c98`). Native Bildtransformation und UI sind
-implementiert. `STATUS.md` und den P1-Abschnitt in `ARCHITECTURE.md` lesen.
-Lokaler Build ist nach Umzug neu konfiguriert; archivierte `*-before-move`-Caches
-nicht wiederverwenden. SDK-Pfade `/work` sind absichtlich containerbezogen.
+Checkout `~/Projekte/ShotcutNanoTank`, Branch `feature/speedzoom-p2`, Basis
+`main` nach Merge von PR #2 (`f67db69`). P1 wurde von NanoTank unter Kubuntu
+abgenommen. P2 fügt nur radialen Motion Blur hinzu; keine Kurven/Presets/Blend.
+`STATUS.md` und die P2-Architektur lesen; sie enthalten Ergebnisse und Grenzen.
 
-P1-Tests: `ctest --test-dir build/local --output-on-failure`,
-`python3 extensions/tests/render.py`, `python3 extensions/tests/application.py`.
-Qt-Test außerhalb restriktiver Sandbox mit isolierten Appdaten ausführen.
-Valgrind-Pixeltest: `valgrind --error-exitcode=99 --leak-check=full
-build/local/extensions/extension_zoom_image build/local/extensions`.
-Keine produktive Installation oder deren Einstellungen verändern.
+- Native P1-/P2-Tests: `ctest --test-dir build/local --output-on-failure`.
+- Blur-off ist bytegleich zur eingefrorenen P1-Referenz in `tests/reference_p1.c`.
+- `python3 extensions/tests/render.py` bzw. mit `--bundle` für das Paket:
+  P1-Oracle plus P2-Fenster/Richtung/Audio bei allen vier FPS.
+- Qt-Anwendungstest mit isolierten Daten außerhalb restriktiver Sandbox:
+  `python3 extensions/tests/application.py` (oder `--appdir`).
+- `visual.py --bundle ...` erzeugt Videos/Storyboard, `benchmark.py --bundle ...
+  --exports` misst Decode+Transition und exportiert kurze HD-/4K-Fälle.
+- Reiner Kernel: `build/local/extensions/extension_blur_image
+  build/local/extensions --benchmark`; JSON-Zeilen, keine Echtzeitgarantie.
+- Valgrind: `valgrind --error-exitcode=99 --leak-check=full
+  build/local/extensions/extension_blur_image build/local/extensions`.
 
-AppImage-CI vollständig bis zum Testartefakt verfolgen. Kein Merge/Release.
-Identität für Autor UND Committer: NanoTank mit der festgelegten Noreply-Adresse.
-Historische P0-Hinweise folgen; Merge-/Branch-/Pfadangaben darin sind überholt.
+Blur 0 % erhält exakt P1. Dienststandard 60 % gilt auch beim Öffnen alter Projekte
+ohne Property. Zoom 1 und <=2 Frames bleiben scharf. Bei stark verschiedenen
+Inhalten bleibt der harte Schnitt sichtbar; keine Mischung ohne Abstimmung.
+Neue Videoausgabe und produktive Installation/Einstellungen nicht verändern.
+Alte `*-before-move`-Buildcaches nicht benutzen; SDK `/work` ist beabsichtigt.
+AppImage-CI bis zum getesteten Artefakt verfolgen; aktuelle Links in `STATUS.md`.
+Commits nur als NanoTank mit Noreply-Adresse; kein Merge/Release.
+
+Historische P0-Hinweise darunter sind hinsichtlich Branch/Merge/Phase überholt.
 
 # Wiederaufnahme einer Codex-/ChatGPT-Sitzung
 

@@ -4,6 +4,69 @@
 #include <stdio.h>
 /* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
 
+typedef struct
+{
+    double scale, blur;
+    int outgoing;
+} animation;
+
+typedef struct
+{
+    const uint8_t *source;
+    uint8_t *output;
+    int width, height;
+    float reciprocal[8];
+} blur_job;
+
+// Eight bounded shutter samples, fused with zoom. Disjoint row slices share only
+// immutable input; accumulation order is fixed, independent of worker scheduling.
+static int render_blur(int id, int index, int jobs, void *cookie)
+{
+    (void) id;
+    const blur_job *job = cookie;
+    int start;
+    int count = mlt_slices_size_slice(jobs, index, job->height, &start);
+    const float cx = (job->width - 1) * 0.5f, cy = (job->height - 1) * 0.5f;
+    for (int y = start; y < start + count; ++y) {
+        float sy[8], fy[8];
+        int row0[8], row1[8];
+        for (int sample = 0; sample < 8; ++sample) {
+            sy[sample] = (y - cy) * job->reciprocal[sample] + cy;
+            int y0 = (int) sy[sample];
+            row0[sample] = y0 * job->width;
+            row1[sample] = (y0 + 1 < job->height ? y0 + 1 : y0) * job->width;
+            fy[sample] = sy[sample] - y0;
+        }
+        for (int x = 0; x < job->width; ++x) {
+            float alpha = 0.0f, colors[3] = {0, 0, 0};
+            for (int sample = 0; sample < 8; ++sample) {
+                float sx = (x - cx) * job->reciprocal[sample] + cx;
+                int x0 = (int) sx, x1 = x0 + 1 < job->width ? x0 + 1 : x0;
+                float fx = sx - x0;
+                const uint8_t *p[4] = {job->source + 4 * (row0[sample] + x0),
+                                       job->source + 4 * (row0[sample] + x1),
+                                       job->source + 4 * (row1[sample] + x0),
+                                       job->source + 4 * (row1[sample] + x1)};
+                float weights[4] = {(1 - fx) * (1 - fy[sample]),
+                                    fx * (1 - fy[sample]),
+                                    (1 - fx) * fy[sample],
+                                    fx * fy[sample]};
+                for (int i = 0; i < 4; ++i) {
+                    float a = weights[i] * p[i][3];
+                    alpha += a;
+                    for (int c = 0; c < 3; ++c)
+                        colors[c] += a * p[i][c];
+                }
+            }
+            uint8_t *dst = job->output + 4 * (y * job->width + x);
+            for (int c = 0; c < 3; ++c)
+                dst[c] = alpha > 0 ? (uint8_t) fminf(255.0f, colors[c] / alpha + 0.5f) : 0;
+            dst[3] = (uint8_t) fminf(255.0f, alpha / 8.0f + 0.5f);
+        }
+    }
+    return 0;
+}
+
 static int get_image(mlt_frame frame,
                      uint8_t **image,
                      mlt_image_format *format,
@@ -12,8 +75,8 @@ static int get_image(mlt_frame frame,
                      int writable)
 {
     (void) writable;
-    double *stored = mlt_frame_pop_service(frame);
-    const double scale = *stored;
+    const animation *stored = mlt_frame_pop_service(frame);
+    const double scale = stored->scale;
     *format = mlt_image_rgba;
     int error = mlt_frame_get_image(frame, image, format, width, height, 0);
     if (error)
@@ -25,31 +88,46 @@ static int get_image(mlt_frame frame,
     uint8_t *output = mlt_pool_alloc(size);
     if (!output)
         return 1;
-    // MLT's packed RGBA contract has width * 4 stride; conversion is owned by MLT.
-    // Interpolate premultiplied colors to avoid fringes around transparent pixels.
-    for (int y = 0; y < *height; ++y) {
-        double sy = (y - (*height - 1) * 0.5) / scale + (*height - 1) * 0.5;
-        int y0 = (int) sy, y1 = y0 + 1 < *height ? y0 + 1 : y0;
-        double fy = sy - y0;
-        for (int x = 0; x < *width; ++x) {
-            double sx = (x - (*width - 1) * 0.5) / scale + (*width - 1) * 0.5;
-            int x0 = (int) sx, x1 = x0 + 1 < *width ? x0 + 1 : x0;
-            double fx = sx - x0;
-            const uint8_t *p[4] = {*image + 4 * (y0 * *width + x0),
-                                   *image + 4 * (y0 * *width + x1),
-                                   *image + 4 * (y1 * *width + x0),
-                                   *image + 4 * (y1 * *width + x1)};
-            double weights[4] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
-            double alpha = 0.0, colors[3] = {0, 0, 0};
-            for (int i = 0; i < 4; ++i) {
-                alpha += weights[i] * p[i][3];
+    if (stored->blur > 0.0) {
+        blur_job job = {*image, output, *width, *height, {0}};
+        for (int sample = 0; sample < 8; ++sample) {
+            double shutter = stored->blur * 0.35 * sample / 7.0;
+            // Zoom-in trails point outward, zoom-out trails inward. Never sample
+            // outside the source: even zooms close to 1 keep valid edge pixels.
+            job.reciprocal[sample] = fmin(1.0,
+                                          (1.0 + (stored->outgoing ? shutter : -shutter)) / scale);
+        }
+        if (*height < 128)
+            render_blur(0, 0, 1, &job);
+        else
+            mlt_slices_run_normal(8, render_blur, &job);
+    } else {
+        // MLT's packed RGBA contract has width * 4 stride; conversion is owned by MLT.
+        // Interpolate premultiplied colors to avoid fringes around transparent pixels.
+        for (int y = 0; y < *height; ++y) {
+            double sy = (y - (*height - 1) * 0.5) / scale + (*height - 1) * 0.5;
+            int y0 = (int) sy, y1 = y0 + 1 < *height ? y0 + 1 : y0;
+            double fy = sy - y0;
+            for (int x = 0; x < *width; ++x) {
+                double sx = (x - (*width - 1) * 0.5) / scale + (*width - 1) * 0.5;
+                int x0 = (int) sx, x1 = x0 + 1 < *width ? x0 + 1 : x0;
+                double fx = sx - x0;
+                const uint8_t *p[4] = {*image + 4 * (y0 * *width + x0),
+                                       *image + 4 * (y0 * *width + x1),
+                                       *image + 4 * (y1 * *width + x0),
+                                       *image + 4 * (y1 * *width + x1)};
+                double weights[4] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
+                double alpha = 0.0, colors[3] = {0, 0, 0};
+                for (int i = 0; i < 4; ++i) {
+                    alpha += weights[i] * p[i][3];
+                    for (int c = 0; c < 3; ++c)
+                        colors[c] += weights[i] * p[i][3] * p[i][c];
+                }
+                uint8_t *dst = output + 4 * (y * *width + x);
                 for (int c = 0; c < 3; ++c)
-                    colors[c] += weights[i] * p[i][3] * p[i][c];
+                    dst[c] = alpha > 0 ? (uint8_t) (colors[c] / alpha + 0.5) : 0;
+                dst[3] = (uint8_t) (alpha + 0.5);
             }
-            uint8_t *dst = output + 4 * (y * *width + x);
-            for (int c = 0; c < 3; ++c)
-                dst[c] = alpha > 0 ? (uint8_t) (colors[c] / alpha + 0.5) : 0;
-            dst[3] = (uint8_t) (alpha + 0.5);
         }
     }
     mlt_frame_set_image(frame, output, size, mlt_pool_release);
@@ -67,15 +145,21 @@ static mlt_frame process(mlt_transition transition, mlt_frame a_frame, mlt_frame
     double scale
         = speedzoom_scale(position, in, out, point, mlt_properties_get_double(properties, "zoom"));
     if (scale > 1.0) {
-        double *snapshot = mlt_pool_alloc(sizeof(double));
+        animation *snapshot = mlt_pool_alloc(sizeof(animation));
         if (snapshot) {
-            *snapshot = scale;
+            snapshot->scale = scale;
+            snapshot->blur = speedzoom_blur(position,
+                                            in,
+                                            out,
+                                            point,
+                                            mlt_properties_get_double(properties, "motion_blur"));
+            snapshot->outgoing = selected == a_frame;
             char key[64];
             snprintf(key, sizeof(key), "_speedzoom_scale_%p", (void *) snapshot);
             mlt_properties_set_data(MLT_FRAME_PROPERTIES(selected),
                                     key,
                                     snapshot,
-                                    sizeof(double),
+                                    sizeof(animation),
                                     mlt_pool_release,
                                     NULL);
             mlt_frame_push_service(selected, snapshot);
@@ -102,5 +186,6 @@ void *speedzoom_transition_create(mlt_profile profile,
     mlt_properties_set_double(properties, "switch_point", 0.5);
     mlt_properties_set_int(properties, "speedzoom_version", 1);
     mlt_properties_set_double(properties, "zoom", 3.0);
+    mlt_properties_set_double(properties, "motion_blur", 0.6);
     return transition;
 }

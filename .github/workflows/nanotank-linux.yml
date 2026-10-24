@@ -37,8 +37,8 @@ jobs:
       - name: Install host libraries required by the portable runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libva2 libva-drm2 libva-x11-2 libopengl0
-          dpkg-query -W libva2 libva-drm2 libva-x11-2 libopengl0 > build/package-host-libraries.log
+          sudo apt-get install -y --no-install-recommends libva2 libva-drm2 libva-x11-2 libopengl0 libegl1 libgl1 libglx0
+          dpkg-query -W libva2 libva-drm2 libva-x11-2 libopengl0 libegl1 libgl1 libglx0 > build/package-host-libraries.log
       - name: Test the packaged runtime and actual Qt application
         env:
           QT_QPA_PLATFORM: offscreen

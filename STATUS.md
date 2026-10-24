@@ -142,3 +142,7 @@ gebündelten Bibliotheken bleiben über den Runtime-Hash festgelegt.
 Der Folgelauf bestand alle 25 Video-/Audio-Renderfälle mit dem gebündelten
 FFmpeg. Der Qt-Start zeigte zusätzlich die fehlende Host-Bibliothek
 `libOpenGL.so.0`; `libopengl0` ist nun ebenfalls explizite Runner-Abhängigkeit.
+
+Die Prüfung der gepackten Qt-Anwendung zeigte außerdem den Bedarf an EGL.
+Die expliziten Grafik-Loader-Pakete im Runner umfassen jetzt `libopengl0`,
+`libegl1`, `libgl1` und `libglx0`; ihr Bedarf wurde am gepackten Binary geprüft.

@@ -15,11 +15,11 @@ Checkout: `~/Projekte/ShotcutNanoTank`. `main`/`master` werden nicht verändert.
 - Lokaler Build nach Verzeichnisumzug neu konfiguriert; alte lokale und Plain-
   Buildcaches unter `build/*-before-move` archiviert. SDK verwendet weiter `/work`
   im Container. SDK-Overlay neu erzeugt; aktive Skripte enthalten keinen alten Pfad.
-- Lokaler vollständiger Build und CTest: 4/4 erfolgreich, 0,99 s.
+- Lokaler vollständiger Build und CTest: zuletzt 4/4 erfolgreich, 1,22 s.
   Pixeltests: ganze Bilder, Faktoren 1/3/12, Wechselpunkte 0/25/50/75/100,
   kurze Übergänge und Seek-Reihenfolgen; HD/4K bei 25/30/50/60-Zeitbasen.
 - Valgrind für native Pixel-/Alpha-Tests: 0 Fehler, 0 Bytes verbleibend,
-  137078 Allokationen/Freigaben; 26,01 s instrumentierte CPU-Zeit.
+  137078 Allokationen/Freigaben; zuletzt 26,91 s instrumentierte CPU-Zeit.
 - Tatsächlicher Qt-Anwendungstest auf dem Host erfolgreich: Zoom 4,5,
   Undo/Redo, Geometrie der Liste, Trimmen von beiden Seiten, Wiederherstellung,
   Vorschau, Speichern/Öffnen und kompletter 75-Frame-Export.
@@ -41,9 +41,58 @@ weiterhin sporadische Kurzexport-Timeouts, auch mit synchronem Consumer,
 einem Decoder-Thread und direkter Logdatei; dieselben Fälle bestehen mit der
 gepinnten MLT-7.41-Laufzeit. Die Ursache im Host wurde nicht abschließend geklärt.
 
-PR: [#2](https://github.com/NanoTank/shotcut/pull/2), zunächst Entwurf bis zur
-vollständigen AppImage-CI. Erster Formatcheck meldete einen Zeilenumbruchfehler;
-korrigiert. AppImage-Nachweis wird nach Abschluss ergänzt.
+Weitere tatsächlich ausgeführte P1-Prüfungen:
+
+- AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer auf dem Host:
+  erfolgreich, keine Meldung, 3,84 s CPU-Zeit; `build/p1-asan-host.log`.
+  LeakSanitizer unter der Sandbox konnte wegen Tracing nicht arbeiten und wurde
+  dort ausdrücklich nicht als bestanden gewertet.
+- Abschließender Pixeltest verändert den Transition-Parameter nach `process()`,
+  vor der Bildanforderung: das bereits erzeugte Bild behält seinen Snapshot.
+  Beide Quellbilder werden vollständig auf unveränderte Pixel geprüft.
+- Acht zusätzliche tatsächliche HD-/4K-Exporte mit MLT 7.41, je fünf Frames,
+  Faktor 12, Wechsel 50 %, bei 25/30/50/60 FPS: erfolgreich. Zusätzlich je ein
+  Identitätsexport gleicher Auflösung. FFV1/BGRA, dekodierte Bildstichproben
+  gegen zentriert transformierte RGB-Referenz; maximal 1,31/255 Kanalabweichung.
+  Fünf Frames: 1080p 0,31–0,36 s, 4K 0,97–1,02 s. Kurze synthetische Messung,
+  keine Echtzeitgarantie und kein Langzeittest. Resultate:
+  `build/p1-highres/results.json`, `build/p1-highres-rgb.log`.
+- Ein erster HD-Vergleich gegen eine niedrig aufgelöste YUV-Referenz überschritt
+  die Toleranz (8,47/255). Dieser Vergleich enthielt zusätzliche Skalierungs-/
+  Farbumwandlungen und wurde durch Referenzen gleicher Auflösung mit verlustlosem
+  RGB ersetzt. Der fehlgeschlagene Erstversuch ist `build/p1-highres.log`.
+- Codeformatprüfung und zusätzlicher GitHub-Linux-Build für `daaddf3` erfolgreich.
+
+## Erfolgreicher P1-AppImage-Nachweis
+
+PR: [#2](https://github.com/NanoTank/shotcut/pull/2), zur Review, nicht gemergt.
+Vollständiger erfolgreicher [Actions-Lauf 40090571575](https://github.com/NanoTank/shotcut/actions/runs/40090571575)
+vom 24.10.2026, getesteter Implementierungsstand
+`daaddf3ded376c06a1bc149d04f391abdd907e0e`. Ein nachfolgender STATUS-Commit
+ändert ausschließlich diese Dokumentation und keine Build-/Testquellen.
+
+- SDK-Build einschließlich CTest, Packaging und Extraktion: erfolgreich.
+- Gepackte Laufzeit: 25 FFV1/PCM-Fälle einschließlich 1/2/3-Frame-Übergängen,
+  framegenauer Clipwechsel und bytegleiches Audio gegenüber Luma/Mix erfolgreich.
+- Musterexporte mit Zoom 1/3/4,5/12, Peaks 25/50/75 % und 25/30/50/60 FPS:
+  erfolgreich. Jede exportierte Animation wird gegen den Pixel-Oracle geprüft.
+- Gepackte Qt-Anwendung: Zoomregler, stabile Listenanordnung, Undo/Redo,
+  Trimmen/Entfernen/Wiederherstellen von beiden Seiten, Speichern/Öffnen,
+  Vorschau starten/stoppen und vollständiger 75-Frame-Export erfolgreich.
+- Getestete AppImage, SHA-256-Datei und Buildmanifest hochgeladen (rund 249 MB
+  als Artefakt-ZIP), Aufbewahrung bis 23.11.2026, kein Release.
+- [Getestete AppImage herunterladen](https://github.com/NanoTank/shotcut/actions/runs/40090571575/artifacts/12558858990)
+  (GitHub-Anmeldung erforderlich).
+- [Diagnoseartefakt](https://github.com/NanoTank/shotcut/actions/runs/40090571575/artifacts/12558604900).
+- Zusätzlicher Linux-Build und korrigierter Codeformatcheck ebenfalls erfolgreich.
+  Der erste Formatcheck hatte einen Zeilenumbruchfehler gemeldet.
+
+Alle eigenen Commits verwenden NanoTank als Autor und Committer mit
+`2279938+NanoTank@users.noreply.github.com`. `main` bleibt auf `5560c98`;
+keine produktive Installation oder deren Einstellungen verändert, kein Merge,
+kein Release. Die neue Videoausgabe wurde nicht geändert. Die interaktive
+Kubuntu-Abnahme (Desktop/FUSE, reale Bedienung, eigene Clips) bleibt manuell.
+
 Historischer P0-Nachweis folgt; dort genannte offene Merge-/Pfadangaben sind veraltet.
 
 # NanoTank Shotcut – Entwicklungsstand

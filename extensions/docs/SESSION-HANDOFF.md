@@ -1,37 +1,44 @@
-# SpeedZoom P2 – aktueller Einstieg (24.10.2026)
+# SpeedZoom P2 – Warp-Streak-Korrektur (24.10.2026)
 
-Checkout `~/Projekte/ShotcutNanoTank`, Branch `feature/speedzoom-p2`, Basis
-`main` nach Merge von PR #2 (`f67db69`). Die aktuelle P2-Fassung nimmt Shutter-Zooms ausschließlich aus der echten
-P1-Kurve innerhalb gültiger Phasen. 55 % aktueller Bildkern, 45 % Belichtung,
-adaptiv 4–24 Samples. Kein unabhängiger Span oder 1x-Clamping mehr.
-P1 wurde von NanoTank unter Kubuntu
-abgenommen. P2 fügt nur radialen Motion Blur hinzu; keine Kurven/Presets/Blend.
-`STATUS.md` und die P2-Architektur lesen; sie enthalten Ergebnisse und Grenzen.
+Checkout `~/Projekte/ShotcutNanoTank`, ausschließlich `feature/speedzoom-p2` und
+PR #3. Basis main `f67db69`. Kein Merge/Release. NanoTank hat P1 und das letzte
+Zoom-Timing abgenommen; die bisherige weiche 55/45-Integration war visuell zu schwach.
 
-- Native P1-/P2-Tests: `ctest --test-dir build/local --output-on-failure`.
-- Blur-off ist bytegleich zur eingefrorenen P1-Referenz in `tests/reference_p1.c`.
-- `python3 extensions/tests/render.py` bzw. mit `--bundle` für das Paket:
-  P1-Oracle plus phasenbegrenzte Belichtung/Richtung/Audio bei allen vier FPS.
-- Qt-Anwendungstest mit isolierten Daten außerhalb restriktiver Sandbox:
-  `python3 extensions/tests/application.py` (oder `--appdir`); echte normale/
-  niedrige EncodeJobs, OS-Priorität und identische Video-/Audio-Prüfsummen.
-- `visual.py --bundle ...` erzeugt 3-Sekunden-/8×-Videos sowie alle 19 frühen
-  Vergleichsframes, early-review.html und early-tracking.csv; Kern folgt P1. `benchmark.py --bundle ...
-  --exports` misst Decode+Transition und exportiert kurze HD-/4K-Fälle.
-- Reiner Kernel: `build/local/extensions/extension_blur_image
-  build/local/extensions --benchmark`; JSON-Zeilen, keine Echtzeitgarantie.
-- Valgrind: `valgrind --error-exitcode=99 --leak-check=full
-  build/local/extensions/extension_blur_image build/local/extensions`.
+Aktuell: vollständiger unveränderter P1-Kern plus räumlicher, quellbildabhängiger
+Peak-Transport. Lange gerichtete Trails, adaptive 3–10 Halbauflösungs-Durchgänge,
+Premultiplied-Alpha und Screen-Komposition. Kein künstlicher Lichtstrahl und
+kein Crossfade. Die gültige P1-Belichtung misst reale Bewegung, extrapoliert aber
+keine historischen Zoomzustände. Architektur enthält Formeln und Grenzen.
 
-Blur 0 % erhält exakt P1. Dienststandard 60 % gilt auch beim Öffnen alter Projekte
-ohne Property. Zoom 1 und <=2 Frames bleiben scharf. Bei stark verschiedenen
-Inhalten bleibt der harte Schnitt sichtbar; keine Mischung ohne Abstimmung.
-Linux-Auftragspriorität wird vor exec im Kindprozess gesetzt, ohne Host-nice
-mit gebündeltem LD_LIBRARY_PATH. Neue Videoausgabe und produktive
-Installation/Einstellungen nicht verändern.
-Alte `*-before-move`-Buildcaches nicht benutzen; SDK `/work` ist beabsichtigt.
-AppImage-CI bis zum getesteten Artefakt verfolgen; aktuelle Links in `STATUS.md`.
-Commits nur als NanoTank mit Noreply-Adresse; kein Merge/Release.
+- `cmake --build build/local --parallel 6`, `cmake --install build/local`,
+  `ctest --test-dir build/local --output-on-failure`.
+- `python3 extensions/tests/render.py [--bundle ...]`: bisherige P1-YUV-Tests,
+  neue unabhängige räumliche RGB-Referenz, Audio und vier FPS.
+- `python3 extensions/tests/application.py [--appdir ...]`: außerhalb restriktiver
+  Sandbox; echte JobQueue-Exporte normal/niedrig, OS nice=0/3, Video-/Audioidentität,
+  UI-Position, Undo/Redo, Speichern/Öffnen. Nur frischer Marker plus vollständig
+  dekodierbare Dateien gelten als Erfolg. Ein lokaler Lauf lieferte eine leere
+  Low-Datei trotz Exit 0; die Dateiprüfung fing das ab. Wiederholung bestand.
+- `python3 extensions/tests/prepare-visual.py --download`, danach
+  `visual.py --bundle ...`: synthetische und echte fotografische Vergleiche,
+  3 s / 8x / 50 %, 0/60/100, volle erste 25 %, Peak-/Richtungsvergleich.
+  Lokale neue Vergleiche: `build/p2-warp-visual`, CI: `build/p2-visual`.
+- Volle weiße Kernposition prüfen; Halbhelligkeitskontur darf durch bewusst lange
+  Trails wachsen. Native Lichtpunktprüfung misst >100-Pixel-Spuren bei 60 %
+  und längere bei 100 %, vor/nach Schnitt getrennt.
+- `benchmark.py --bundle ... --exports`: FPS-/HD-/4K-Matrix und kurze Exporte.
+  Kernelbenchmark über `extension_blur_image ... --benchmark`. Keine reine
+  Renderwandzeit als interaktive Echtzeitgarantie ausgeben.
+- ASan/UBSan/LSan außerhalb ptrace-Sandbox; Valgrind separat. Aktuelle Ergebnisse
+  und AppImage-/Diagnoselinks in STATUS.md prüfen.
+
+Blur 0 ist bytegleich P1, Zoom 1/Endpunkte/<=2 Frames scharf. Parameter/UI,
+Projektformat und Linux-Exportfix bleiben erhalten: direkte Renderer-Ausführung,
+setpriority im Kind, kein Host-nice mit gebündelter libsystemd. Produktive
+Installation und Einstellungen sowie neue Videoausgabe nicht verändern.
+Dichte helle Motive können Fächer erzeugen; starke Inhaltssprünge bleiben sichtbar.
+Keine P3-Mischung ohne Auftrag. Artefakt vor Abschluss vollständig testen.
+Git-Identität ausschließlich NanoTank mit festgelegter Noreply-Adresse.
 
 Historische P0-Hinweise darunter sind hinsichtlich Branch/Merge/Phase überholt.
 

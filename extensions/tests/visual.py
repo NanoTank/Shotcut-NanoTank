@@ -82,7 +82,7 @@ for strength in [0,60,100]:
         pixels=process.stdout.read(width*height*3)
         assert len(pixels)==width*height*3, 'Early comparison frame missing'
         marks=[x for x in range(width//2+50,width)
-               if min(pixels[(height//2*width+x)*3:(height//2*width+x)*3+3])>=128]
+               if min(pixels[(height//2*width+x)*3:(height//2*width+x)*3+3])==255]
         assert marks, f'Current landmark disappeared: {strength=} {frame=}'
         positions.append(sum(marks)/len(marks))
     process.stdout.close();assert process.wait(timeout=30)==0
@@ -104,7 +104,7 @@ with (work/'early-tracking.csv').open('w',newline='') as report:
 html=['<!doctype html><meta charset="utf-8"><title>SpeedZoom early zoom review</title>',
       '<style>body{font-family:sans-serif;background:#222;color:white}td img{width:30vw}th,td{text-align:center}</style>',
       '<h1>3 seconds / 8x / switch 50%: every frame of the first 25%</h1>',
-      '<p>Columns: P1 (blur 0), blur 60, blur 100. White landmark core tracked at half intensity.</p>',
+      '<p>Columns: P1 (blur 0), blur 60, blur 100. White landmark core tracked at full intensity (the streak intentionally extends the half-intensity contour).</p>',
       '<table><tr><th>Frame / P1 zoom</th><th>0%</th><th>60%</th><th>100%</th></tr>']
 for n in range(19):
     html.append(f'<tr><td>{n} / {1+7*(n/37)**2:.4f}x</td>'+''.join(
@@ -115,3 +115,51 @@ for strength in [60,100]:
     assert all(b>=a for a,b in zip(centers[strength],centers[strength][1:])), 'Visible zoom core regresses'
     assert centers[strength][-1]-centers[strength][0]>150, 'Missing early zoom progress'
 print('PASS: all 19 early frames, blur 60/100 current landmark core tracks P1 within 2 pixels')
+
+# Real photographs, not generated/painted light rays. Keep the synthetic marker
+# as a separate geometric regression; real material is for perceptual review.
+run(['python3',root/'extensions/tests/prepare-visual.py'])
+photo=work/'photographic';photo.mkdir(exist_ok=True)
+for name,source,filters in [
+    ('a','vegas.jpg','scale=960:1440,crop=960:540:0:480'),
+    ('b','launch.jpg','crop=320:180:332:20,scale=960:540')]:
+    run([ffmpeg,'-v','error','-y','-loop','1','-i',root/'build/visual-assets'/source,
+         '-vf',filters,'-t','3','-r','25','-c:v','ffv1','-pix_fmt','bgra',photo/f'{name}.mkv'])
+for strength in [0,60,100]:
+    tree=ET.parse(work/f'blur-{strength}.mlt')
+    for p in tree.findall(".//producer/property[@name='resource']"):
+        p.text=str(photo/Path(p.text).name)
+    path=photo/f'blur-{strength}.mlt';tree.write(path)
+    with (photo/f'blur-{strength}.log').open('wb') as log:
+        run([bundle/'bin/melt',path,'-consumer',f'avformat:{photo/f"blur-{strength}.mkv"}',
+             'vcodec=ffv1','pix_fmt=bgra','an=1','real_time=-1','threads=1'],env=env,
+             stdout=log,stderr=subprocess.STDOUT,timeout=120)
+    run([ffmpeg,'-v','error','-y','-i',photo/f'blur-{strength}.mkv','-c:v','libx264',
+         '-crf','18','-pix_fmt','yuv420p',photo/f'blur-{strength}.mp4'])
+    for n in [0,9,18,30,36,37,44,55,74]:
+        run([ffmpeg,'-v','error','-y','-i',photo/f'blur-{strength}.mkv','-vf',
+             f'select=eq(n\\,{n})','-frames:v','1',photo/f'frame-{strength}-{n:02d}.png'])
+    run([ffmpeg,'-v','error','-y','-i',photo/f'blur-{strength}.mkv','-vf',
+         "select='eq(n,9)+eq(n,18)+eq(n,36)+eq(n,37)+eq(n,44)',scale=480:270,tile=5x1",
+         '-frames:v','1',photo/f'row-{strength}.png'])
+run([ffmpeg,'-v','error','-y','-i',photo/'row-0.png','-i',photo/'row-60.png',
+     '-i',photo/'row-100.png','-filter_complex','vstack=inputs=3','-frames:v','1',photo/'comparison.png'])
+run([ffmpeg,'-v','error','-y','-i',photo/'blur-0.mkv','-i',photo/'blur-60.mkv',
+     '-i',photo/'blur-100.mkv','-filter_complex',
+     '[0:v]scale=480:270[a];[1:v]scale=480:270[b];[2:v]scale=480:270[c];[a][b][c]hstack=inputs=3',
+     '-c:v','libx264','-crf','18','-pix_fmt','yuv420p',photo/'comparison.mp4'])
+import json
+media=json.loads((root/'extensions/tests/visual-media.json').read_text())
+html=['<!doctype html><meta charset="utf-8"><title>Photographic radial streak review</title>',
+      '<style>body{background:#222;color:white;font-family:sans-serif}img{width:30vw}td{text-align:center}</style>',
+      '<h1>Real photos: 3 seconds / 8x / switch 50%</h1>',
+      '<p>Columns 0 / 60 / 100%. No crossfade. Actual photo content generates the streaks.</p>',
+      '<video controls width="960" src="comparison.mp4"></video><table>']
+for n in [0,9,18,30,36,37,44,55,74]:
+    html.append(f'<tr><th>Frame {n}</th>'+''.join(f'<td><img src="frame-{s}-{n:02d}.png"></td>' for s in [0,60,100])+'</tr>')
+html.append('</table><h2>Photographic source credits</h2>')
+for entry in media:
+    html.append(f'<p><a href="{entry["source"]}">{entry["credit"]}</a></p>')
+html.append('<p>Test crops/scales and transition processing by NanoTank. No NASA endorsement.</p>')
+(photo/'review.html').write_text('\n'.join(html))
+print(f'Photographic peak/direction review: {photo}/review.html')

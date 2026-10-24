@@ -1,7 +1,7 @@
 # NanoTank-Erweiterungen
 
 Dieser Fork baut **ein gemeinsames Shotcut-Binary** mit nativen Erweiterungen.
-Aktuelle Entwicklungsphase: **SpeedZoom P2** (zentrierter Zoom mit radialem Motion Blur).
+Aktuelle Entwicklungsphase: **SpeedZoom P2** (zentrierter Zoom mit radialen Warp-Streaks).
 Zusätzliche Kurven und Presets sind nicht implementiert.
 Der vorhandene Übergang wird über die normalen Übergangseigenschaften bedient;
 es gibt keinen zusätzlichen Filter-Workflow.
@@ -126,3 +126,17 @@ Der visuelle Test enthält jetzt einen weißen Zoom-Marker: Alle 19 Frames der
 ersten 25 % eines 3-s-/8x-Übergangs werden für Blur 0/60/100 % gespeichert.
 `build/p2-visual/early-review.html` zeigt den frameweisen Vergleich;
 `early-tracking.csv` enthält die Kernpositionen und P1-Abweichungen.
+
+## Visuelle P2-Vergleiche
+
+```bash
+python3 extensions/tests/prepare-visual.py --download
+python3 extensions/tests/visual.py --bundle build/package-test/squashfs-root/usr/bin
+```
+
+Synthetische Marker und echte Nacht-/Startplatzfotos, 3 Sekunden / 8x / 50 %,
+Blur 0/60/100 %. `build/p2-visual/photographic/review.html` und die Videos zeigen
+die Spurlänge und Richtung vor/nach dem Wechsel. Fotos sind hash-gepinnt und
+liegen ausschließlich in ignorierten Testdaten; Quellen/Credits in
+`tests/visual-media.json`. Keine Lichtstrahlen unabhängig vom Bildinhalt, kein
+Crossfade. P1 bleibt bei Blur 0 bytegleich. Aktuelle Grenzen und Messwerte in STATUS.md.

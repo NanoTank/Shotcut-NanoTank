@@ -6,63 +6,218 @@
 
 typedef speedzoom_shutter animation;
 
+// Streak buffers store premultiplied RGBA. A bounded recursive radial dilation
+// transports actual image peaks without dividing their brightness by tap count.
 typedef struct
 {
     const uint8_t *source;
     uint8_t *output;
-    int width, height, opaque;
-    int samples;
-    float reciprocal[24], weight[24], total_weight;
-} blur_job;
+    int width, height;
+    float cx, cy, factor, attenuation;
+} streak_job;
 
-// Adaptive, bounded shutter samples, fused with zoom. Disjoint row slices share only
-// immutable input; accumulation order is fixed, independent of worker scheduling.
-static int render_blur(int id, int index, int jobs, void *cookie)
+static void sample_rgba(const uint8_t *source, int width, int height, float x, float y, float out[4])
+{
+    x = fmaxf(0, fminf(width - 1, x));
+    y = fmaxf(0, fminf(height - 1, y));
+    int x0 = (int) x, y0 = (int) y;
+    int x1 = x0 + 1 < width ? x0 + 1 : x0;
+    int y1 = y0 + 1 < height ? y0 + 1 : y0;
+    float fx = x - x0, fy = y - y0;
+    for (int c = 0; c < 4; ++c)
+        out[c] = (1 - fy)
+                     * ((1 - fx) * source[4 * (y0 * width + x0) + c]
+                        + fx * source[4 * (y0 * width + x1) + c])
+                 + fy
+                       * ((1 - fx) * source[4 * (y1 * width + x0) + c]
+                          + fx * source[4 * (y1 * width + x1) + c]);
+}
+
+static int render_streak(int id, int index, int jobs, void *cookie)
 {
     (void) id;
-    const blur_job *job = cookie;
+    const streak_job *job = cookie;
     int start;
     int count = mlt_slices_size_slice(jobs, index, job->height, &start);
-    const float cx = (job->width - 1) * 0.5f, cy = (job->height - 1) * 0.5f;
     for (int y = start; y < start + count; ++y) {
-        float sy[24], fy[24];
-        int row0[24], row1[24];
-        for (int sample = 0; sample < job->samples; ++sample) {
-            sy[sample] = (y - cy) * job->reciprocal[sample] + cy;
-            int y0 = (int) sy[sample];
-            row0[sample] = y0 * job->width;
-            row1[sample] = (y0 + 1 < job->height ? y0 + 1 : y0) * job->width;
-            fy[sample] = sy[sample] - y0;
-        }
+        float sy = (y - job->cy) * job->factor + job->cy;
         for (int x = 0; x < job->width; ++x) {
-            float alpha = 0.0f, colors[3] = {0, 0, 0};
-            for (int sample = 0; sample < job->samples; ++sample) {
-                float sx = (x - cx) * job->reciprocal[sample] + cx;
-                int x0 = (int) sx, x1 = x0 + 1 < job->width ? x0 + 1 : x0;
-                float fx = sx - x0;
-                const uint8_t *p[4] = {job->source + 4 * (row0[sample] + x0),
-                                       job->source + 4 * (row0[sample] + x1),
-                                       job->source + 4 * (row1[sample] + x0),
-                                       job->source + 4 * (row1[sample] + x1)};
-                float weights[4] = {(1 - fx) * (1 - fy[sample]),
-                                    fx * (1 - fy[sample]),
-                                    (1 - fx) * fy[sample],
-                                    fx * fy[sample]};
-                for (int i = 0; i < 4; ++i) {
-                    float a = weights[i] * job->weight[sample] * (job->opaque ? 1.0f : p[i][3]);
-                    if (!job->opaque)
-                        alpha += a;
-                    for (int c = 0; c < 3; ++c)
-                        colors[c] += a * p[i][c];
-                }
-            }
+            const uint8_t *src = job->source + 4 * (y * job->width + x);
             uint8_t *dst = job->output + 4 * (y * job->width + x);
-            float reciprocal_alpha = job->opaque ? 1.0f / job->total_weight
-                                     : alpha > 0 ? 1.0f / alpha
-                                                 : 0;
+            float sx = (x - job->cx) * job->factor + job->cx;
+            float color[4] = {0};
+            // Outside taps contribute nothing; never replicate border lights.
+            if (sx >= 0 && sx <= job->width - 1 && sy >= 0 && sy <= job->height - 1)
+                sample_rgba(job->source, job->width, job->height, sx, sy, color);
+            for (int c = 0; c < 4; ++c) {
+                int trail = (int) (color[c] * job->attenuation);
+                dst[c] = src[c] > trail ? src[c] : trail;
+            }
+        }
+    }
+    return 0;
+}
+
+typedef struct
+{
+    uint8_t *image, *seed;
+    const uint8_t *trail;
+    int width, height, w, h;
+    double gain;
+} image_job;
+
+static int seed_streak(int id, int index, int jobs, void *cookie)
+{
+    (void) id;
+    image_job *job = cookie;
+    int start;
+    int count = mlt_slices_size_slice(jobs, index, job->h, &start);
+    int width = job->width, height = job->height, w = job->w;
+    uint8_t *image = job->image, *seed = job->seed;
+    // Peak pooling preserves small real light sources at half resolution.
+    for (int y = start; y < start + count; ++y)
+        for (int x = 0; x < w; ++x) {
+            uint8_t *dst = seed + 4 * (y * w + x);
+            for (int c = 0; c < 4; ++c)
+                dst[c] = 0;
+            for (int dy = 0; dy < 2 && y * 2 + dy < height; ++dy)
+                for (int dx = 0; dx < 2 && x * 2 + dx < width; ++dx) {
+                    const uint8_t *p = image + 4 * ((y * 2 + dy) * width + x * 2 + dx);
+                    for (int c = 0; c < 4; ++c) {
+                        int value = c == 3 ? p[3] : (p[c] * p[3] + 127) / 255;
+                        if (value > dst[c])
+                            dst[c] = value;
+                    }
+                }
+        }
+    return 0;
+}
+
+static int composite_streak(int id, int index, int jobs, void *cookie)
+{
+    (void) id;
+    image_job *job = cookie;
+    int start;
+    int count = mlt_slices_size_slice(jobs, index, job->height, &start);
+    int width = job->width, height = job->height, w = job->w, h = job->h;
+    uint8_t *image = job->image, *seed = job->seed;
+    const uint8_t *input = job->trail;
+    for (int y = start; y < start + count; ++y)
+        for (int x = 0; x < width; ++x) {
+            float trail[4], original[4];
+            float sx = width == 1 ? 0 : x * 0.5f - 0.25f;
+            float sy = height == 1 ? 0 : y * 0.5f - 0.25f;
+            sample_rgba(input, w, h, sx, sy, trail);
+            sample_rgba(seed, w, h, sx, sy, original);
+            for (int c = 0; c < 4; ++c)
+                trail[c] = fmaxf(0, trail[c] - original[c]) * job->gain / 255;
+            // Premultiplied screen retains the complete current core. Subtracting
+            // the seed prevents static pooling halos or invented uniform rays.
+            float ta = fmaxf(trail[3], fmaxf(trail[0], fmaxf(trail[1], trail[2])));
+            uint8_t *dst = image + 4 * (y * width + x);
+            float alpha = dst[3] / 255.0f;
+            float out_alpha = alpha + (1 - alpha) * ta;
+            for (int c = 0; c < 3; ++c) {
+                float base = dst[c] * alpha / 255;
+                float color = base + (1 - base) * trail[c];
+                dst[c] = out_alpha > 0 ? (uint8_t) fminf(255, color / out_alpha * 255 + 0.5f) : 0;
+            }
+            dst[3] = (uint8_t) (out_alpha * 255 + 0.5f);
+        }
+    return 0;
+}
+
+static int add_streak(uint8_t *pixels, int width, int height, const animation *motion)
+{
+    const int w = (width + 1) / 2, h = (height + 1) / 2;
+    const int size = w * h * 4;
+    uint8_t *seed = mlt_pool_alloc(size), *one = mlt_pool_alloc(size), *two = mlt_pool_alloc(size);
+    if (!seed || !one || !two) {
+        mlt_pool_release(seed);
+        mlt_pool_release(one);
+        mlt_pool_release(two);
+        return 1;
+    }
+    image_job image = {pixels, seed, NULL, width, height, w, h, motion->gain};
+    if (h < 128)
+        seed_streak(0, 0, 1, &image);
+    else
+        mlt_slices_run_normal(8, seed_streak, &image);
+    int passes = (int) ceil(log2(1 + motion->span * fmax(width, height) / 8));
+    passes = passes < 3 ? 3 : passes > 10 ? 10 : passes;
+    const uint8_t *input = seed;
+    uint8_t *output = one;
+    for (int pass = 0; pass < passes; ++pass) {
+        double step = motion->span * (1 << pass) / ((1 << passes) - 1);
+        streak_job job = {input,
+                          output,
+                          w,
+                          h,
+                          width == 1 ? 0 : (width - 2) * 0.25f,
+                          height == 1 ? 0 : (height - 2) * 0.25f,
+                          exp((motion->outward ? 1 : -1) * step),
+                          exp(-(1.6 - 0.7 * motion->gain * motion->gain) * step / motion->span)};
+        if (h < 128)
+            render_streak(0, 0, 1, &job);
+        else
+            mlt_slices_run_normal(8, render_streak, &job);
+        input = output;
+        output = output == one ? two : one;
+    }
+    image.trail = input;
+    if (height < 128)
+        composite_streak(0, 0, 1, &image);
+    else
+        mlt_slices_run_normal(8, composite_streak, &image);
+    mlt_pool_release(seed);
+    mlt_pool_release(one);
+    mlt_pool_release(two);
+    return 0;
+}
+
+typedef struct
+{
+    const uint8_t *source;
+    uint8_t *output;
+    int width, height;
+    double scale;
+} zoom_job;
+
+static int render_zoom(int id, int index, int jobs, void *cookie)
+{
+    (void) id;
+    const zoom_job *job = cookie;
+    int start;
+    int count = mlt_slices_size_slice(jobs, index, job->height, &start);
+    const uint8_t *source = job->source;
+    uint8_t *output = job->output;
+    int width = job->width, height = job->height;
+    double scale = job->scale;
+    // MLT's packed RGBA contract has width * 4 stride; conversion is owned by MLT.
+    // Interpolate premultiplied colors to avoid fringes around transparent pixels.
+    for (int y = start; y < start + count; ++y) {
+        double sy = (y - (height - 1) * 0.5) / scale + (height - 1) * 0.5;
+        int y0 = (int) sy, y1 = y0 + 1 < height ? y0 + 1 : y0;
+        double fy = sy - y0;
+        for (int x = 0; x < width; ++x) {
+            double sx = (x - (width - 1) * 0.5) / scale + (width - 1) * 0.5;
+            int x0 = (int) sx, x1 = x0 + 1 < width ? x0 + 1 : x0;
+            double fx = sx - x0;
+            const uint8_t *p[4] = {source + 4 * (y0 * width + x0),
+                                   source + 4 * (y0 * width + x1),
+                                   source + 4 * (y1 * width + x0),
+                                   source + 4 * (y1 * width + x1)};
+            double weights[4] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
+            double alpha = 0.0, colors[3] = {0, 0, 0};
+            for (int i = 0; i < 4; ++i) {
+                alpha += weights[i] * p[i][3];
+                for (int c = 0; c < 3; ++c)
+                    colors[c] += weights[i] * p[i][3] * p[i][c];
+            }
+            uint8_t *dst = output + 4 * (y * width + x);
             for (int c = 0; c < 3; ++c)
-                dst[c] = (uint8_t) fminf(255.0f, colors[c] * reciprocal_alpha + 0.5f);
-            dst[3] = job->opaque ? 255 : (uint8_t) fminf(255.0f, alpha / job->total_weight + 0.5f);
+                dst[c] = alpha > 0 ? (uint8_t) (colors[c] / alpha + 0.5) : 0;
+            dst[3] = (uint8_t) (alpha + 0.5);
         }
     }
     return 0;
@@ -89,53 +244,14 @@ static int get_image(mlt_frame frame,
     uint8_t *output = mlt_pool_alloc(size);
     if (!output)
         return 1;
-    if (stored->samples > 0) {
-        blur_job job = {*image, output, *width, *height, 1, stored->samples, {0}, {0}, 0};
-        // Most video is opaque. One scan avoids needless alpha products at every
-        // shutter tap, while transparent input retains full premultiplied math.
-        for (int pixel = 0; pixel < size / 4; ++pixel) {
-            if ((*image)[4 * pixel + 3] != 255) {
-                job.opaque = 0;
-                break;
-            }
-        }
-        for (int sample = 0; sample < job.samples; ++sample) {
-            job.reciprocal[sample] = stored->reciprocal[sample];
-            job.weight[sample] = stored->weight[sample];
-            job.total_weight += job.weight[sample];
-        }
-        if (*height < 128)
-            render_blur(0, 0, 1, &job);
-        else
-            mlt_slices_run_normal(8, render_blur, &job);
-    } else {
-        // MLT's packed RGBA contract has width * 4 stride; conversion is owned by MLT.
-        // Interpolate premultiplied colors to avoid fringes around transparent pixels.
-        for (int y = 0; y < *height; ++y) {
-            double sy = (y - (*height - 1) * 0.5) / scale + (*height - 1) * 0.5;
-            int y0 = (int) sy, y1 = y0 + 1 < *height ? y0 + 1 : y0;
-            double fy = sy - y0;
-            for (int x = 0; x < *width; ++x) {
-                double sx = (x - (*width - 1) * 0.5) / scale + (*width - 1) * 0.5;
-                int x0 = (int) sx, x1 = x0 + 1 < *width ? x0 + 1 : x0;
-                double fx = sx - x0;
-                const uint8_t *p[4] = {*image + 4 * (y0 * *width + x0),
-                                       *image + 4 * (y0 * *width + x1),
-                                       *image + 4 * (y1 * *width + x0),
-                                       *image + 4 * (y1 * *width + x1)};
-                double weights[4] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
-                double alpha = 0.0, colors[3] = {0, 0, 0};
-                for (int i = 0; i < 4; ++i) {
-                    alpha += weights[i] * p[i][3];
-                    for (int c = 0; c < 3; ++c)
-                        colors[c] += weights[i] * p[i][3] * p[i][c];
-                }
-                uint8_t *dst = output + 4 * (y * *width + x);
-                for (int c = 0; c < 3; ++c)
-                    dst[c] = alpha > 0 ? (uint8_t) (colors[c] / alpha + 0.5) : 0;
-                dst[3] = (uint8_t) (alpha + 0.5);
-            }
-        }
+    zoom_job zoom = {*image, output, *width, *height, scale};
+    if (*height < 128)
+        render_zoom(0, 0, 1, &zoom);
+    else
+        mlt_slices_run_normal(8, render_zoom, &zoom);
+    if (stored->active && add_streak(output, *width, *height, stored)) {
+        mlt_pool_release(output);
+        return 1;
     }
     mlt_frame_set_image(frame, output, size, mlt_pool_release);
     *image = output;

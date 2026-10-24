@@ -1,0 +1,16 @@
+[
+  {
+    "file": "vegas.jpg",
+    "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/152000/152421/iss067e369057_lrg.jpg",
+    "sha256": "d5d185d37309d6bab13f06a7a877a59a42c3d470f73c1a80708d3de43299bff9",
+    "source": "https://science.nasa.gov/earth/earth-observatory/bright-lights-big-game-152421/",
+    "credit": "NASA / ISS Crew Earth Observations Facility, Expedition 67, ISS067-E-369057, 2022-09-17; NASA Earth Observatory crop/contrast enhancement."
+  },
+  {
+    "file": "launch.jpg",
+    "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/152000/152424/pacelaunch.jpg",
+    "sha256": "516b93d1d767cb4653102a53f0db2cd02591737cf5030c0aa724a9fd0b059221",
+    "source": "https://science.nasa.gov/earth/earth-observatory/pace-makes-it-to-space-152424/",
+    "credit": "NASA, PACE launch, 2024-02-08; NASA launch photograph."
+  }
+]

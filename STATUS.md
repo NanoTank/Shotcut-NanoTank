@@ -1,3 +1,44 @@
+# SpeedZoom P2 – räumlicher Warp-Streak-Stil
+
+Stand 24.10.2026, `feature/speedzoom-p2`, PR #3, kein Merge/Release. Die bisherigen
+Standberichte darunter dokumentieren verworfene Vorstufen.
+
+- 55/45-Mittelwert ersetzt: vollständiger P1-Kern plus abfallender radialer
+  Peak-Transport. Tatsächliche Lichtpunkte/Konturen erzeugen lange Trails;
+  kein künstlich erzeugter Stern-/Strahlenhintergrund und kein Crossfade.
+- Zoomkurve/Switch unverändert. Bewegung aus gültiger P1-Belichtung treibt den
+  räumlichen Span. Keine 1x-Sample-Dominanz, kein erfundener historischer Zoom.
+- Adaptiv 3–10 rekursive Durchgänge auf halber Breite/Höhe statt hoher
+  Vollbild-Samplezahl; drei wiederverwendete Pool-Puffer, acht Zeilenslices.
+  Zusatzspeicher 4K 23,73 MiB plus P1-Ausgabe; Premultiplied-Alpha durchgehend.
+- Native Lichtpunktprobe vor Schnitt: 60/100 % Tail 104/144 Pixel nach innen;
+  nach Schnitt 208/385 Pixel nach außen (960-Pixel-Bild, unterschiedliche
+  Markerabstände zur Mitte, Schwellwert 16/255). Kein falscher Gegenschweif.
+- 19 frühe Frames mit 0/60/100 % exportiert; voller weißer Kern folgt P1 innerhalb
+  2 Pixel monoton. Halbhelligkeitskonturen werden absichtlich zu langen Trails.
+- Echte NASA-Nachtstadt-/Startturmfotos zusätzlich zu Raster/Ringen: Bilder und
+  Storyboards visuell geprüft, 60 % deutlich gerichtete lange Lichtspuren,
+  100 % wesentlich stärkere/weitere Fächer. Vergleichsvideos/HTML mit Credits.
+  Quellen und Hashes versioniert; Fotodateien bleiben außerhalb Git/AppImage.
+- CTest 5/5; unabhängige skalare RGB-Exportreferenz und bisherige P1-/Audiofälle
+  bei 25/30/50/60 FPS erfolgreich. Alpha-/unsichtbare-Farben-/Rand-/Seek-Matrix
+  erweitert. Blur 0 bytegleich eingefrorenem P1, Zoom 1/Endpunkte scharf.
+- Qt-Test inklusive Undo/Redo, Save/Reopen und echte normale/niedrige JobQueue-
+  Exporte erfolgreich wiederholt. Erster lokaler Low-Auftrag lieferte trotz Exit 0
+  einen leeren Container; die Dekodierprüfung hat ihn korrekt zurückgewiesen.
+  Kein Testerfolg daraus abgeleitet. Wiederholung mit vollständigen identischen
+  Video-/Audio-Prüfsummen erfolgreich (`build/p2-warp-application-retry.log`).
+- Linux-Exportfix unverändert; keine Änderungen an produktiver Software,
+  neuer Videoausgabe, Parametern oder UI-Anordnung.
+- Grenzen: Halbauflösung verbreitert sehr feine Trails; dichte Konturen können
+  helle Fächer bilden. Quellbildabhängig, keine künstlichen Spuren bei fehlenden
+  Details. Starker Motiv-/Farbwechsel und Bildzentrum bleiben sichtbar.
+
+Finale Speicher-/Leistungsnachprüfung und AppImage-CI werden nach Abschluss
+mit konkreten Ergebnissen und Artefaktlinks ergänzt.
+
+---
+
 # SpeedZoom P2 – Shutter folgt der tatsächlichen Zoomkurve
 
 Stand: 24.10.2026, weiterhin `feature/speedzoom-p2` und PR #3, kein Merge.

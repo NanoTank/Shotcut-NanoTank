@@ -52,68 +52,12 @@ static uint8_t *render(mlt_transition transition,
     mlt_frame_close(frames[1]);
     return result;
 }
-static double reference_scale(double time, int count, int peak, double zoom)
-{
-    double t = time <= peak ? time / peak : (count - 1 - time) / (count - 1 - peak);
-    return 1 + (zoom - 1) * t * t;
-}
-static void oracle(const uint8_t *source,
-                   const uint8_t *actual,
-                   int w,
-                   int h,
-                   int n,
-                   int count,
-                   double point,
-                   double zoom,
-                   double strength)
-{
-    int peak = (int) floor(point * (count - 1) + 0.5);
-    if (peak < 1)
-        peak = 1;
-    if (peak > count - 2)
-        peak = count - 2;
-    int b = n >= peak;
-    double half = strength * fmin(0.45 * 25, 0.25 * (b ? count - 1 - n : n));
-    double first = b ? peak : 0, last = b ? count - 1 : peak;
-    double start = fmax(first, fmin(n - half, last - 2 * half)), end = start + 2 * half;
-    int samples = (int) ceil(4
-                             + 24
-                                   * fabs(log(reference_scale(end, count, peak, zoom)
-                                              / reference_scale(start, count, peak, zoom))));
-    samples = samples < 4 ? 4 : samples > 24 ? 24 : samples;
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x) {
-            double alpha = 0, color[3] = {0, 0, 0};
-            for (int sample = 0; sample < samples; ++sample) {
-                double time = sample ? start + (end - start) * (sample - 1) / (samples - 2) : n;
-                double shutter_weight = sample ? 0.45 / (samples - 1) : 0.55;
-                double scale = reference_scale(time, count, peak, zoom);
-                double sx = (x - (w - 1) * 0.5) / scale + (w - 1) * 0.5;
-                double sy = (y - (h - 1) * 0.5) / scale + (h - 1) * 0.5;
-                int x0 = (int) sx, y0 = (int) sy;
-                for (int dy = 0; dy < 2; ++dy)
-                    for (int dx = 0; dx < 2; ++dx) {
-                        int xx = x0 + dx < w ? x0 + dx : x0, yy = y0 + dy < h ? y0 + dy : y0;
-                        double weight = shutter_weight * (dx ? sx - x0 : 1 - sx + x0)
-                                        * (dy ? sy - y0 : 1 - sy + y0);
-                        const uint8_t *p = source + 4 * (yy * w + xx);
-                        alpha += weight * p[3];
-                        for (int c = 0; c < 3; ++c)
-                            color[c] += weight * p[3] * p[c];
-                    }
-            }
-            const uint8_t *p = actual + 4 * (y * w + x);
-            assert(fabs(p[3] - alpha) < 0.501);
-            for (int c = 0; c < 3; ++c)
-                assert(fabs(p[c] - (alpha > 0 ? color[c] / alpha : 0)) < 0.502);
-        }
-}
 static double marker_center(const uint8_t *image, int w)
 {
     double sum = 0;
     int count = 0;
     for (int x = w / 2; x < w; ++x)
-        if (image[4 * x] >= 128) {
+        if (image[4 * x] == 255) {
             sum += x;
             ++count;
         }
@@ -179,8 +123,17 @@ static void test(mlt_transition current, mlt_transition p1, int w, int h, int op
                             assert(!memcmp(actual, reference, size));
                             free(reference);
                         } else {
-                            int use_b = speedzoom_use_b_frame(n, 0, count - 1, point);
-                            oracle(use_b ? b : a, actual, w, h, n, count, point, z, blur);
+                            uint8_t *again = render(current, a, b, w, h, n, count, point, z, blur);
+                            assert(!memcmp(actual, again, size));
+                            free(again);
+                            uint8_t *sharp = render(p1, a, b, w, h, n, count, point, z, 0);
+                            for (int pixel = 0; pixel < w * h; ++pixel) {
+                                assert(actual[4 * pixel + 3] >= sharp[4 * pixel + 3]);
+                                if (opaque)
+                                    for (int c = 0; c < 3; ++c)
+                                        assert(actual[4 * pixel + c] >= sharp[4 * pixel + c]);
+                            }
+                            free(sharp);
                         }
                         free(actual);
                     }
@@ -192,6 +145,111 @@ static void test(mlt_transition current, mlt_transition p1, int w, int h, int op
     free(b);
     free(saved);
 }
+static void streak_test(mlt_transition current, mlt_transition p1)
+{
+    const int w = 961, h = 33, size = w * h * 4;
+    uint8_t *source = calloc(size, 1);
+    assert(source);
+    for (int i = 0; i < w * h; ++i)
+        source[4 * i + 3] = 255;
+    for (int y = 15; y <= 17; ++y)
+        for (int x = 501; x <= 503; ++x)
+            source[4 * (y * w + x)] = source[4 * (y * w + x) + 1] = source[4 * (y * w + x) + 2]
+                = 255;
+    for (int n = 36; n <= 37; ++n) {
+        for (int i = 0; i < w * h; ++i)
+            source[4 * i] = source[4 * i + 1] = source[4 * i + 2] = 0;
+        int marker = n == 36 ? 501 : 489;
+        for (int y = 15; y <= 17; ++y)
+            for (int x = marker; x <= marker + 2; ++x)
+                source[4 * (y * w + x)] = source[4 * (y * w + x) + 1] = source[4 * (y * w + x) + 2]
+                    = 255;
+        uint8_t *base = render(p1, source, source, w, h, n, 75, .5, 8, 0);
+        int left = w, right = 0, previous = 0;
+        for (int x = 0; x < w; ++x)
+            if (base[4 * (16 * w + x)] > 16) {
+                if (x < left)
+                    left = x;
+                right = x;
+            }
+        for (int strength = 60; strength <= 100; strength += 40) {
+            uint8_t *image = render(current, source, source, w, h, n, 75, .5, 8, strength / 100.0);
+            int lo = w, hi = 0;
+            for (int x = 0; x < w; ++x)
+                if (image[4 * (16 * w + x)] > 16) {
+                    if (x < lo)
+                        lo = x;
+                    hi = x;
+                }
+            int length = n == 36 ? left - lo : hi - right;
+            assert(length > 80 && length > previous);
+            // Tails follow the past spatial position: inward on A, outward on B.
+            assert(n == 36 ? hi <= right + 3 : lo >= left - 3);
+            printf("streak frame %d strength %d: tail %d pixels, core [%d,%d], extent [%d,%d]\n",
+                   n,
+                   strength,
+                   length,
+                   left,
+                   right,
+                   lo,
+                   hi);
+            previous = length;
+            free(image);
+        }
+        free(base);
+    }
+    // Invisible source RGB must never generate light rays or dark alpha fringes.
+    for (int i = 0; i < w * h; ++i) {
+        source[4 * i] = 255;
+        source[4 * i + 1] = 0;
+        source[4 * i + 2] = 255;
+        source[4 * i + 3] = 0;
+    }
+    uint8_t *empty = render(current, source, source, w, h, 37, 75, .5, 8, 1);
+    for (int i = 0; i < size; ++i)
+        assert(empty[i] == 0);
+    free(empty);
+    // Constant semi-transparent colors are invariant (no artificial rays).
+    for (int i = 0; i < w * h; ++i) {
+        source[4 * i] = 255;
+        source[4 * i + 1] = 0;
+        source[4 * i + 2] = 0;
+        source[4 * i + 3] = 128;
+    }
+    uint8_t *flat = render(current, source, source, w, h, 37, 75, .5, 8, 1);
+    assert(!memcmp(flat, source, size));
+    // A translucent red light on invisible blue: tails remain red with correct
+    // premultiplied coverage; hidden blue never leaks through interpolation.
+    for (int i = 0; i < w * h; ++i) {
+        source[4 * i] = 0;
+        source[4 * i + 1] = 0;
+        source[4 * i + 2] = 255;
+        source[4 * i + 3] = 0;
+    }
+    for (int y = 15; y <= 17; ++y)
+        for (int x = 489; x <= 491; ++x) {
+            uint8_t *p = source + 4 * (y * w + x);
+            p[0] = 255;
+            p[1] = p[2] = 0;
+            p[3] = 128;
+        }
+    for (int n = 36; n <= 37; ++n) {
+        uint8_t *light = render(current, source, source, w, h, n, 75, .5, 8, 1);
+        int covered = 0;
+        for (int i = 0; i < w * h; ++i) {
+            assert(light[4 * i + 1] == 0 && light[4 * i + 2] == 0);
+            if (light[4 * i + 3]) {
+                assert(light[4 * i] >= 254);
+                ++covered;
+            }
+        }
+        assert(covered > 200);
+        free(light);
+    }
+    free(flat);
+    free(source);
+}
+
 static void benchmark(mlt_transition transition, int w, int h, int fps, double blur)
 {
     uint8_t *source = malloc(w * h * 4);
@@ -291,6 +349,7 @@ int main(int argc, char **argv)
         return 0;
     }
     early_zoom_test(current, p1);
+    streak_test(current, p1);
     clock_t start = clock();
     test(current, p1, 19, 11, 0);
     test(current, p1, 19, 11, 1);
@@ -299,9 +358,9 @@ int main(int argc, char **argv)
     // complete independent oracle, including both alpha and image boundaries.
     test(current, p1, 3, 129, 0);
     test(current, p1, 3, 129, 1);
-    printf(
-        "PASS: frozen P1 exact, radial/alpha oracle, strength/zoom/peak/seek matrix; CPU %.3fs\n",
-        (double) (clock() - start) / CLOCKS_PER_SEC);
+    printf("PASS: frozen P1 exact, directional long streaks/alpha invariants, "
+           "strength/zoom/peak/seek matrix; CPU %.3fs\n",
+           (double) (clock() - start) / CLOCKS_PER_SEC);
     mlt_transition_close(current);
     mlt_transition_close(p1);
     mlt_profile_close(profile);

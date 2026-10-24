@@ -46,44 +46,33 @@ int main(void)
                                                                   z,
                                                                   fps);
                     assert(sh.scale == base);
-                    assert(speedzoom_make_shutter(n, 0, count - 1, pct / 100.0, 0, z, fps).samples
+                    assert(speedzoom_make_shutter(n, 0, count - 1, pct / 100.0, 0, z, fps).active
                            == 0);
                     if (n == 0 || n == count - 1 || z == 1) {
-                        assert(sh.samples == 0);
+                        assert(sh.active == 0);
                         continue;
                     }
-                    assert(sh.samples >= 4 && sh.samples <= 24 && sh.weight[0] >= 0.55);
-                    assert(sh.reciprocal[0] == 1 / base);
-                    double weight = 0, mean = 0;
-                    for (int i = 0; i < sh.samples; ++i) {
-                        assert(sh.reciprocal[i] >= 1.0 / z && sh.reciprocal[i] < 1);
-                        assert(sh.weight[i] > 0);
-                        weight += sh.weight[i];
-                        mean += sh.weight[i] / sh.reciprocal[i];
-                        if (i >= 2) {
-                            if (n < peak)
-                                assert(sh.reciprocal[i] <= sh.reciprocal[i - 1]);
-                            else
-                                assert(sh.reciprocal[i] >= sh.reciprocal[i - 1]);
-                        }
-                    }
-                    assert(fabs(weight - 1) < 1e-14);
-                    // Convex P1 curve: the complete centered exposure in the early
-                    // phase must not average to LESS zoom than the current frame.
-                    if (n < peak / 2)
-                        assert(mean + 1e-12 >= base);
+                    assert(sh.active && isfinite(sh.span) && sh.span > 0);
+                    assert(sh.gain == 1);
+                    assert(sh.outward == (n < peak));
+                    assert(sh.span < 2.7 * log(z) + 1e-12);
+                    speedzoom_shutter weak = speedzoom_make_shutter(n + 100,
+                                                                    100,
+                                                                    count - 1 + 100,
+                                                                    pct / 100.0,
+                                                                    0.6,
+                                                                    z,
+                                                                    fps);
+                    assert(weak.span < sh.span && weak.gain < sh.gain);
                 }
         }
         int peak = (int) floor((3 * fps - 1) * 0.5 + 0.5);
         speedzoom_shutter strong = speedzoom_make_shutter(peak, 0, 3 * fps - 1, 0.5, 1, 8, fps);
-        double minimum = 8;
-        for (int i = 0; i < strong.samples; ++i)
-            minimum = fmin(minimum, 1 / strong.reciprocal[i]);
-        assert(8 / minimum > 1.5); // Still substantial motion traces at the cut.
+        assert(strong.span > 2); // Extreme, long spatial trails at the cut.
     }
     for (int count = 1; count <= 3; ++count) {
-        assert(speedzoom_make_shutter(0, 0, count - 1, 0.5, 1, 8, 25).samples == 0);
-        assert(speedzoom_make_shutter(count - 1, 0, count - 1, 0.5, 1, 8, 25).samples == 0);
+        assert(speedzoom_make_shutter(0, 0, count - 1, 0.5, 1, 8, 25).active == 0);
+        assert(speedzoom_make_shutter(count - 1, 0, count - 1, 0.5, 1, 8, 25).active == 0);
     }
     expect_switch(100, 124, 0.5, 112);
     expect_switch(100, 124, 0.0, 101);

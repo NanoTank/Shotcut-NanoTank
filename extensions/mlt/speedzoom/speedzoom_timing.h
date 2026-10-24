@@ -92,16 +92,12 @@ static inline double speedzoom_sample_scale(
     t = fmax(0.0, fmin(1.0, t));
     return 1 + (zoom - 1) * t * t;
 }
-static inline int speedzoom_blur_samples(double span)
-{
-    int samples = (int) ceil(4 + 24 * span);
-    return samples < 4 ? 4 : samples > 24 ? 24 : samples;
-}
 typedef struct
 {
     double scale;
-    int samples;
-    double reciprocal[24], weight[24];
+    int active;
+    double span, gain;
+    int outward;
 } speedzoom_shutter;
 
 static inline speedzoom_shutter speedzoom_make_shutter(
@@ -125,14 +121,13 @@ static inline speedzoom_shutter speedzoom_make_shutter(
     const double end = start + 2 * half;
     const double first = speedzoom_sample_scale(start, in, out, point, zoom);
     const double last = speedzoom_sample_scale(end, in, out, point, zoom);
-    result.samples = speedzoom_blur_samples(fabs(log(last / first)));
-    result.reciprocal[0] = 1 / result.scale;
-    result.weight[0] = 0.55; // The current P1 geometry must remain the dominant core.
-    for (int i = 1; i < result.samples; ++i) {
-        const double time = start + (end - start) * (i - 1) / (result.samples - 2);
-        result.reciprocal[i] = 1 / speedzoom_sample_scale(time, in, out, point, zoom);
-        result.weight[i] = 0.45 / (result.samples - 1);
-    }
+    // Exposure measures real motion inside one valid P1 phase. The spatial
+    // streak is deliberately artistic: peak transport, not a photographic mean.
+    amount = isfinite(amount) ? fmax(0, fmin(1, amount)) : 0.6;
+    result.span = fabs(log(last / first)) * (0.9 + 1.8 * amount);
+    result.gain = sqrt(amount);
+    result.outward = !use_b;
+    result.active = result.span > 0 ? 1 : 0;
     return result;
 }
 #endif

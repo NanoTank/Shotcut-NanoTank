@@ -181,59 +181,73 @@ für das bisherige P1-Bild ausdrücklich Motion Blur 0 % setzen. Zoom- und
 Wechselpunktdefinitionen bleiben unverändert. Das UI zeigt nur diesen einen
 zusätzlichen Parameter unter den vorhandenen Parametern im reservierten Panel.
 
-### Korrigierte P2-Bewegungsdefinition (24.10.2026)
+### P2: räumliche Warp-Streaks (24.10.2026, aktuelle Definition)
 
-Die P1-Zoomkurve und der Switch-Frame bleiben unverändert. Der zuvor aus der
-Geschwindigkeit berechnete unabhängige logarithmische Span wird nicht mehr zur
-Positionierung von Samples verwendet: Er überschritt früh die tatsächlich
-zurückgelegte Bewegung und klemmte viele Samples auf 1x. Das überdeckte die
-aktuelle Vergrößerung. Die alte Fassung scheitert am neuen Marker-Regressionsfall.
+P1-Zoomkurve und Switch-Frame bleiben unverändert. Der verworfene 55/45-Mittelwert
+verteilte Lichtdetails auf viele schwache Kopien. Der aktuelle Effekt transportiert
+stattdessen tatsächliche Bildspitzen radial, mit abnehmender Helligkeit. Es ist ein
+künstlerischer Warp-Stil, keine fotometrisch energieerhaltende Langzeitbelichtung.
+Es entstehen keine unabhängig vom Quellbild erzeugten Strahlen und kein A/B-Blend.
 
-`speedzoom_blur()` gibt jetzt eine simulierte Belichtungs-Halbbreite in Frames
-zurück: `amount * min(0.45*fps, 0.25*distanceFromOuterEndpoint)`. Sie ist an jedem
-inneren Bewegungsframe positiv, ohne künstliches Einsetzfenster. Die Zeitgrenze
-ist in Sekunden; die zusätzliche Fortschrittsgrenze verhindert einen gegenüber
-der bereits verfügbaren Bewegung zu großen Shutter. Anfang/Ende, Z=1, <=2 Frames
-und Amount=0 bleiben ohne Blur.
+`speedzoom_blur()` behält die bereits korrigierte phasenbegrenzte Belichtung:
+`amount * min(0.45*fps, 0.25*distanceFromOuterEndpoint)` Frames Halbbreite. Der
+vollständige Zeitraum bleibt in [in, peak] bzw. [peak, out]. Die kontinuierliche
+unveränderte P1-Kurve bestimmt darin die Bewegungsgröße
+`motion = abs(log(lastScale/firstScale))`. Der räumliche Streak-Span ist
+`motion * (0.9 + 1.8*amount)`, die Stärke `sqrt(amount)`. Diese künstlerische
+Verlängerung bestimmt **keine historischen Zoomzustände**: Sie transportiert
+Bilddetails aus dem aktuellen P1-Bild. Es gibt keine 1x-Samples und keine
+Extrapolation von Belichtungszeiten. Dauer/FPS und asymmetrische Phasen wirken
+über die tatsächliche Kurve; jeder innere Bewegungsframe kann Trails beitragen.
 
-Der Belichtungszeitraum liegt vollständig in [in, peak] für A bzw. [peak, out]
-für B. Er wird am Wechsel als Ganzes in die gültige Phase verschoben und nie über
-sie hinaus extrapoliert. So bleiben auch direkt am Schnitt kräftige Spuren:
-A verwendet nahe dem Peak die gültige Vergangenheit, B die gültige simulierte
-Zukunft seiner Zoom-out-Phase. Im Phaseninneren liegt die Belichtung um den
-aktuellen Frame. Chronologische Sample-Zooms steigen für A und fallen für B.
-Es werden keine historischen Videoframes abgerufen, sondern das ausgewählte
-aktuelle Quellbild räumlich entlang dieser Bewegung integriert. Kein A/B-Blend.
+Zuerst wird der vollständige P1-Zoom in einem eigenen MLT-Pool-RGBA8-Puffer
+berechnet, mit unveränderter Double-/Premultiplied-Interpolation. Blur 0 bleibt
+bytegleich zur eingefrorenen P1-Referenz. Zoom 1, Endpunkte und <=2 Frames bleiben
+scharf. Alle Kern-/Streak-Stufen verwenden höchstens acht disjunkte Zeilenslices;
+keine eigenen Threads, keine frameübergreifenden Zustände oder Quellbildänderungen.
 
-`speedzoom_sample_scale()` ist ausschließlich die kontinuierliche Auswertung der
-unveränderten P1-Formel für gebrochene Samplezeiten. Bei ganzzahligen Zeiten wird
-Gleichheit mit P1 getestet. Samplekoordinaten sind `1/sampleScale` und benötigen
-kein Clamping auf 1x. An inneren Frames wird der äußere 1x-Endpunkt nie erreicht.
+Der Streakpfad hat drei zusätzliche RGBA8-Puffer mit halber Breite/Höhe:
+2x2-Peak-Pooling in Premultiplied-RGBA erhält kleine reale Lichtpunkte; Seed plus
+zwei wechselnde Arbeitsflächen. Adaptiv
+`clamp(ceil(log2(1+span*max(width,height)/8)),3,10)` rekursive Durchgänge.
+Durchgang k transportiert um `span*2^k/(2^passes-1)` logarithmische Radialdistanz,
+mit `exp(-(1.6-0.7*amount)*step/span)` Abfall. Maximum statt Summe/Mittelwert
+bewahrt deutliche Trails, ohne eine große Vollbild-Samplezahl. Floor-Quantisierung
+verhindert einen künstlichen vollhellen Schweif neben dem aktuellen weißen Kern.
 
-55 % Gewicht liegen fest auf dem aktuellen P1-Zoomzustand, 45 % werden gleichmäßig
-über die simulierte Belichtung verteilt. Damit kann die Summe kleinerer Zooms
-den aktuellen Bildkern nicht dominieren. Im frühen zentrierten Abschnitt ist
-die gewichtete mittlere Vergrößerung wegen der konvexen Kurve mindestens P1.
-Die adaptive Zahl (inklusive aktuellem Kernsample) ist
-`clamp(ceil(4+24*abs(log(lastSampleScale/firstSampleScale))),4,24)`.
-Der Logarithmus dient nur der Abtastdichte, nicht einer erfundenen Zoomposition.
+A zoomt nach außen: Lookup weiter außen, Schwanz zum Zentrum. B zoomt nach innen:
+Lookup weiter innen, Schwanz nach außen. Ungültige äußere Lookups tragen nichts
+bei; kein wiederholtes Randpixel und kein schwarzer Ersatz im bestehenden Bild.
+Mittelpunkt und Rückprojektion berücksichtigen Halb-Pixel-Lagen, ungerade Größen
+sowie Breite/Höhe 1. Bilineare Interpolation nur in gültigen Puffern.
 
-Wie P1: ein MLT-Pool-Ausgabebuffer, straight RGBA8, unveränderliche Quellpixel.
-Blur 0 benutzt exakt den ursprünglichen Double-Resampler. Der Blurpfad integriert
-Premultiplied-RGB/Alpha mit den Shutter-Gewichten und normalisiert einmal. Opake
-Quellen nutzen den schnellen Pfad. Der Frame besitzt einen begrenzten Snapshot
-mit Samplekoordinaten und Gewichten; spätere Parameteränderungen beeinflussen
-ihn nicht. Bis zu acht disjunkte MLT-Zeilenaufträge, keine eigenen Threads oder
-Vollbild-Zwischenpuffer. Die Mitte und große Farbflächen können den Inhaltswechsel
-weiterhin sichtbar lassen; Crossfade bleibt P3 vorbehalten.
+Nach Hochskalierung wird der Seed vom transportierten Signal abgezogen. Dadurch
+entstehen keine statischen Pooling-Halos oder Strahlen auf konstanten Flächen.
+Das positive Trailsignal wird mittels Premultiplied-Screen in den **vollständigen**
+aktuellen P1-Kern eingebracht. Die Transport-Alpha umfasst mindestens alle
+transportierten premultiplizierten Farbkanäle; erst am Ende wird entpremultipliziert.
+Unsichtbare Quellfarben erzeugen keine Trails; rote transparente Kanten behalten
+ihre Farbe ohne dunkle/bläuliche Säume. Der Frame besitzt einen unveränderlichen
+kleinen Parameter-Snapshot; sämtliche Zwischenpuffer werden vor Rückgabe freigegeben.
+Zusätzlicher Peak-Speicher bei 4K: 3 × 1920 × 1080 × 4 = 23,73 MiB, plus der
+P1-Ausgabe 31,64 MiB; MLT-Pool/Decoder/Consumer haben eigenen Speicherbedarf.
 
-Der visuelle Test verwendet ein statisches Detail-/Ringraster mit weißem Marker
-für 3 s / 8x / 50 %. Alle 19 Frames des ersten Viertels werden bei 0/60/100 %
-verlustlos gespeichert. Der weiße Halbhelligkeitskern muss sich monoton bewegen
-und innerhalb von zwei Pixeln zur P1-Position bleiben. Bilder, CSV und HTML-Bericht
-werden in CI als Diagnoseartefakt gesichert. Das ist eine gezielte geometrische
-Regressionsprüfung plus visuell inspizierte Bildfolge, keine automatische
-ästhetische Abnahme beliebiger Inhalte.
+Abnahme: unabhängige skalare räumliche RGB-Referenz für tatsächliche Exporte,
+native P1-Bytegleichheit, gerichtete Lichtpunkt-Spurlängen, verstecktes RGB/Alpha,
+Randpixel, kurze/asymmetrische Übergänge und beliebige Seeks. Das frühe weiße
+Markerzentrum wird nun bei **voller** Helligkeit verfolgt: Lange helle Trails
+verschieben absichtlich die Halbhelligkeitskontur, nicht den aktuellen Kern.
+Alle 19 frühen Frames bleiben als Bilder/CSV/HTML prüfbar.
+
+`visual.py` erzeugt zusätzlich echte fotografische Vergleiche (Nachtstadt und
+Startturm-Lichter, 3 s / 8x / 50 % / 0/60/100 %) inklusive Peak-Frames vor/nach
+Schnitt, Videos und Quellenangaben. SHA-256-gepinnte NASA-Fotos werden separat
+unter `build/visual-assets` vorbereitet (`prepare-visual.py --download`). Keine
+Fotodateien in Git oder AppImage. Quellen, Credits und Hashes in
+`tests/visual-media.json`; Bild-/Videodiagnosen in CI. Dichte Konturen können zu
+hellen Fächern werden, Halbauflösung kann feine Trails verbreitern. Dunkle Motive
+mit wenigen Details erzeugen weniger Spuren; das Zentrum und ein starker
+Motiv-/Farbwechsel bleiben sichtbar. Kein Crossfade vor P3.
 
 ### Linux-Auftragspriorität ohne Host-Wrapper
 

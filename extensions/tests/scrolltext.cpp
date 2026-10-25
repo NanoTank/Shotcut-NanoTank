@@ -2,6 +2,7 @@
 #include <Mlt.h>
 #include "../scrolltext/scrolltextdocument.h"
 #include <QFile>
+#include <QXmlStreamWriter>
 #include <QAbstractTextDocumentLayout>
 #include <QImage>
 #include <QTextDocument>
@@ -56,7 +57,8 @@ static void checkDuration(Mlt::Profile &profile)
     assert(speed == 80);
     const double completion = (profile.height() + document.size().height()) / speed;
     const int end = int(std::ceil(completion * profile.frame_rate_num() / profile.frame_rate_den()));
-    assert(source.get_out() == end && source.get_length() == end + 1);
+    assert(source.get_out() == end && source.get_length() >= end + 1
+           && source.get_length() >= int(std::llround(profile.fps() * 4 * 3600)));
     auto clear = [](const Pixels &image) {
         return std::all_of(image.begin(), image.end(), [](uint8_t value) { return value == 0; });
     };
@@ -140,6 +142,53 @@ static void checkEditableText()
     }
     std::cout << "PASS: rich fonts/styles/colors; offline HTML; speed 40/80/160 at 25/30/50/60 fps; snapshots; duration independence; transparent tail; XML\n";
 }
+static void checkSourceCapacity()
+{
+    Mlt::Profile profile("atsc_1080p_25"); profile.set_width(320); profile.set_height(180);
+    Mlt::Producer source(profile, "nanotank_scrolltext");
+    const auto initialOut = source.get_out();
+    const QString html = "<p style='font-size:24px;color:white'>ABC</p>";
+    source.set("scrolltext.html", html.toUtf8().constData());
+    ScrollText::Motion motion; motion.direction = "left"; motion.loop = true; motion.gap = 20;
+    ScrollText::writeMotion(source.get_properties(), motion);
+    assert(source.get_length() >= 360000 && source.get_out() == initialOut);
+    std::unique_ptr<Mlt::Producer> cut(source.cut(0, 374));
+    assert(cut->get_playtime() == 375);
+    const auto phase = at(*cut, 250);
+    cut->set_in_and_out(0, 2999);
+    assert(cut->get_playtime() == 3000 && at(*cut, 250) == phase);
+    const auto late = at(*cut, 2975);
+    assert(late != at(*cut, 2976));
+    cut->set_in_and_out(125, 2999);
+    assert(at(*cut, 2850) == late);
+    QString legacy;
+    QXmlStreamWriter writer(&legacy);
+    writer.writeStartElement("mlt");
+    writer.writeEmptyElement("profile");
+    for (const auto &attribute : {std::make_pair("width", "320"), {"height", "180"},
+         {"frame_rate_num", "25"}, {"frame_rate_den", "1"}, {"progressive", "1"},
+         {"sample_aspect_num", "1"}, {"sample_aspect_den", "1"}, {"display_aspect_num", "16"},
+         {"display_aspect_den", "9"}, {"colorspace", "709"}})
+        writer.writeAttribute(attribute.first, attribute.second);
+    writer.writeStartElement("producer"); writer.writeAttribute("id", "legacy");
+    writer.writeAttribute("in", "0"); writer.writeAttribute("out", "374");
+    for (const auto &property : {qMakePair(QString("mlt_service"), QString("nanotank_scrolltext")),
+         qMakePair(QString("length"), QString("375")), qMakePair(QString("ignore_points"), QString("0")),
+         qMakePair(QString("scrolltext.html"), html), qMakePair(QString("scrolltext.direction"), QString("left")),
+         qMakePair(QString("scrolltext.loop"), QString("1")), qMakePair(QString("scrolltext.gap"), QString("20"))}) {
+        writer.writeStartElement("property"); writer.writeAttribute("name", property.first);
+        writer.writeCharacters(property.second); writer.writeEndElement();
+    }
+    writer.writeEndElement(); writer.writeEndElement();
+    Mlt::Producer loaded(profile, "xml-string", legacy.toUtf8().constData());
+    assert(loaded.is_valid() && loaded.get_length() >= 360000 && loaded.get_out() == 374);
+    std::unique_ptr<Mlt::Producer> extended(loaded.cut(0, 2999));
+    assert(extended->get_playtime() == 3000 && at(*extended, 2975) == late);
+    motion.loop = false; ScrollText::writeMotion(loaded.get_properties(), motion);
+    const auto tail = at(*extended, 2975);
+    assert(std::all_of(tail.begin(), tail.end(), [](uint8_t value) { return value == 0; }));
+    std::cout << "PASS: finite generator capacity distinct from In/Out; 15-to-120s cut; trim phase; old short XML; loop near EOF; transparent non-loop tail\n";
+}
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
@@ -147,6 +196,7 @@ int main(int argc, char **argv)
     assert(mlt_factory_init(argv[1]));
     std::cerr << "factory ready\n";
     {
+        checkSourceCapacity();
         checkEditableText();
         Mlt::Profile durationProfile("atsc_1080p_25");
         checkDuration(durationProfile);

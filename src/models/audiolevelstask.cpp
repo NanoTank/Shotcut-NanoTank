@@ -68,7 +68,7 @@ void AudioLevelsTask::start(Mlt::Producer &producer,
         QString serviceName = producer.get("mlt_service");
         if (serviceName == "pixbuf" || serviceName == "qimage" || serviceName == "webvfx"
             || serviceName == "color" || serviceName.startsWith("frei0r")
-            || serviceName == "glaxnimate"
+            || serviceName == "glaxnimate" || serviceName == "nanotank_scrolltext"
             || (serviceName.startsWith("avformat") && producer.get_int("audio_index") == -1)) {
             return;
         }

@@ -1,3 +1,86 @@
+# ScrollText Phase 1C abgeschlossen und manuell abgenommen
+
+Stand 25.10.2026, Branch `feature/scrolltext`. NanoTank hat vier Laufrichtungen,
+horizontalen Rich-Text-Ticker, nahtlose Schleife/Abstand, Schriftgrößen 20/80/150 pt,
+HTML-Formatierung, Textschatten, Timeline-Länge, Undo/Redo, Speichern/Laden und
+Export abgenommen und den Abschlusscommit beauftragt. Schriftgrößen- und Längenfix
+vollständig erhalten. Keine weiteren Funktionen beginnen.
+
+Eigene Positionssteuerung gezielt zurückgenommen; alle Quellhashes stimmen wieder
+mit dem manuell abgenommenen Längenfix-Manifest überein. Positionierung mit Shotcuts
+„Größe, Position & Drehen“ von NanoTank praktisch als ausreichend bestätigt.
+Freiformmasken und Objektverdeckung zunächst ebenfalls über bestehende Filter.
+
+Abschlussregression nach Bereinigung bestanden: SDK-Build, CTest 11/11 in 3,76 s,
+echter UI-/Projekt-/Undo-/Fonttest, echter 15→120-Sekunden-Kantentest und vollständiger
+3000-Frame-Queue-/Direktexport einschließlich später Seeks. Ohne Loop sind 50 späte
+Frames transparent über Video. Acht Richtungs-/Loop-Exporte bei 25/30/50/60 fps und
+alte 1A/1B/1B.1/Längenfix-Projekte bytegleich in Video und PCM. Nachweise:
+`build/scrolltext-final-ctest.log`, `build/scrolltext-phase1c-final/results.json`.
+
+Aktueller isolierter Start: `bash build/scrolltext-phase1c-final/open-review.sh`.
+120s-Projekt: `build/scrolltext-phase1c-final/length.mlt`.
+[Abschluss, technische Details und Grenzen](SCROLLTEXT-PHASE-1C.md). Hashmanifest bezeichnet den
+vor dem Abschlusscommit tatsächlich getesteten WIP auf 51a53d7. Alte Reviewbäume
+und produktive Installation/Einstellungen unverändert. SpeedZoom und freigegebene
+Schattenqualität unverändert. Kein Push, Merge oder Release beauftragt.
+Folgende Einträge dokumentieren historische Zwischenstände.
+
+---
+
+# Aktuelle Übergabe: Längenfix bestanden, manuelle Abnahme ausstehend
+
+Stand 25.10.2026 auf `feature/scrolltext`, uncommittierter WIP auf `51a53d7`.
+Schriftgrößenkorrektur von NanoTank manuell bestätigt. Neue Quellkapazität getrennt
+von der Clipauswahl: echte Timeline-Kante 15→120→30→120 Sekunden geprüft,
+normal zusammengefasstes Undo/Redo und eigene Schritte nach Speichergrenze.
+Speichern/Laden, Phase und späte Seeks bestanden. Vollständiger Queue-/Direktexport
+mit 3000 Frames bytegleich, PCM unverändert; ohne Loop 50 späte Frames transparent
+über Video. Native Suite 11/11 und Font-/Schatten-/Motion-/Altprojektregressionen
+bestanden. Kein Timeline-Core-Fix, keine neue automatische Dauerfunktion.
+
+Start: `bash build/scrolltext-phase1c-length/open-review.sh`.
+Projekt zum direkten Öffnen: `build/scrolltext-phase1c-length/length.mlt`.
+[Ursache, Nachweise, Grenzen und Abnahme](SCROLLTEXT-LENGTH-FIX.md). Ergebnisse/Manifest im Prüfbaum.
+Alle bisherigen WIP-Dateien und alten isolierten Reviewbäume erhalten. SpeedZoom
+und Schattenqualität unverändert. Jetzt zur manuellen Abnahme stoppen.
+Keine neuen Commits/Pushes/Merges/Releases. Nachfolgende Einträge sind historisch.
+
+---
+
+# Aktuell: Phase 1C – Schriftgrößenfix zur manuellen Nachprüfung
+
+WIP auf feature/scrolltext / HEAD 51a53d7 erhalten. Gezielte UI-Korrektur für
+Qt FontSizeAdjustment/Heading-Roundtrip, keine Renderer-/Schattenänderung.
+Der neue echte UI-Test reproduzierte den Fehler vor dem Fix und besteht danach
+mit 20/80/150 pt, HTML-/Projekt-Roundtrip, nativen Bildern und 150-pt-Export.
+
+Start: `bash build/scrolltext-phase1c-fontsize/open-review.sh`.
+Bericht: [SCROLLTEXT-FONTSIZE-FIX.md](SCROLLTEXT-FONTSIZE-FIX.md). Alte Reviewbäume
+bleiben als bytegleich geprüfte Vergleichsbasis erhalten. Neues Manifest
+bezeichnet den getesteten WIP, keinen neuen Commit. Jetzt keine weitere
+Implementierung vor manueller Nachprüfung. SpeedZoom unverändert; kein
+Commit/Push/Merge/Release.
+
+---
+
+# Aktuell: ScrollText Phase 1C – zur manuellen Abnahme stoppen
+
+Branch feature/scrolltext, HEAD 51a53d7. Dieser abgenommene 1B-/1B.1-Commit
+ist auf ausdrücklichen Auftrag nach origin/feature/scrolltext gepusht. Phase 1C
+liegt als uncommittierter WIP darauf; kein neuer Push/Commit ohne Folgeauftrag.
+
+Bericht/Start: [SCROLLTEXT-PHASE-1C.md](SCROLLTEXT-PHASE-1C.md),
+`bash build/scrolltext-phase1c/open-review.sh`. SDK-Build, native Suite 11/11,
+UI-/Projekt-/Queue- und acht Richtungs-/Loop-Exporte bestanden. Die bisherigen
+1A-/1B-/1B.1-Exporte wurden mit dem neuen Renderer bytegleich reproduziert.
+Neuen Motion-Header und Testquelle sowie sämtliche WIP-Dateien erhalten.
+Manifest bezeichnet tatsächlich getesteten WIP auf 51a53d7, keine neuere Revision.
+Keine größeren Optimierungen, Masken oder Perspektive beginnen. SpeedZoom und
+Schattenqualität unverändert. Jetzt zur manuellen Abnahme stoppen. Kein Merge/Release.
+
+---
+
 # Aktuell: ScrollText Phase 1B / 1B.1 manuell abgenommen und lokal sichern
 
 NanoTank hat am 25.10.2026 den aktuellen Gesamtstand manuell abgenommen und

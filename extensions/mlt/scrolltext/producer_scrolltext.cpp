@@ -107,6 +107,7 @@ class Renderer
     std::unique_ptr<QImage> layoutDevice;
     QString cachedHtml;
     int cachedWidth = 0;
+    bool cachedHorizontal = false;
 
     template<typename F> void call(F f)
     {
@@ -116,9 +117,9 @@ class Renderer
             QMetaObject::invokeMethod(executor, f, Qt::BlockingQueuedConnection);
     }
 
-    void layout(const QString &html, int projectWidth)
+    void layout(const QString &html, int projectWidth, bool horizontal = false)
     {
-        if (!document || cachedHtml != html || cachedWidth != projectWidth) {
+        if (!document || cachedHtml != html || cachedWidth != projectWidth || cachedHorizontal != horizontal) {
             document = std::make_unique<ScrollText::Document>();
             if (!layoutDevice) {
                 layoutDevice = std::make_unique<QImage>(1, 1, QImage::Format_RGBA8888);
@@ -126,12 +127,11 @@ class Renderer
                 layoutDevice->setDotsPerMeterY(qRound(96.0 / .0254));
             }
             document->documentLayout()->setPaintDevice(layoutDevice.get());
-            document->setDocumentMargin(0);
-            document->setHtml(html);
-            document->setTextWidth(projectWidth);
+            ScrollText::layoutDocument(*document, html, projectWidth, horizontal);
             (void) document->size();
             cachedHtml = html;
             cachedWidth = projectWidth;
+            cachedHorizontal = horizontal;
         }
     }
 
@@ -161,7 +161,8 @@ public:
         return height;
     }
     QImage render(const QString &html, int projectWidth, int projectHeight,
-                  int width, int height, double seconds, double speed, const ScrollText::Shadow &shadow)
+                  int width, int height, double seconds, double speed, const ScrollText::Shadow &shadow,
+                  const ScrollText::Motion &motion)
     {
         QImage result;
         call([&] {
@@ -172,14 +173,23 @@ public:
             image.setDotsPerMeterX(qRound(96.0 / .0254));
             image.setDotsPerMeterY(qRound(96.0 / .0254));
             image.fill(Qt::transparent);
-            layout(html, projectWidth);
-            const double y = projectHeight - speed * seconds;
-            if (y < projectHeight && y + document->size().height() > 0) {
+            layout(html, projectWidth, motion.horizontal());
+            const auto size = document->size();
+            const auto copies = document->isEmpty() ? std::vector<QPointF>{}
+                : ScrollText::positions(size, QSizeF(projectWidth, projectHeight), seconds, speed, motion, shadow);
+            {
                 QPainter painter(&image);
                 painter.scale(double(width) / projectWidth, double(height) / projectHeight);
                 painter.setClipRect(QRectF(0, 0, projectWidth, projectHeight));
-                painter.translate(0, y);
-                document->drawContents(&painter, QRectF(0, -y, projectWidth, projectHeight));
+                for (const auto &point : copies) {
+                    if (point.x() < projectWidth && point.x() + size.width() > 0
+                        && point.y() < projectHeight && point.y() + size.height() > 0) {
+                        painter.save();
+                        painter.translate(point);
+                        document->drawContents(&painter, QRectF(-point.x(), -point.y(), projectWidth, projectHeight));
+                        painter.restore();
+                    }
+                }
             }
             if (shadow.enabled && shadow.opacity > 0) {
                 const double scaleX = double(width) / projectWidth;
@@ -199,8 +209,12 @@ public:
                     QPainter painter(&mask);
                     painter.translate(padX, padY);
                     painter.scale(scaleX, scaleY);
-                    painter.translate(shadow.x, y + shadow.y);
-                    document->drawContents(&painter);
+                    for (const auto &point : copies) {
+                        painter.save();
+                        painter.translate(point.x() + shadow.x, point.y() + shadow.y);
+                        document->drawContents(&painter);
+                        painter.restore();
+                    }
                 }
                 QImage behind = shadowLayer(mask, width, height, padX, padY, radiusX, radiusY, shadow);
                 if (behind.isNull()) return;
@@ -222,6 +236,7 @@ struct Snapshot {
     int width, height;
     double seconds, speed;
     ScrollText::Shadow shadow;
+    ScrollText::Motion motion;
     bool supported;
 };
 
@@ -243,7 +258,7 @@ int getImage(mlt_frame frame, uint8_t **image, mlt_image_format *format,
         || int64_t(*width) * *height > std::numeric_limits<int>::max() / 4)
         return 1;
     QImage rendered = s->renderer->render(s->html, s->width, s->height,
-                                         *width, *height, s->seconds, s->speed, s->shadow);
+                                         *width, *height, s->seconds, s->speed, s->shadow, s->motion);
     if (rendered.isNull())
         return 1;
     const int bytes = *width * *height * 4;
@@ -274,7 +289,7 @@ int getFrame(mlt_producer producer, mlt_frame *frame, int)
         QString::fromUtf8(mlt_properties_get(properties, "scrolltext.html")),
         profile->width, profile->height,
         double(mlt_producer_frame(producer)) * profile->frame_rate_den / profile->frame_rate_num,
-        speed, ScrollText::readShadow(properties),
+        speed, ScrollText::readShadow(properties), ScrollText::readMotion(properties),
         mlt_properties_get_int(properties, "scrolltext.version") == 1};
     auto fp = MLT_FRAME_PROPERTIES(*frame);
     mlt_properties_set_data(fp, "_scrolltext.snapshot", s, 0,
@@ -289,6 +304,29 @@ int getFrame(mlt_producer producer, mlt_frame *frame, int)
     mlt_frame_push_get_image(*frame, getImage);
     mlt_producer_prepare_next(producer);
     return 0;
+}
+
+// Match Shotcut's finite four-hour generator capacity. This is available
+// source range, not the selected clip duration, and allocates no frames.
+mlt_position sourceCapacity(mlt_profile profile)
+{
+    const double frames = 4.0 * 3600 * mlt_profile_fps(profile);
+    return static_cast<mlt_position>(std::min<double>(std::llround(frames),
+        std::numeric_limits<mlt_position>::max() - 1));
+}
+void restoreSourceCapacity(mlt_properties properties, mlt_producer producer, mlt_event_data event)
+{
+    const char *name = mlt_event_data_to_string(event);
+    if (!name || (std::strcmp(name, "length") && std::strcmp(name, "ignore_points"))) return;
+    const auto capacity = sourceCapacity(mlt_service_profile(MLT_PRODUCER_SERVICE(producer)));
+    // Old XML can replace the factory defaults with a short length. The
+    // idempotent listener widens capacity without changing any In/Out points.
+    if (mlt_properties_get_position(properties, "length") < capacity)
+        mlt_properties_set_position(properties, "length", capacity);
+    // The parent must accept absolute source seeks beyond its initial Out;
+    // playlist cuts keep their own normal In/Out and EOF behavior.
+    if (mlt_properties_get_int(properties, "ignore_points") != 1)
+        mlt_properties_set_int(properties, "ignore_points", 1);
 }
 
 void closeProducer(void *p)
@@ -328,6 +366,8 @@ extern "C" void *nanotank_scrolltext_create(mlt_profile profile, mlt_service_typ
     mlt_properties_set(properties, "eof", "pause");
     mlt_properties_set_int(properties, "meta.media.progressive", 1);
     mlt_properties_set_int(properties, "set.test_audio", 1);
+    mlt_properties_set_int(properties, "audio_index", -1);
+    mlt_properties_set_int(properties, "ignore_points", 1);
     auto *renderer = new std::shared_ptr<Renderer>(std::make_shared<Renderer>());
     mlt_properties_set_data(properties, "_scrolltext.renderer", renderer, 0,
         [](void *p) { delete static_cast<std::shared_ptr<Renderer> *>(p); }, nullptr);
@@ -338,8 +378,9 @@ extern "C" void *nanotank_scrolltext_create(mlt_profile profile, mlt_service_typ
     const double seconds = (profile->height + textHeight)
         / mlt_properties_get_double(properties, "scrolltext.speed");
     const auto out = static_cast<mlt_position>(std::ceil(seconds * mlt_profile_fps(profile)));
-    mlt_properties_set_position(properties, "length", out + 1);
+    mlt_properties_set_position(properties, "length", std::max(out + 1, sourceCapacity(profile)));
     mlt_properties_set_position(properties, "out", out);
+    mlt_events_listen(properties, producer, "property-changed", (mlt_listener)restoreSourceCapacity);
     producer->get_frame = getFrame;
     producer->close = closeProducer;
     return producer;

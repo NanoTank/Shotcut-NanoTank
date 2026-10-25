@@ -8,6 +8,7 @@
 #include <Mlt.h>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QGroupBox>
 #include <QDateTime>
 #include <QKeyEvent>
@@ -16,6 +17,7 @@
 #include <QFileDialog>
 #include <QFontComboBox>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QFormLayout>
 #include <QLabel>
 #include <QMenu>
@@ -37,7 +39,8 @@ ScrollText::State readState(Mlt::Producer &producer)
     double speed = producer.get_double("scrolltext.speed");
     if (!std::isfinite(speed) || speed <= 0) speed = 80;
     return {QString::fromUtf8(producer.get("scrolltext.html")), speed,
-            ScrollText::readShadow(producer.get_properties())};
+            ScrollText::readShadow(producer.get_properties()),
+            ScrollText::readMotion(producer.get_properties())};
 }
 // Like Shotcut's filter commands, resolve the live graph on every undo/redo.
 // The UUID survives timeline UndoHelper reconstruction; no widget or clip-row
@@ -98,6 +101,7 @@ class EditCommand : public QUndoCommand
         target.set("scrolltext.html", state.html.toUtf8().constData());
         target.set("scrolltext.speed", state.speed);
         ScrollText::writeShadow(target.get_properties(), state.shadow);
+        ScrollText::writeMotion(target.get_properties(), state.motion);
         mlt_service_unlock(target.get_service());
         QMetaObject::invokeMethod(&MAIN, "onProducerModified", Qt::DirectConnection);
         emit MAIN.timelineDock()->model()->modified();
@@ -254,6 +258,48 @@ ScrollTextProducerWidget::ScrollTextProducerWidget(QWidget *parent) : QWidget(pa
     m_speed->setKeyboardTracking(false);
     form->addRow(tr("Speed"), m_speed);
     layout->addLayout(form);
+    auto *motionForm = new QFormLayout;
+    m_direction = new QComboBox(this);
+    m_direction->setObjectName("scrolltextDirection");
+    m_direction->addItem(tr("Unten nach oben"), "up");
+    m_direction->addItem(tr("Oben nach unten"), "down");
+    m_direction->addItem(tr("Rechts nach links"), "left");
+    m_direction->addItem(tr("Links nach rechts"), "right");
+    motionForm->addRow(tr("Laufrichtung"), m_direction);
+    m_loop = new QCheckBox(tr("Endlosschleife"), this);
+    m_loop->setObjectName("scrolltextLoop");
+    motionForm->addRow(m_loop);
+    m_gap = new QDoubleSpinBox(this);
+    m_gap->setObjectName("scrolltextGap");
+    m_gap->setRange(0, 100000);
+    m_gap->setDecimals(2);
+    m_gap->setKeyboardTracking(false);
+    m_gap->setSuffix(tr(" px"));
+    motionForm->addRow(tr("Abstand zwischen Wiederholungen"), m_gap);
+    layout->addLayout(motionForm);
+    auto *presets = new QHBoxLayout;
+    auto *credits = new QPushButton(tr("Filmabspann"), this);
+    credits->setObjectName("scrolltextCreditsPreset");
+    auto *ticker = new QPushButton(tr("Nachrichtenticker"), this);
+    ticker->setObjectName("scrolltextTickerPreset");
+    presets->addWidget(credits); presets->addWidget(ticker);
+    layout->addLayout(presets);
+    auto applyPreset = [this](const QString &direction, bool loop) {
+        m_loading = true;
+        m_direction->setCurrentIndex(m_direction->findData(direction));
+        m_loop->setChecked(loop);
+        m_gap->setEnabled(loop);
+        m_loading = false;
+        edit("preset");
+    };
+    connect(credits, &QPushButton::clicked, this, [applyPreset] { applyPreset("up", false); });
+    connect(ticker, &QPushButton::clicked, this, [applyPreset] { applyPreset("left", true); });
+    connect(m_direction, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { edit("motion"); });
+    connect(m_loop, &QCheckBox::toggled, this, [this](bool enabled) {
+        m_gap->setEnabled(enabled);
+        edit("motion");
+    });
+    connect(m_gap, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { edit("motion"); });
     auto *shadowGroup = new QGroupBox(tr("Text shadow"), this);
     auto *shadowForm = new QFormLayout(shadowGroup);
     m_shadowEnabled = new QCheckBox(tr("Enable shadow"), shadowGroup);
@@ -319,12 +365,16 @@ ScrollTextProducerWidget::ScrollTextProducerWidget(QWidget *parent) : QWidget(pa
         this->format([&] { m_editor->mergeCurrentCharFormat(format); });
     });
     connect(m_size, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double value) {
-        if (!m_loading) format([&] { m_editor->setFontPointSize(value); });
+        if (!m_loading) format([&] { setFontSize(value); });
     });
     connect(m_editor, &QTextEdit::currentCharFormatChanged, this, [this](const QTextCharFormat &format) {
         QSignalBlocker familyBlock(m_family), sizeBlock(m_size);
         m_family->setCurrentFont(format.font());
-        m_size->setValue(format.fontPointSize() > 0 ? format.fontPointSize() : 36);
+        const auto font = format.font();
+        const double points = font.pointSizeF() > 0 ? font.pointSizeF()
+            : font.pixelSize() > 0 ? font.pixelSize() * 72.0 / 96.0
+                                  : QFontInfo(m_editor->currentFont()).pointSizeF();
+        m_size->setValue(points);
     });
     connect(m_editor, &QTextEdit::cursorPositionChanged, this, [this, spacing] {
         QSignalBlocker blocker(spacing);
@@ -351,6 +401,10 @@ void ScrollTextProducerWidget::sync(const ScrollText::State &state)
         m_editor->setTextCursor(cursor);
     }
     m_speed->setValue(state.speed);
+    m_direction->setCurrentIndex(m_direction->findData(state.motion.direction));
+    m_loop->setChecked(state.motion.loop);
+    m_gap->setValue(state.motion.gap);
+    m_gap->setEnabled(state.motion.loop);
     m_shadowEnabled->setChecked(state.shadow.enabled);
     m_shadowColorValue = state.shadow.color;
     m_shadowColor->setText(state.shadow.color.name());
@@ -389,12 +443,63 @@ void ScrollTextProducerWidget::edit(const QString &kind)
     shadow.opacity = m_shadowOpacity->value() / 100;
     shadow.x = m_shadowX->value(); shadow.y = m_shadowY->value();
     shadow.blur = m_shadowBlur->value();
-    ScrollText::State after{m_editor->toHtml(), m_speed->value(), shadow};
+    ScrollText::Motion motion;
+    motion.direction = m_direction->currentData().toString();
+    motion.loop = m_loop->isChecked(); motion.gap = m_gap->value();
+    const QString html = kind == "typing" || kind == "format" || kind == "import"
+        ? m_editor->toHtml() : m_state.html;
+    ScrollText::State after{html, m_speed->value(), shadow, motion};
     if (after == m_state) return;
     const auto before = m_state;
     m_state = after;
     if (!m_uuid.isNull()) MAIN.undoStack()->push(new EditCommand(m_uuid, before, after, kind));
     updateDuration();
+}
+void ScrollTextProducerWidget::setFontSize(double points)
+{
+    auto selection = m_editor->textCursor();
+    const int start = selection.selectionStart(), end = selection.selectionEnd();
+    struct Run { int start, end; QTextCharFormat format; };
+    std::vector<Run> runs;
+    for (auto block = m_editor->document()->findBlock(start); block.isValid(); block = block.next()) {
+        if (block.position() > end || (selection.hasSelection() && block.position() == end)) break;
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            const int first = qMax(start, fragment.position());
+            const int last = qMin(end, fragment.position() + fragment.length());
+            if (first < last) runs.push_back({first, last, fragment.charFormat()});
+        }
+    }
+    auto absolute = [points](QTextCharFormat format) {
+        // Qt's relative heading/CSS adjustment overrides FontPointSize even
+        // when that property and toHtml() report the requested absolute size.
+        format.clearProperty(QTextFormat::FontSizeAdjustment);
+        format.clearProperty(QTextFormat::FontPixelSize);
+        format.setFontPointSize(points);
+        return format;
+    };
+    selection.beginEditBlock();
+    for (auto block = m_editor->document()->findBlock(start); block.isValid(); block = block.next()) {
+        if (block.position() > end || (selection.hasSelection() && block.position() == end)) break;
+        // A retained <h1> would reintroduce FontSizeAdjustment when reloading
+        // HTML. Keep margins/alignment and every run's visual styles, but
+        // serialize an explicitly resized heading as a normal paragraph.
+        auto format = block.blockFormat();
+        if (format.headingLevel()) {
+            format.setHeadingLevel(0);
+            QTextCursor cursor(block);
+            cursor.setBlockFormat(format);
+        }
+    }
+    for (const auto &run : runs) {
+        QTextCursor cursor(m_editor->document());
+        cursor.setPosition(run.start);
+        cursor.setPosition(run.end, QTextCursor::KeepAnchor);
+        cursor.setCharFormat(absolute(run.format));
+    }
+    selection.endEditBlock();
+    m_editor->setTextCursor(selection);
+    if (!selection.hasSelection()) m_editor->setCurrentCharFormat(absolute(m_editor->currentCharFormat()));
 }
 void ScrollTextProducerWidget::format(const std::function<void()> &change)
 {
@@ -405,8 +510,12 @@ void ScrollTextProducerWidget::format(const std::function<void()> &change)
 }
 void ScrollTextProducerWidget::updateDuration()
 {
-    const double seconds = (MLT.profile().height() + ScrollText::textHeight(m_state.html, MLT.profile().width()) + m_state.shadow.tail()) / m_state.speed;
-    m_duration->setText(tr("Full pass: %1 s. Clip duration is unchanged; extend it if needed.").arg(seconds, 0, 'f', 2));
+    const auto size = ScrollText::documentSize(m_state.html, MLT.profile().width(), m_state.motion.horizontal());
+    const double seconds = ScrollText::passSeconds(size, QSizeF(MLT.profile().width(), MLT.profile().height()),
+                                                  m_state.speed, m_state.shadow, m_state.motion);
+    m_duration->setText(m_state.motion.loop
+        ? tr("Endlosschleife bis zum Clipende. Abstand in Projektpixeln.")
+        : tr("Full pass: %1 s. Clip duration is unchanged; extend it if needed.").arg(seconds, 0, 'f', 2));
     QStringList missing;
     const auto available = QFontDatabase::families();
     for (auto block = m_editor->document()->begin(); block.isValid(); block = block.next()) {
@@ -420,6 +529,8 @@ void ScrollTextProducerWidget::updateDuration()
     }
     missing.removeDuplicates();
     QString notice = tr("HTML uses Qt rich text. Images, external resources and links are disabled. Unsupported HTML/CSS is omitted.");
+    if (m_state.motion.horizontal())
+        notice += "\n" + tr("Ticker: Absätze, Zeilenumbrüche und Tabellenzellen erscheinen in einer Zeile mit Trennzeichen. Original-HTML bleibt erhalten.");
     if (!missing.isEmpty()) notice += "\n" + tr("Missing fonts (Qt fallback): %1").arg(missing.join(", "));
     m_notice->setText(notice);
 
@@ -431,9 +542,12 @@ Mlt::Producer *ScrollTextProducerWidget::newProducer(Mlt::Profile &profile)
     producer->set("scrolltext.html", m_state.html.toUtf8().constData());
     producer->set("scrolltext.speed", m_state.speed);
     ScrollText::writeShadow(producer->get_properties(), m_state.shadow);
-    const double seconds = (profile.height() + ScrollText::textHeight(m_state.html, profile.width()) + m_state.shadow.tail()) / m_state.speed;
+    ScrollText::writeMotion(producer->get_properties(), m_state.motion);
+    const auto size = ScrollText::documentSize(m_state.html, profile.width(), m_state.motion.horizontal());
+    const double seconds = ScrollText::passSeconds(size, QSizeF(profile.width(), profile.height()),
+                                                  m_state.speed, m_state.shadow, m_state.motion);
     const int out = int(std::ceil(seconds * profile.fps()));
-    producer->set("length", out + 1);
+    // Keep the native generator capacity separate from this initial selection.
     producer->set_in_and_out(0, out);
     return producer;
 }

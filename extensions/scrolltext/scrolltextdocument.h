@@ -1,7 +1,7 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef SCROLLTEXTDOCUMENT_H
 #define SCROLLTEXTDOCUMENT_H
-#include "scrolltextshadow.h"
+#include "scrolltextmotion.h"
 #include <QAbstractTextDocumentLayout>
 #include <QImage>
 #include <QTextBlock>
@@ -31,6 +31,52 @@ inline void setupDevice(QImage &device)
 {
     device.setDotsPerMeterX(qRound(96.0 / .0254));
     device.setDotsPerMeterY(qRound(96.0 / .0254));
+}
+// Derive a single-line layout without modifying the stored HTML. Paragraph
+// and explicit line breaks become separators; every run keeps its char format.
+inline void layoutDocument(Document &document, const QString &html, int width, bool horizontal)
+{
+    document.setDocumentMargin(0);
+    if (!horizontal) {
+        document.setHtml(html);
+        document.setTextWidth(width);
+        return;
+    }
+    Document original;
+    original.documentLayout()->setPaintDevice(document.documentLayout()->paintDevice());
+    original.setHtml(html);
+    document.clear();
+    document.setDefaultFont(original.defaultFont());
+    QTextOption option = document.defaultTextOption();
+    option.setWrapMode(QTextOption::NoWrap);
+    document.setDefaultTextOption(option);
+    QTextCursor output(&document);
+    bool first = true;
+    for (auto block = original.begin(); block.isValid(); block = block.next()) {
+        if (block.text().trimmed().isEmpty()) continue;
+        if (!first) output.insertText(QStringLiteral("   •   "), output.charFormat());
+        first = false;
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            if (!fragment.isValid() || fragment.charFormat().isImageFormat()) continue;
+            QString text = fragment.text();
+            text.replace(QChar::LineSeparator, QStringLiteral("   •   "));
+            text.replace('\n', QStringLiteral("   •   "));
+            text.replace('\t', QStringLiteral("   "));
+            output.insertText(text, fragment.charFormat());
+        }
+    }
+    document.setTextWidth(-1);
+    (void)document.size();
+}
+inline QSizeF documentSize(const QString &html, int width, bool horizontal)
+{
+    QImage device(1, 1, QImage::Format_RGBA8888);
+    setupDevice(device);
+    Document document;
+    document.documentLayout()->setPaintDevice(&device);
+    layoutDocument(document, html, width, horizontal);
+    return document.size();
 }
 inline double textHeight(const QString &html, int width)
 {
@@ -87,8 +133,9 @@ struct State {
     QString html;
     double speed = 80;
     Shadow shadow;
+    Motion motion;
     bool operator==(const State &other) const
-    { return html == other.html && speed == other.speed && shadow == other.shadow; }
+    { return html == other.html && speed == other.speed && shadow == other.shadow && motion == other.motion; }
 };
 } // namespace ScrollText
 #endif

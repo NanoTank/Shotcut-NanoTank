@@ -1,3 +1,15 @@
+# Produktentscheidung zum Phase-1C-Abschluss
+
+Phase 1C einschließlich Schriftgrößen- und Längenfix von NanoTank manuell
+abgenommen. Keine eigene Positionssteuerung; der vorhandene Filter „Größe,
+Position & Drehen“ ist praktisch als ausreichend bestätigt. Freiformmasken und
+Objektverdeckungen zunächst ebenfalls über vorhandene Shotcut-Filter. Der frühere
+Zukunftsbacklog bleibt historische Planung, keine Implementierungsfreigabe.
+[Entscheidung und gezielte Rücknahme](SCROLLTEXT-POSITION.md).
+[Phase-1C-Abschluss](SCROLLTEXT-PHASE-1C.md). Folgende Architekturstände bleiben erhalten.
+
+---
+
 # ScrollText – Phase 0: Architekturentscheidung
 
 Stand 25.10.2026. Grundlage: NanoTanks vollständige ScrollText-Spezifikation v1.0
@@ -20,6 +32,17 @@ Inhalt/Formatierung, Scrollbewegung/Geschwindigkeit, Sichtbereich/Clipping,
 Verdeckungsmaske und Perspektive unabhängig kombinierbar halten; alle Erweiterungen
 bauen auf `nanotank_scrolltext` auf. Der Backlog hält Prioritäten und die noch
 zu entscheidenden Details fest, ohne den aktuellen Renderer zu verändern.
+
+## Ergänzung Phase 1C
+
+Phasen 1A/1B/1B.1 sind manuell abgenommen. Commit `51a53d7` wurde auf
+NanoTanks ausdrücklichen Auftrag gepusht. Phase 1C implementiert jetzt vier
+Richtungen, abgeleitetes einzeiliges Rich-Text-Layout und die zeitbasierte Schleife
+mit Gap und gleichzeitig sichtbaren Kopien. Zustand, Original-HTML und
+Frame-Snapshot bleiben getrennt von der Layoutableitung. Details und tatsächlich
+bestandene Prüfungen: [SCROLLTEXT-PHASE-1C.md](SCROLLTEXT-PHASE-1C.md).
+Manuelle Phase-1C-Abnahme inzwischen bestanden. Masken, Occlusion und Perspektive bleiben
+unverändert [Zukunftsplanung](SCROLLTEXT-BACKLOG.md).
 
 ## Repository und geprüfte Basis
 
@@ -193,3 +216,15 @@ Benchmarks. Keine Produktionsfunktion und keine Echtzeitgarantie behaupten.
 **Stopp nach Phase 0.** Die Dokumentation wird auf NanoTanks ausdrücklichen
 Auftrag lokal committet. Kein Push, Merge/Release und keine weitere
 Implementierung ohne neue Freigabe. SpeedZoom bleibt unverändert.
+
+## Phase 1C: Quellkapazität und Clipauswahl
+
+`nanotank_scrolltext` trennt die endliche virtuelle Generator-Kapazität
+(vier Stunden wie Shotcuts normale Generatoren) von der anfänglichen In-/Out-
+Auswahl. Alte kurze XML-Längen werden ohne Änderung der Clipauswahl erweitert;
+Parent-`ignore_points=1` erhält absolute Seeks jenseits des initialen Out. Cuts
+behalten ihre normalen Grenzen. Keine Vorberechnung der virtuellen Quelle,
+keine Wellenformanalyse für den stummen Producer. Scrollbewegung, Schatten und
+ursprüngliche Dauerberechnung unverändert. Echter15→120-Sekunden-Kanten-/Undo-/
+Reopen-Test und vollständiger Export bestanden; Details:
+[SCROLLTEXT-LENGTH-FIX.md](SCROLLTEXT-LENGTH-FIX.md).

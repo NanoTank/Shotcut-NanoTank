@@ -1,5 +1,18 @@
 # ScrollText – langfristiger Produktbacklog
 
+## Aktuelle Produktentscheidung zum Phase-1C-Abschluss
+
+NanoTank hat „Größe, Position & Drehen“ praktisch für den horizontalen Ticker
+geprüft und als ausreichend bestätigt. Vorerst keine eigene Positionssteuerung
+in ScrollText. Freiformmasken und Objektverdeckungen zunächst ebenfalls durch
+vorhandene Shotcut-Filter realisieren. Die folgenden ursprünglichen Wünsche und
+Prioritäten bleiben als historischer Zukunftsbacklog erhalten; sie beauftragen
+keine eigene Implementierung und werden durch diese Entscheidung eingeschränkt.
+Phase 1C ist einschließlich Schriftgrößen- und Längenfix manuell abgenommen.
+Details: [Positionierungsentscheidung](SCROLLTEXT-POSITION.md).
+
+## Ursprünglicher Planungsauftrag
+
 Stand: 25.10.2026. Ausschließlich Zukunftsplanung auf Auftrag von NanoTank;
 keine Implementierungsfreigabe. **Keine der hier beschriebenen Funktionen ist
 Bestandteil der aktuellen Phase 1B.** Die laufende Phase 1B bleibt auf

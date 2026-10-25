@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
-"""ScrollText Phase-1A/1B proof with a matching prebuilt SDK and isolated bundle.
+"""ScrollText Phase-1A/1B/1C proof with a matching prebuilt SDK and isolated bundle.
 
 No downloads, installation, packaging, or changes to the seed runtime.
 """
@@ -23,8 +23,17 @@ parser.add_argument('--output', type=Path, default=ROOT / 'build/scrolltext-phas
 parser.add_argument('--application', action='store_true')
 parser.add_argument('--phase1b', action='store_true')
 parser.add_argument('--shadow', action='store_true')
+parser.add_argument('--motion', action='store_true')
+parser.add_argument('--font-size', action='store_true')
+parser.add_argument('--timeline-length', action='store_true')
 parser.add_argument('--compare-review', type=Path, action='append', default=[])
 args = parser.parse_args()
+if args.timeline_length:
+    args.font_size = True
+if args.font_size:
+    args.motion = True
+if args.motion:
+    args.shadow = True
 if args.shadow:
     args.phase1b = True
 work = args.output.resolve()
@@ -74,6 +83,8 @@ run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:
 run([build / 'extensions/extension_scrolltext', bundle / 'lib/mlt-7', work], 'native.log')
 if args.shadow:
     run([build / 'extensions/extension_scrolltext_shadow', bundle / 'lib/mlt-7'], 'shadow-native.log')
+if args.motion:
+    run([build / 'extensions/extension_scrolltext_motion', bundle / 'lib/mlt-7', work], 'motion-native.log')
 project = work / 'project.mlt'
 if args.application:
     # Explicitly enable the previously accepted legacy video output only in
@@ -87,11 +98,20 @@ if args.application:
         appenv.update(SCROLLTEXT_SELFTEST_PHASE1B='1', SCROLLTEXT_SELFTEST_HTML=str(template))
     if args.shadow:
         appenv['SCROLLTEXT_SELFTEST_SHADOW'] = '1'
+    if args.motion:
+        appenv['SCROLLTEXT_SELFTEST_MOTION'] = '1'
+    if args.font_size:
+        appenv['SCROLLTEXT_SELFTEST_FONT_SIZE'] = '1'
+        (work / 'shotcut.mlt.size-input.html.json').unlink(missing_ok=True)
     marker = work / 'shotcut.mlt.passed'
     marker.unlink(missing_ok=True)
     run([bundle / 'bin/shotcut', '--appdata', data, '--noupgrade'], 'application.log', appenv, 90)
     assert marker.exists(), 'No fresh application success marker'
     project = work / 'shotcut.mlt'
+    if args.font_size:
+        assert (work / 'shotcut.mlt.size-input.html.json').is_file(), 'No fresh font size measurements'
+        assert [m['points'] for m in json.loads((work / 'shotcut.mlt.size-input.html.json').read_text())] == [20, 80, 150, 20], 'Incomplete font size UI test'
+
     if args.shadow:
         states = [{p.get('name'): p.text for p in node.findall('property')}
                   for node in ET.parse(project).iter('producer')]
@@ -100,6 +120,12 @@ if args.application:
                    and float(s.get('scrolltext.shadow.opacity', '0')) == .6
                    and float(s.get('scrolltext.shadow.blur', '0')) == 4 for s in states), 'Missing tested shadow state in project'
 
+
+    if args.motion:
+        assert any(p.get('name') == 'scrolltext.direction' and p.text == 'left'
+                   for p in ET.parse(project).iter('property')), 'Ticker state missing'
+        assert any(p.get('name') == 'scrolltext.loop' and p.text == '1'
+                   for p in ET.parse(project).iter('property')), 'Loop state missing'
 
 export = work / 'export.mkv'
 run([bundle / 'bin/melt', '-silent', '-progress', project, '-consumer', f'avformat:{export}',
@@ -124,6 +150,74 @@ if args.application:
 # without an opaque rectangular text backdrop. Native test checks straight RGBA.
 unchanged = sum(video[i:i+4] == bg[i:i+4] for i in range(50*frame_bytes,51*frame_bytes,4))
 assert unchanged > 320*180//2
+font_size_export = None
+if args.font_size:
+    sized = work / 'font-size-150.mkv'
+    run([bundle / 'bin/melt', '-silent', work / 'shotcut.mlt.size-150.mlt', '-consumer', f'avformat:{sized}',
+         'vcodec=ffv1', 'pix_fmt=bgra', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'], 'font-size-150.log')
+    sized_video = decode(sized)
+    assert len(sized_video) == 100 * frame_bytes, 'Incomplete 150pt export'
+    assert sized_video[50 * frame_bytes:51 * frame_bytes] == (work / 'shotcut.mlt.size-150.rgba').read_bytes(), '150pt preview/export differs'
+    assert decode(sized, True) == decode(background, True), '150pt export changes background PCM'
+    font_size_export = dict(points=150, frames=100, native_frame50_identical=True, audio_pcm_identical=True)
+motion_exports = []
+if args.motion:
+    for case in json.loads((work / 'motion-cases.json').read_text()):
+        name = case['name']
+        output = work / f'{name}.mkv'
+        run([bundle / 'bin/melt', '-silent', work / f'{name}.mlt', '-consumer', f'avformat:{output}',
+             'vcodec=ffv1', 'pix_fmt=bgra', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'], f'{name}.log')
+        rendered = decode(output)
+        assert len(rendered) == case['fps'] * 4 * frame_bytes, f'Incomplete export: {name}'
+        samples = b''.join(rendered[n * frame_bytes:(n + 1) * frame_bytes] for n in case['frames'])
+        assert samples == (work / f'{name}.rgba').read_bytes(), f'Native preview/export differs: {name}'
+        assert decode(output, True) == decode(background, True), f'Audio changed: {name}'
+        motion_exports.append(dict(name=name, fps=case['fps'], frames=case['fps'] * 4,
+                                   samples_identical=True, audio_pcm_identical=True))
+length_results = None
+if args.timeline_length:
+    long_background = work / 'background120.mkv'
+    run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25',
+         '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '120',
+         '-c:v', 'ffv1', '-pix_fmt', 'bgra', '-c:a', 'pcm_s16le', '-ac', '2', long_background],
+        'length-fixture.log', hostenv, 120)
+    long_data = Path(tempfile.mkdtemp(prefix='length-appdata-', dir=work))
+    (long_data / 'shotcut.ini').write_text('[player]\noldVideoOutput=true\ngpu=false\n', encoding='utf-8')
+    long_project = work / 'length.mlt'
+    longenv = dict(env, SHOTCUT_WATCHDOG='1', SCROLLTEXT_SELFTEST='1', SCROLLTEXT_SELFTEST_LENGTH='1',
+                   SCROLLTEXT_SELFTEST_OUTPUT=str(long_project), SCROLLTEXT_SELFTEST_BACKGROUND=str(long_background),
+                   XDG_CONFIG_HOME=str(long_data / 'config'), XDG_DATA_HOME=str(long_data / 'data'),
+                   XDG_CACHE_HOME=str(long_data / 'cache'), XDG_STATE_HOME=str(long_data / 'state'))
+    for suffix in ['.passed', '.length.json']:
+        Path(str(long_project) + suffix).unlink(missing_ok=True)
+    run([bundle / 'bin/shotcut', '--appdata', long_data, '--noupgrade'], 'length-application.log', longenv, 240)
+    assert Path(str(long_project) + '.passed').is_file(), 'No fresh 120-second queue success'
+    length_results = json.loads(Path(str(long_project) + '.length.json').read_text())
+    assert length_results['real_edge_drag'] and length_results['extended_frames'] == 3000
+    long_export = work / 'length.mkv'
+    run([bundle / 'bin/melt', '-silent', long_project, '-consumer', f'avformat:{long_export}',
+         'vcodec=ffv1', 'pix_fmt=bgra', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'], 'length-export.log', timeout=240)
+    def ffoutput(path, arguments):
+        return subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path)] + arguments + ['-'], env=hostenv, timeout=180)
+    def framehash(path):
+        return ffoutput(path, ['-map', '0:v:0', '-pix_fmt', 'rgba', '-f', 'framemd5'])
+    def pcmhash(path):
+        return ffoutput(path, ['-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 'hash', '-hash', 'sha256'])
+    queued = Path(str(long_project) + '.queued.mkv')
+    hashes = framehash(long_export)
+    assert len([line for line in hashes.splitlines() if line and not line.startswith(b'#')]) == 3000, 'Incomplete 120-second export'
+    assert framehash(queued) == hashes, '120-second queue/direct video mismatch'
+    assert pcmhash(queued) == pcmhash(long_export) == pcmhash(long_background), '120-second PCM changed'
+    late = ffoutput(long_export, ['-vf', 'select=eq(n\\,2950)+eq(n\\,2999)', '-fps_mode', 'passthrough', '-pix_fmt', 'rgba', '-f', 'rawvideo'])
+    assert late == Path(str(long_project) + '.late.rgba').read_bytes(), 'Late native preview/export mismatch'
+    once = work / 'length-once-tail.mkv'
+    run([bundle / 'bin/melt', '-silent', str(long_project) + '.once.mlt', 'in=2950', 'out=2999',
+         '-consumer', f'avformat:{once}', 'vcodec=ffv1', 'pix_fmt=bgra', 'acodec=pcm_s16le',
+         'real_time=-1', 'threads=1'], 'length-once-export.log')
+    background_tail = ffoutput(long_background, ['-vf', 'select=gte(n\\,2950)', '-fps_mode', 'passthrough', '-pix_fmt', 'rgba', '-f', 'rawvideo'])
+    assert decode(once) == background_tail and len(background_tail) == 50 * frame_bytes, 'Non-loop tail is not transparent over background'
+    length_results.update(export_frames=3000, queue_direct_identical=True, pcm_identical=True,
+                          late_frames_identical=True, non_loop_tail_frames=50)
 legacy = []
 for index, baseline in enumerate(args.compare_review):
     baseline = baseline.resolve()
@@ -134,7 +228,7 @@ for index, baseline in enumerate(args.compare_review):
     assert decode(restored) == decode(baseline / 'export.mkv'), 'Legacy project video changed'
     assert decode(restored, True) == decode(baseline / 'export.mkv', True), 'Legacy project audio changed'
     legacy.append(dict(review=baseline.name, video_identical=True, audio_identical=True))
-result = dict(legacy_reviews=legacy, phase='1B.1' if args.shadow else '1B' if args.phase1b else '1A', native='passed', application='passed' if args.application else 'not run',
+result = dict(timeline_length=length_results, font_size_export=font_size_export, motion_exports=motion_exports, legacy_reviews=legacy, phase='1C' if args.motion else '1B.1' if args.shadow else '1B' if args.phase1b else '1A', native='passed', application='passed' if args.application else 'not run',
               export_frames=100, size=[320, 180], fps='25/1', background='moving testsrc2 + sine',
               audio_pcm_identical=True, queue_matches_direct=args.application, start_background_identical=True,
               untouched_pixels_frame50=unchanged, project=project.name)
@@ -147,7 +241,7 @@ review = work / 'review-appdata'
 review.mkdir(exist_ok=True)
 if not (review / 'shotcut.ini').exists():
     (review / 'shotcut.ini').write_text('[player]\noldVideoOutput=true\ngpu=false\n', encoding='utf-8')
-launcher = ['#!/bin/sh', 'set -eu', 'unset SCROLLTEXT_SELFTEST SPEEDZOOM_SELFTEST SCROLLTEXT_SELFTEST_PHASE1B SCROLLTEXT_SELFTEST_SHADOW SHOTCUT_WATCHDOG']
+launcher = ['#!/bin/sh', 'set -eu', 'unset SCROLLTEXT_SELFTEST SPEEDZOOM_SELFTEST SCROLLTEXT_SELFTEST_PHASE1B SCROLLTEXT_SELFTEST_SHADOW SCROLLTEXT_SELFTEST_MOTION SCROLLTEXT_SELFTEST_FONT_SIZE SCROLLTEXT_SELFTEST_LENGTH SHOTCUT_WATCHDOG']
 for key, value in env.items():
     if key in ('LD_LIBRARY_PATH', 'QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'MLT_REPOSITORY',
                'MLT_DATA', 'MLT_PROFILES_PATH', 'FREI0R_PATH', 'LADSPA_PATH'):
@@ -160,12 +254,12 @@ launcher.append('exec ' + shlex.join([str(bundle / 'bin/shotcut'), '--appdata', 
 (work / 'open-review.sh').write_text('\n'.join(launcher) + '\n', encoding='utf-8')
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-sources = ['src/mainwindow.cpp', 'src/main.cpp', 'src/openotherdialog.cpp',
+sources = ['src/mainwindow.cpp', 'src/main.cpp', 'src/openotherdialog.cpp', 'src/models/audiolevelstask.cpp',
            'extensions/CMakeLists.txt', 'extensions/mlt/factory.c']
 sources += [str(path.relative_to(ROOT)) for folder in ['extensions/mlt/scrolltext',
             'extensions/scrolltext'] for path in sorted((ROOT / folder).glob('*')) if path.is_file()]
 sources += ['extensions/tests/' + name for name in ['scrolltext.cpp', 'scrolltext_selftest.cpp',
-                                                  'scrolltext_e2e.py', 'scrolltext-formatted.html', 'scrolltext_shadow.cpp']]
+                                                  'scrolltext_e2e.py', 'scrolltext-formatted.html', 'scrolltext_shadow.cpp', 'scrolltext_motion.cpp']]
 manifest = dict(base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                 branch='feature/scrolltext', working_tree=True, qt='6.10.3', mlt='7.41.0',
                 kind='isolated SDK review tree, not AppImage',

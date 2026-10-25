@@ -11,6 +11,7 @@ class QDoubleSpinBox;
 class QFontComboBox;
 class QLabel;
 class QCheckBox;
+class QComboBox;
 class QPushButton;
 class ScrollTextProducerWidget : public QWidget, public AbstractProducerWidget
 {
@@ -25,6 +26,7 @@ public:
 private:
     void edit(const QString &kind);
     void format(const std::function<void()> &change);
+    void setFontSize(double points);
     void sync(const ScrollText::State &state);
     void updateDuration();
     QTextEdit *m_editor;
@@ -33,6 +35,9 @@ private:
     QDoubleSpinBox *m_size;
     QLabel *m_duration;
     QLabel *m_notice;
+    QComboBox *m_direction;
+    QCheckBox *m_loop;
+    QDoubleSpinBox *m_gap;
     QCheckBox *m_shadowEnabled;
     QPushButton *m_shadowColor;
     QDoubleSpinBox *m_shadowOpacity;

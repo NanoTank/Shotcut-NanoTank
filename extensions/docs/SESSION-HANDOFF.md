@@ -1,3 +1,55 @@
+# Aktuell: ScrollText Phase 1B / 1B.1 manuell abgenommen und lokal sichern
+
+NanoTank hat am 25.10.2026 den aktuellen Gesamtstand manuell abgenommen und
+den lokalen Commit auf feature/scrolltext ausdrücklich beauftragt. Gesichert
+werden zusammengehörige Quellen, Tests und Dokumentation einschließlich des
+separaten Zukunftsbacklogs. Weitere Funktionen benötigen einen neuen Auftrag.
+Kein Push/Merge/Release; SpeedZoom unverändert.
+
+Prüfstand: `bash build/scrolltext-phase1b1/open-review.sh`.
+Tests und Grenzen: [SCROLLTEXT-PHASE-1B1.md](SCROLLTEXT-PHASE-1B1.md).
+Das lokale Hashmanifest bezeichnet weiterhin den tatsächlich getesteten WIP
+auf bac794f; nach dem Commit keine neuen Build-/Testbehauptungen ergänzen.
+Buildoutputs, Medien und isolierte Appdaten bleiben außerhalb von Git.
+Die folgenden Übergaben sind historisch und ersetzen diese Abnahme nicht.
+
+---
+
+# Aktuell: ScrollText Phase 1B.1 – zur manuellen Abnahme stoppen
+
+Branch feature/scrolltext, HEAD weiterhin bac794f mit erhaltenem Phase-1B-WIP
+und ausdrücklich beauftragtem optionalem Textschatten. Bericht und Start:
+[SCROLLTEXT-PHASE-1B1.md](SCROLLTEXT-PHASE-1B1.md),
+`bash build/scrolltext-phase1b1/open-review.sh`.
+
+SDK-Build, native Suite 10/10 und finaler Schatten-UI-/Exportlauf bestanden.
+Die bisherigen gespeicherten Phase-1A-/1B-Projekte wurden mit dem neuen Renderer
+exportiert und sind ohne Schatten bytegleich. Gemeinsamen Shadow-Header, neue
+native Testquelle und alle bisherigen WIP-Dateien erhalten. Manifest beschreibt
+den getesteten WIP, keine Behauptung eines neuen Commits. Frühere Reviewbäume
+sind unverändert. Kein Commit/Push/Merge/Release; SpeedZoom unverändert.
+Jetzt keine weitere Implementierung vor manueller Abnahme.
+
+---
+
+# Aktuell: ScrollText Phase 1B – zur manuellen Abnahme stoppen
+
+Branch feature/scrolltext; HEAD bac794f, darauf uncommittierte Phase-1B-Quellen,
+Tests und Dokumentation. Nicht auf Phase-0-/1A-Stopptexte weiter unten zurückfallen: 'Phase 1B'
+wurde ausdrücklich beauftragt und ist jetzt technisch geprüft. Keine weitere
+Funktion vor NanoTanks manueller Abnahme. Details und Start:
+[SCROLLTEXT-PHASE-1B.md](SCROLLTEXT-PHASE-1B.md),
+`bash build/scrolltext-phase1b/open-review.sh`.
+
+SDK-Build, native CTest 9/9, Phase-1B-E2E und Phase-1A-E2E bestanden; letzter
+Stand und Artefaktpfade im Bericht. WIP einschließlich gemeinsamem Offline-
+Dokumentheader und HTML-Testvorlage erhalten. Der gesondert beauftragte
+Zukunftsbacklog ist reine Dokumentation. SpeedZoom und Phase-1A-Reviewbaum
+unverändert. Kein Commit/Push/Merge/Release. Manifest beschreibt getesteten
+WIP auf bac794f; nach einem späteren Commit nicht ungeprüft als neuen Build ausweisen.
+
+---
+
 # ScrollText – Phase 1A End-to-End bestanden (25.10.2026)
 
 Phase 0 durch NanoTank akzeptiert; minimale native Integration ausdrücklich

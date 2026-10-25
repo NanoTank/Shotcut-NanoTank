@@ -4,6 +4,23 @@ Stand 25.10.2026. Grundlage: NanoTanks vollständige ScrollText-Spezifikation v1
 vom 24.10.2026. Auftrag hier ausschließlich Architekturprüfung; Phase 1 erst nach
 neuer Freigabe. Keine vollständige Implementierung oder AppImage dieser Phase.
 
+## Aktueller Umfang und langfristige Erweiterungen
+
+Ergänzung vom 25.10.2026: Phase 1A ist implementiert, manuell abgenommen und
+committiert (zuletzt `bac794f`). Phase 1B wurde separat beauftragt und befindet
+sich in Entwicklung. Die folgenden Phase-0-Entscheidungen und damaligen
+Prüfnachweise bleiben als historischer Architekturstand erhalten; sie ersetzen
+nicht die spätere Phasenfreigabe oder deren konkrete Umfangsgrenzen.
+
+Die Zukunftsplanung für freie Scrollbereiche, Freiformmasken, Vordergrund-
+Verdeckung und perspektivische Textanimation steht im
+[ScrollText-Produktbacklog](SCROLLTEXT-BACKLOG.md). Sie ist **kein Bestandteil
+von Phase 1B und keine Implementierungsfreigabe**. Bei späteren Entscheidungen
+Inhalt/Formatierung, Scrollbewegung/Geschwindigkeit, Sichtbereich/Clipping,
+Verdeckungsmaske und Perspektive unabhängig kombinierbar halten; alle Erweiterungen
+bauen auf `nanotank_scrolltext` auf. Der Backlog hält Prioritäten und die noch
+zu entscheidenden Details fest, ohne den aktuellen Renderer zu verändern.
+
 ## Repository und geprüfte Basis
 
 - NanoTank/shotcut, eigener Branch feature/scrolltext ab origin/main

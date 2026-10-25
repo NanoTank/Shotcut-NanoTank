@@ -1,3 +1,32 @@
+# ScrollText Phase 1B.1: native Schattenebene
+
+Optionale `scrolltext.shadow.*`-Werte erweitern den vorhandenen Zustands-/
+Frame-Snapshot. Fehlendes enabled bedeutet aus, der alte Renderpfad bleibt
+bytegleich. Native QTextDocument-Alpha-Abdeckung, endlicher separierbarer
+Gauß-Blur und farbige Schattenebene vor SourceOver der originalen Schrift.
+Projektpixel-Versatz/-Radius werden mit der Ausgabeauflösung skaliert.
+Kein externer Filter und kein zusätzlicher Producer. Details:
+[SCROLLTEXT-PHASE-1B1.md](SCROLLTEXT-PHASE-1B1.md). Masken/Occlusion/Perspektive
+bleiben Zukunftsplanung, SpeedZoom bleibt unverändert.
+
+---
+
+# ScrollText Phase 1B: editierbarer Clipzustand
+
+Aktuelle ScrollText-UI verwendet QTextEdit/QTextCursor mit derselben
+QTextDocument-Semantik wie Shotcuts QML-RichText-Kern. Das QML-Filter-VUI bleibt
+filtergebunden; das eigene Widgets-Eigenschaftenpanel wird direkt im gemeinsamen
+Shotcut-Target gebaut. Gemeinsamer Offline-Dokumenttyp für Import/Editor/Renderer,
+HTML und Tempo als Zustand, atomare Service-Lock-Updates und UUID-basierte
+Projekt-Undo-Kommandos. Bestehende Frame-Snapshots und Quellzeit unverändert.
+
+Umfang, Implementierungsentscheidung und tatsächlich geprüfte Grenzen:
+[SCROLLTEXT-PHASE-1B.md](SCROLLTEXT-PHASE-1B.md). SpeedZoom unverändert.
+Spätere unabhängige Masken-/Occlusion-/Perspektivkomponenten sind nur im
+[ScrollText-Backlog](SCROLLTEXT-BACKLOG.md) geplant und nicht implementiert.
+
+---
+
 # Aktuelle technische Grenze: Funktionalität vor Performance (24.10.2026)
 
 Zwei kleine pixelidentische Optimierungen sind abgeschlossen. warp_job hält

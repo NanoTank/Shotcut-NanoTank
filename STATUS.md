@@ -1,3 +1,79 @@
+# ScrollText Phase 1B / 1B.1 – manuell abgenommen (25.10.2026)
+
+NanoTank hat den aktuellen Stand einschließlich optionalem Textschatten manuell
+abgenommen und den lokalen Commit ausdrücklich beauftragt. Phase-1B-Editor,
+HTML-Import/-Export, Tempo, Projekt-Undo und nativer Schatten werden zusammen
+mit Tests, Berichten und dem ausschließlich dokumentierten Zukunftsbacklog
+auf feature/scrolltext gesichert. Keine weiteren Funktionen beauftragt.
+
+Vorhandene technische Nachweise: SDK-Build, native Suite 10/10, echter UI-/
+Projekt-/Exportlauf; alte Phase-1A-/1B-Projektexporte ohne Schatten bytegleich.
+Für diesen Commitauftrag keine neuen Builds oder Tests erforderlich/ausgeführt.
+Prüfstand: `bash build/scrolltext-phase1b1/open-review.sh`.
+Das Manifest bleibt Nachweis des tatsächlich getesteten WIP auf bac794f;
+ein Commit allein erzeugt kein neues Binary. Build-/Appdaten bleiben ignoriert.
+SpeedZoom unverändert. Kein Push, Merge oder Release. Die folgenden Einträge
+beschreiben den zeitlichen Verlauf vor dieser manuellen Abnahme.
+
+---
+
+# ScrollText Phase 1B.1 – optionaler Textschatten zur manuellen Abnahme (25.10.2026)
+
+Auf ausdrücklichen Auftrag auf dem vorhandenen Phase-1B-WIP ergänzt:
+nativer Konturschatten, standardmäßig aus, Schwarz/75 %, ±X/Y-Versatz,
+Blur einschließlich hartem Radius 0. Eigene Alpha-Abdeckung, endlicher Gauß-Blur,
+premultiplizierte Komposition hinter der unveränderten Textebene. Keine Filter
+oder zusätzlichen Spuren. Optionale MLT-Properties, gemeinsame Defaults,
+Frame-Snapshot und normales Projekt-Undo. Durchlaufzeit berücksichtigt Nachlauf.
+
+SDK-Build und Schatten-E2E bestanden; native Suite 10/10 in 3,38 s.
+Unabhängiges Kontur-/SourceOver-Oracle, Deckkraftgrenzen, signed offsets,
+Preview-Skalierung, Blur, Snapshot/XML/Transparenz bestanden. Echter Qt-Test
+inklusive Farbdialog, Reglern, Undo/Redo, Reopen und Phase-1B-Regression bestanden.
+100-Frame-Queue-/Direktexport mit aktivem Schatten bytegleich, Hintergrund-PCM
+unverändert. Gespeicherte Phase-1A-/1B-Projekte mit neuem Renderer erneut exportiert:
+Video und Audio jeweils bytegleich zu den alten Exporten. Keine manuelle Abnahme.
+
+Start: `bash build/scrolltext-phase1b1/open-review.sh`.
+Anleitung/Nachweise/Grenzen: extensions/docs/SCROLLTEXT-PHASE-1B1.md.
+Alter Phase-1A-/1B-Prüfstand bleibt erhalten, produktive Installation unberührt.
+Bestehenden WIP samt Zukunftsbacklog erhalten. SpeedZoom unverändert.
+Jetzt stoppen zur manuellen Abnahme; keine weiteren Funktionen und kein
+Commit/Push/Merge/Release im Rahmen dieses Auftrags.
+
+---
+
+# ScrollText Phase 1B – Prüfstand bereit, manuelle Abnahme ausstehend (25.10.2026)
+
+Ausdrücklich beauftragte Phase 1B auf feature/scrolltext, Basis bac794f plus WIP.
+QTextEdit-RichText-Eigenschaften mit Fonts/Größe/Bold/Italic/Underline/Farbe,
+Absatzausrichtung/-abstand, Offline-HTML-Import/-Export und Tempo in px/s.
+HTML vollständig im Projekt, Version 1 kompatibel; bestehende Clipgrenzen und
+Tempo unabhängig. Benötigte Durchlaufzeit angezeigt. Gemeinsamer Offline-
+QTextDocument-Typ; Ressourcen blockiert. Projekt-Undo mit UUID-Auflösung,
+atomarem Import und zusammengefassten Tippfolgen; sofortiger Preview-Refresh.
+
+SDK-Build, Phase-1B-E2E und separater Phase-1A-E2E bestanden. Native SDK-CTest
+9/9 in 3,33 s. Fonts/Formatierung, 40/80/160 px/s bei 25/30/50/60 fps,
+Snapshot-/Alpha-/Dauer-/XML-Regression, HTML-Export/Reimport pixelgleich,
+Undo/Redo auch nach Lift/Clip-Rekonstruktion; Quell-HTML vor Reopen gelöscht.
+Echter Menü-Mausklick/Quellmonitor/Eigenschaften/Vorschau und 100-Frame-
+JobQueue-/Direktexport bestanden; Video bytegleich, Hintergrund-PCM unverändert.
+Offscreen-UI/Dummy-Audio; Timeline per Modell, kein automatisierter Drag-and-drop.
+Fehlgeschlagene Vorläufe, GDB-Befunde und Grenzen im Phase-1B-Bericht dokumentiert;
+Test synchronisiert Graphänderungen und verwendet normalen Shotcut-Schließpfad.
+Keine allgemeine Upstream-Audiomix-Reparatur oder manuelle Abnahme behauptet.
+
+Start: `bash build/scrolltext-phase1b/open-review.sh` → Generate → ScrollText.
+Bericht/Anleitung: extensions/docs/SCROLLTEXT-PHASE-1B.md.
+Quell-/Binärhashes im ignorierten Prüfstand verifiziert. Phase-1A-Prüfbaum und
+produktive Installation/Einstellungen unberührt. SpeedZoom unverändert.
+Zukunftsplanung separat in SCROLLTEXT-BACKLOG.md, nichts davon implementiert.
+Jetzt zur manuellen Abnahme stoppen; keine weiteren Funktionen, kein Commit/Push,
+kein Merge oder Release.
+
+---
+
 # ScrollText Phase 1A – vollständige Standarddauer (25.10.2026)
 
 NanoTank bestätigt manuell korrekte HTML-Darstellung und flüssigen Aufwärtslauf.

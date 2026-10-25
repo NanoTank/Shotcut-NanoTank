@@ -1,5 +1,7 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #include <Mlt.h>
+#include "../scrolltext/scrolltextdocument.h"
+#include <QFile>
 #include <QAbstractTextDocumentLayout>
 #include <QImage>
 #include <QTextDocument>
@@ -77,6 +79,67 @@ static void checkDuration(Mlt::Profile &profile)
               << ' ' << profile.frame_rate_num() << '/' << profile.frame_rate_den()
               << ": text height=" << document.size().height() << ", frames=" << end + 1 << '\n';
 }
+static void checkEditableText()
+{
+    Mlt::Profile bootstrapProfile("atsc_1080p_25");
+    Mlt::Producer bootstrap(bootstrapProfile, "nanotank_scrolltext");
+    assert(bootstrap.is_valid());
+    QFile file("extensions/tests/scrolltext-formatted.html");
+    assert(file.open(QIODevice::ReadOnly));
+    const auto html = ScrollText::importHtml(QString::fromUtf8(file.readAll()));
+    ScrollText::Document document;
+    document.setHtml(html);
+    bool bold = false, italic = false, underline = false, orange = false;
+    QStringList families;
+    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            auto format = it.fragment().charFormat();
+            bold |= format.fontWeight() >= QFont::Bold;
+            italic |= format.fontItalic(); underline |= format.fontUnderline();
+            orange |= format.foreground().color() == QColor("#ff8000");
+            families += format.fontFamilies().toStringList();
+        }
+    }
+    families.removeDuplicates();
+    assert(bold && italic && underline && orange && families.size() >= 3);
+    assert(!document.resource(QTextDocument::ImageResource, QUrl("file:///nonexistent/scrolltext.png")).isValid());
+    assert(!document.resource(QTextDocument::StyleSheetResource, QUrl("https://example.invalid/style.css")).isValid());
+    assert(document.blockedResources >= 2);
+    const auto safe = ScrollText::importHtml("<body background='file:///blocked.png'><p>safe<img src='https://example.invalid/image.png'/><a href='file:///blocked'>link</a></p></body>");
+    assert(!safe.contains("file:///") && !safe.contains("https://example.invalid"));
+    Pixels reference;
+    for (int fps : {25, 30, 50, 60}) {
+        Mlt::Profile profile("atsc_1080p_25");
+        profile.set_width(320); profile.set_height(180); profile.set_frame_rate(fps, 1);
+        Mlt::Producer source(profile, "nanotank_scrolltext");
+        source.set("scrolltext.html", html.toUtf8().constData());
+        source.set("scrolltext.speed", 80.0);
+        const auto image = at(source, fps * 2);
+        if (reference.empty()) reference = image;
+        assert(image == reference); // Equal source time, independent of fps.
+        for (double speed : {40.0, 80.0, 160.0}) {
+            source.set("scrolltext.speed", speed);
+            // The same displacement at inversely scaled time.
+            assert(at(source, int(fps * 160 / speed)) == reference);
+            source.seek(int(fps * 160 / speed));
+            std::unique_ptr<Mlt::Frame> snapshot(source.get_frame());
+            source.set("scrolltext.speed", speed * 2);
+            source.set("scrolltext.html", "changed after snapshot");
+            assert(pixels(*snapshot) == reference);
+            source.set("scrolltext.html", html.toUtf8().constData());
+            source.set("scrolltext.speed", speed);
+            source.set("length", fps * 100); source.set("out", fps * 100 - 1);
+            assert(at(source, int(fps * 160 / speed)) == reference);
+            const auto end = at(source, fps * 90);
+            assert(std::all_of(end.begin(), end.end(), [](uint8_t v) { return v == 0; }));
+            const auto saved = xml(profile, source);
+            Mlt::Producer loaded(profile, "xml-string", saved.c_str());
+            assert(loaded.is_valid() && loaded.get_double("scrolltext.speed") == speed);
+            assert(at(loaded, int(fps * 160 / speed)) == reference);
+        }
+    }
+    std::cout << "PASS: rich fonts/styles/colors; offline HTML; speed 40/80/160 at 25/30/50/60 fps; snapshots; duration independence; transparent tail; XML\n";
+}
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
@@ -84,6 +147,7 @@ int main(int argc, char **argv)
     assert(mlt_factory_init(argv[1]));
     std::cerr << "factory ready\n";
     {
+        checkEditableText();
         Mlt::Profile durationProfile("atsc_1080p_25");
         checkDuration(durationProfile);
         durationProfile.set_width(3840); durationProfile.set_height(2160);

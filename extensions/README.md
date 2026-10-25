@@ -1,3 +1,41 @@
+# Aktuell: ScrollText Phase 1B / 1B.1 manuell abgenommen
+
+NanoTank hat den aktuellen Rich-Text-/HTML-/Tempo-/Schattenstand am 25.10.2026
+manuell abgenommen und den lokalen Commit beauftragt. Technische Nachweise und
+Bedienung: [SCROLLTEXT-PHASE-1B1.md](docs/SCROLLTEXT-PHASE-1B1.md).
+Prüfstand: `bash build/scrolltext-phase1b1/open-review.sh`.
+Keine weiteren Funktionen beauftragt. SpeedZoom unverändert, kein Push/Merge/Release.
+Die nachfolgenden Einträge beschreiben frühere Entwicklungsstände.
+
+---
+
+# Aktuell: ScrollText Phase 1B.1 – optionaler Textschatten
+
+Nativer Schatten hinter der formatierten Schrift, standardmäßig aus; Farbe,
+Deckkraft, Versatz und Blur in den Eigenschaften, inklusive Undo/Projektpersistenz.
+SDK-Build, native Tests 10/10 und echter UI-/Exportlauf bestanden. Alte Phase-1A-/
+1B-Projektexporte bleiben ohne Schatten bytegleich.
+
+Start: `bash build/scrolltext-phase1b1/open-review.sh`.
+[Abnahme und Nachweise](docs/SCROLLTEXT-PHASE-1B1.md). Jetzt zur manuellen
+Prüfung stoppen. SpeedZoom und Zukunftsbacklog unverändert, kein Merge/Release.
+
+---
+
+# Aktuell: ScrollText Phase 1B zur manuellen Abnahme
+
+Editierbare Rich-Text-Eigenschaften, HTML-Import/-Export, Tempo und Projekt-Undo
+sind im isolierten Prüfstand umgesetzt. SDK-Build, native Suite 9/9 und
+Phase-1B-/Phase-1A-End-to-End-Läufe bestanden. Bedienung, Nachweise und Grenzen:
+[SCROLLTEXT-PHASE-1B.md](docs/SCROLLTEXT-PHASE-1B.md).
+
+Start: `bash build/scrolltext-phase1b/open-review.sh`. Danach zur manuellen
+Abnahme stoppen. SpeedZoom unverändert; kein Merge/Release. Freiformmasken,
+Occlusion und Perspektive bleiben ausschließlich [Zukunftsplanung](docs/SCROLLTEXT-BACKLOG.md).
+Die folgenden älteren Einträge beschreiben frühere Entwicklungsstände.
+
+---
+
 # Aktuell: SpeedZoom P2 abgenommen, PR #3 zur Merge-Prüfung
 
 NanoTank hat die Review-AppImage mit eigenen Clips erfolgreich abgenommen.

@@ -1,5 +1,6 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #include <framework/mlt.h>
+#include "../../scrolltext/scrolltextdocument.h"
 #include <QApplication>
 #include <QAbstractTextDocumentLayout>
 #include <QImage>
@@ -12,6 +13,8 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <vector>
+#include <algorithm>
 #ifdef __linux__
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -42,10 +45,56 @@ bool ensureApplication()
     return true;
 }
 
-class OfflineDocument final : public QTextDocument
+// Finite separable Gaussian, radius in project pixels (sigma = radius/3).
+// Blur only coverage, never RGB; alpha and color are combined afterwards.
+std::vector<double> kernel(double radius)
 {
-    QVariant loadResource(int, const QUrl &) override { return {}; }
-};
+    if (radius <= 0) return {1};
+    const int extent = int(std::ceil(radius));
+    const double sigma = std::max(radius / 3.0, .01);
+    std::vector<double> weights(2 * extent + 1);
+    double total = 0;
+    for (int i = -extent; i <= extent; ++i) {
+        weights[i + extent] = std::exp(-double(i) * i / (2 * sigma * sigma));
+        total += weights[i + extent];
+    }
+    for (auto &weight : weights) weight /= total;
+    return weights;
+}
+QImage shadowLayer(const QImage &coverage, int width, int height, int padX, int padY,
+                   double radiusX, double radiusY, const ScrollText::Shadow &shadow)
+{
+    const auto horizontal = kernel(radiusX), vertical = kernel(radiusY);
+    const int rx = int(horizontal.size() / 2), ry = int(vertical.size() / 2);
+    // Only retain horizontal blur values needed by the output window. Padding
+    // captures glyphs outside the viewport before blur/offset and final clipping.
+    std::vector<float> rowBlur(size_t(width) * coverage.height());
+    for (int y = 0; y < coverage.height(); ++y) {
+        const auto *row = coverage.constScanLine(y);
+        for (int x = 0; x < width; ++x) {
+            double alpha = 0;
+            for (int k = -rx; k <= rx; ++k)
+                alpha += row[(x + padX + k) * 4 + 3] * horizontal[k + rx];
+            rowBlur[size_t(y) * width + x] = float(alpha);
+        }
+    }
+    QImage result(width, height, QImage::Format_RGBA8888_Premultiplied);
+    if (result.isNull()) return {};
+    for (int y = 0; y < height; ++y) {
+        auto *row = result.scanLine(y);
+        for (int x = 0; x < width; ++x) {
+            double coverageAlpha = 0;
+            for (int k = -ry; k <= ry; ++k)
+                coverageAlpha += rowBlur[size_t(y + padY + k) * width + x] * vertical[k + ry];
+            const int alpha = std::clamp(qRound(coverageAlpha * shadow.opacity), 0, 255);
+            row[x * 4] = (shadow.color.red() * alpha + 127) / 255;
+            row[x * 4 + 1] = (shadow.color.green() * alpha + 127) / 255;
+            row[x * 4 + 2] = (shadow.color.blue() * alpha + 127) / 255;
+            row[x * 4 + 3] = alpha;
+        }
+    }
+    return result;
+}
 
 // All document creation, layout, painting and deletion occur on this worker.
 // Calls carry independent frame snapshots and buffers; no MLT lock is acquired
@@ -54,7 +103,7 @@ class Renderer
 {
     QThread thread;
     QObject *executor = new QObject;
-    std::unique_ptr<OfflineDocument> document;
+    std::unique_ptr<ScrollText::Document> document;
     std::unique_ptr<QImage> layoutDevice;
     QString cachedHtml;
     int cachedWidth = 0;
@@ -70,7 +119,7 @@ class Renderer
     void layout(const QString &html, int projectWidth)
     {
         if (!document || cachedHtml != html || cachedWidth != projectWidth) {
-            document = std::make_unique<OfflineDocument>();
+            document = std::make_unique<ScrollText::Document>();
             if (!layoutDevice) {
                 layoutDevice = std::make_unique<QImage>(1, 1, QImage::Format_RGBA8888);
                 layoutDevice->setDotsPerMeterX(qRound(96.0 / .0254));
@@ -112,7 +161,7 @@ public:
         return height;
     }
     QImage render(const QString &html, int projectWidth, int projectHeight,
-                  int width, int height, double seconds, double speed)
+                  int width, int height, double seconds, double speed, const ScrollText::Shadow &shadow)
     {
         QImage result;
         call([&] {
@@ -132,6 +181,35 @@ public:
                 painter.translate(0, y);
                 document->drawContents(&painter, QRectF(0, -y, projectWidth, projectHeight));
             }
+            if (shadow.enabled && shadow.opacity > 0) {
+                const double scaleX = double(width) / projectWidth;
+                const double scaleY = double(height) / projectHeight;
+                const double radiusX = shadow.blur * scaleX, radiusY = shadow.blur * scaleY;
+                // Guard padding arithmetic before using QImage's int dimensions.
+                if (radiusX > 4096 || radiusY > 4096) return;
+                const int padX = int(std::ceil(radiusX)), padY = int(std::ceil(radiusY));
+                const int64_t paddedWidth = int64_t(width) + 2 * padX;
+                const int64_t paddedHeight = int64_t(height) + 2 * padY;
+                if (paddedWidth * paddedHeight > std::numeric_limits<int>::max() / 4) return;
+                QImage mask(int(paddedWidth), int(paddedHeight), QImage::Format_RGBA8888_Premultiplied);
+                if (mask.isNull()) return;
+                ScrollText::setupDevice(mask);
+                mask.fill(Qt::transparent);
+                {
+                    QPainter painter(&mask);
+                    painter.translate(padX, padY);
+                    painter.scale(scaleX, scaleY);
+                    painter.translate(shadow.x, y + shadow.y);
+                    document->drawContents(&painter);
+                }
+                QImage behind = shadowLayer(mask, width, height, padX, padY, radiusX, radiusY, shadow);
+                if (behind.isNull()) return;
+                {
+                    QPainter painter(&behind);
+                    painter.drawImage(0, 0, image); // Original text over shadow, never recolor it.
+                }
+                image = behind;
+            }
             result = image.convertToFormat(QImage::Format_RGBA8888);
         });
         return result;
@@ -143,6 +221,7 @@ struct Snapshot {
     QString html;
     int width, height;
     double seconds, speed;
+    ScrollText::Shadow shadow;
     bool supported;
 };
 
@@ -164,7 +243,7 @@ int getImage(mlt_frame frame, uint8_t **image, mlt_image_format *format,
         || int64_t(*width) * *height > std::numeric_limits<int>::max() / 4)
         return 1;
     QImage rendered = s->renderer->render(s->html, s->width, s->height,
-                                         *width, *height, s->seconds, s->speed);
+                                         *width, *height, s->seconds, s->speed, s->shadow);
     if (rendered.isNull())
         return 1;
     const int bytes = *width * *height * 4;
@@ -195,7 +274,8 @@ int getFrame(mlt_producer producer, mlt_frame *frame, int)
         QString::fromUtf8(mlt_properties_get(properties, "scrolltext.html")),
         profile->width, profile->height,
         double(mlt_producer_frame(producer)) * profile->frame_rate_den / profile->frame_rate_num,
-        speed, mlt_properties_get_int(properties, "scrolltext.version") == 1};
+        speed, ScrollText::readShadow(properties),
+        mlt_properties_get_int(properties, "scrolltext.version") == 1};
     auto fp = MLT_FRAME_PROPERTIES(*frame);
     mlt_properties_set_data(fp, "_scrolltext.snapshot", s, 0,
                            [](void *p) { delete static_cast<Snapshot *>(p); }, nullptr);

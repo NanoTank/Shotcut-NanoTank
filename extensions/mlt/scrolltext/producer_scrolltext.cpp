@@ -1,0 +1,245 @@
+// Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
+#include <framework/mlt.h>
+#include <QApplication>
+#include <QAbstractTextDocumentLayout>
+#include <QImage>
+#include <QPainter>
+#include <QTextDocument>
+#include <QThread>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <mutex>
+#ifdef __linux__
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
+namespace {
+// The same process-wide QApplication is shared with MLT's Qt module. Bootstrap
+// on the initial thread, never on a render worker. Factory teardown owns only
+// an application created here; an existing Shotcut application is never deleted.
+bool ensureApplication()
+{
+    static std::mutex mutex;
+    std::lock_guard<std::mutex> guard(mutex);
+    if (QCoreApplication::instance())
+        return qobject_cast<QGuiApplication *>(QCoreApplication::instance()) != nullptr;
+#ifdef __linux__
+    if (syscall(SYS_gettid) != getpid())
+        return false;
+#endif
+    if (qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+        && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char name[] = "MLT ScrollText";
+    static char *argv[] = {name, nullptr};
+    auto *app = new QApplication(argc, argv);
+    mlt_factory_register_for_clean_up(app, [](void *p) { delete static_cast<QApplication *>(p); });
+    return true;
+}
+
+class OfflineDocument final : public QTextDocument
+{
+    QVariant loadResource(int, const QUrl &) override { return {}; }
+};
+
+// All document creation, layout, painting and deletion occur on this worker.
+// Calls carry independent frame snapshots and buffers; no MLT lock is acquired
+// from this thread. Finished frames may outlive their producer.
+class Renderer
+{
+    QThread thread;
+    QObject *executor = new QObject;
+    std::unique_ptr<OfflineDocument> document;
+    std::unique_ptr<QImage> layoutDevice;
+    QString cachedHtml;
+    int cachedWidth = 0;
+
+    template<typename F> void call(F f)
+    {
+        if (QThread::currentThread() == &thread)
+            f();
+        else
+            QMetaObject::invokeMethod(executor, f, Qt::BlockingQueuedConnection);
+    }
+
+public:
+    Renderer()
+    {
+        executor->moveToThread(&thread);
+        QObject::connect(&thread, &QThread::finished, executor, &QObject::deleteLater);
+        thread.start();
+    }
+    ~Renderer()
+    {
+        call([this] {
+            document.reset();
+            layoutDevice.reset();
+        });
+        thread.quit();
+        thread.wait();
+    }
+    QImage render(const QString &html, int projectWidth, int projectHeight,
+                  int width, int height, double seconds, double speed)
+    {
+        QImage result;
+        call([&] {
+            QImage image(width, height, QImage::Format_RGBA8888_Premultiplied);
+            if (image.isNull())
+                return;
+            // Fixed project-pixel layout, independent of preview output size.
+            image.setDotsPerMeterX(qRound(96.0 / .0254));
+            image.setDotsPerMeterY(qRound(96.0 / .0254));
+            image.fill(Qt::transparent);
+            if (!document || cachedHtml != html || cachedWidth != projectWidth) {
+                document = std::make_unique<OfflineDocument>();
+                if (!layoutDevice) {
+                    layoutDevice = std::make_unique<QImage>(1, 1, QImage::Format_RGBA8888);
+                    layoutDevice->setDotsPerMeterX(qRound(96.0 / .0254));
+                    layoutDevice->setDotsPerMeterY(qRound(96.0 / .0254));
+                }
+                document->documentLayout()->setPaintDevice(layoutDevice.get());
+                document->setDocumentMargin(0);
+                document->setHtml(html);
+                document->setTextWidth(projectWidth);
+                (void) document->size();
+                cachedHtml = html;
+                cachedWidth = projectWidth;
+            }
+            const double y = projectHeight - speed * seconds;
+            if (y < projectHeight && y + document->size().height() > 0) {
+                QPainter painter(&image);
+                painter.scale(double(width) / projectWidth, double(height) / projectHeight);
+                painter.setClipRect(QRectF(0, 0, projectWidth, projectHeight));
+                painter.translate(0, y);
+                document->drawContents(&painter, QRectF(0, -y, projectWidth, projectHeight));
+            }
+            result = image.convertToFormat(QImage::Format_RGBA8888);
+        });
+        return result;
+    }
+};
+
+struct Snapshot {
+    std::shared_ptr<Renderer> renderer;
+    QString html;
+    int width, height;
+    double seconds, speed;
+    bool supported;
+};
+
+int getImage(mlt_frame frame, uint8_t **image, mlt_image_format *format,
+             int *width, int *height, int)
+{
+    auto *s = static_cast<Snapshot *>(mlt_properties_get_data(MLT_FRAME_PROPERTIES(frame),
+                                                            "_scrolltext.snapshot", nullptr));
+    if (!s || !s->supported)
+        return 1;
+    auto properties = MLT_FRAME_PROPERTIES(frame);
+    const int rescaleWidth = mlt_properties_get_int(properties, "rescale_width");
+    const int rescaleHeight = mlt_properties_get_int(properties, "rescale_height");
+    if (rescaleWidth > 0) *width = rescaleWidth;
+    if (rescaleHeight > 0) *height = rescaleHeight;
+    if (*width <= 0) *width = s->width;
+    if (*height <= 0) *height = s->height;
+    if (*width <= 0 || *height <= 0
+        || int64_t(*width) * *height > std::numeric_limits<int>::max() / 4)
+        return 1;
+    QImage rendered = s->renderer->render(s->html, s->width, s->height,
+                                         *width, *height, s->seconds, s->speed);
+    if (rendered.isNull())
+        return 1;
+    const int bytes = *width * *height * 4;
+    *image = static_cast<uint8_t *>(mlt_pool_alloc(bytes));
+    if (!*image)
+        return 1;
+    for (int row = 0; row < *height; ++row)
+        std::memcpy(*image + row * *width * 4, rendered.constScanLine(row), *width * 4);
+    *format = mlt_image_rgba;
+    mlt_frame_set_image(frame, *image, bytes, mlt_pool_release);
+    return 0;
+}
+
+int getFrame(mlt_producer producer, mlt_frame *frame, int)
+{
+    auto properties = MLT_PRODUCER_PROPERTIES(producer);
+    auto profile = mlt_service_profile(MLT_PRODUCER_SERVICE(producer));
+    auto *renderer = static_cast<std::shared_ptr<Renderer> *>(
+        mlt_properties_get_data(properties, "_scrolltext.renderer", nullptr));
+    *frame = mlt_frame_init(MLT_PRODUCER_SERVICE(producer));
+    if (!*frame)
+        return 1;
+    // MLT serializes get_frame at the service boundary. Property getters take
+    // their own non-recursive properties lock; never wrap them in that lock.
+    double speed = mlt_properties_get_double(properties, "scrolltext.speed");
+    if (!std::isfinite(speed) || speed <= 0) speed = 80;
+    auto *s = new Snapshot{*renderer,
+        QString::fromUtf8(mlt_properties_get(properties, "scrolltext.html")),
+        profile->width, profile->height,
+        double(mlt_producer_frame(producer)) * profile->frame_rate_den / profile->frame_rate_num,
+        speed, mlt_properties_get_int(properties, "scrolltext.version") == 1};
+    auto fp = MLT_FRAME_PROPERTIES(*frame);
+    mlt_properties_set_data(fp, "_scrolltext.snapshot", s, 0,
+                           [](void *p) { delete static_cast<Snapshot *>(p); }, nullptr);
+    mlt_properties_set_int(fp, "meta.media.width", profile->width);
+    mlt_properties_set_int(fp, "meta.media.height", profile->height);
+    mlt_properties_set_int(fp, "format", mlt_image_rgba);
+    mlt_properties_set_int(fp, "progressive", 1);
+    mlt_properties_set_int(fp, "test_audio", 1);
+    mlt_properties_set_double(fp, "aspect_ratio", mlt_profile_sar(profile));
+    mlt_frame_set_position(*frame, mlt_producer_position(producer));
+    mlt_frame_push_get_image(*frame, getImage);
+    mlt_producer_prepare_next(producer);
+    return 0;
+}
+
+void closeProducer(void *p)
+{
+    auto producer = static_cast<mlt_producer>(p);
+    producer->close = nullptr;
+    mlt_producer_close(producer);
+    std::free(producer);
+}
+} // namespace
+
+extern "C" void *nanotank_scrolltext_create(mlt_profile profile, mlt_service_type,
+                                             const char *, const void *)
+{
+    if (!profile || profile->width <= 0 || profile->height <= 0
+        || profile->frame_rate_num <= 0 || profile->frame_rate_den <= 0 || !ensureApplication()) {
+        mlt_log_error(nullptr, "ScrollText requires a QGuiApplication initialized on the main thread.\n");
+        return nullptr;
+    }
+    auto producer = mlt_producer_new(profile);
+    if (!producer) return nullptr;
+    auto properties = MLT_PRODUCER_PROPERTIES(producer);
+    // Shotcut recognizes this conventional generator sentinel as embedded,
+    // rather than offering to relink a nonexistent media file on project open.
+    mlt_properties_set(properties, "resource", "<producer>");
+    mlt_properties_set(properties, "shotcut:caption", "ScrollText");
+    mlt_properties_set_int(properties, "scrolltext.version", 1);
+    mlt_properties_set(properties, "scrolltext.html",
+        "<html><body style='color:white; font-family:Sans Serif; font-size:48px'>"
+        "<h1 align='center'>NanoTank ScrollText</h1>"
+        "<p align='center'>Ein nativer, transparenter Filmabspann</p>"
+        "<p align='center' style='color:#ffd080'>Idee &amp; Gestaltung<br>NanoTank</p>"
+        "<p align='center'>Unicode: ÄÖÜ äöü ß — Grüße!</p>"
+        "<p align='center'><i>Vielen Dank fürs Zuschauen</i></p></body></html>");
+    mlt_properties_set(properties, "scrolltext.direction", "up");
+    mlt_properties_set_double(properties, "scrolltext.speed", 80);
+    mlt_properties_set(properties, "eof", "pause");
+    mlt_properties_set_position(properties, "length", qRound64(30 * mlt_profile_fps(profile)));
+    mlt_properties_set_position(properties, "out", mlt_properties_get_position(properties, "length") - 1);
+    mlt_properties_set_int(properties, "meta.media.progressive", 1);
+    mlt_properties_set_int(properties, "set.test_audio", 1);
+    auto *renderer = new std::shared_ptr<Renderer>(std::make_shared<Renderer>());
+    mlt_properties_set_data(properties, "_scrolltext.renderer", renderer, 0,
+        [](void *p) { delete static_cast<std::shared_ptr<Renderer> *>(p); }, nullptr);
+    producer->get_frame = getFrame;
+    producer->close = closeProducer;
+    return producer;
+}

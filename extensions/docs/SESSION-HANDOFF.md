@@ -1,3 +1,63 @@
+# ScrollText – Phase 1A End-to-End bestanden (25.10.2026)
+
+Phase 0 durch NanoTank akzeptiert; minimale native Integration ausdrücklich
+freigegeben und umgesetzt, ausschließlich feature/scrolltext. Eigener Producer
+nanotank_scrolltext mit Qt-Renderworker, transparentem HTML-Beispielabspann,
+Öffnen Andere/eigenen Eigenschaften, absoluter Quellzeit und normalem Projektformat.
+SpeedZoom-Quellen/-Referenz unverändert; lokale native Regression 9/9 bestanden.
+Gebündeltes Qt 6.10.3 / MLT 7.41: echter Shotcut-Dialog, zwei Videospuren,
+Split/Trim, Save/Reopen, Vorschauframes, normaler EncodeJob und Headless-Export
+bestanden. 100 Frames 320×180/25 fps; Queue-/Direktvideo und Hintergrund-PCM
+bytegleich. Keine vollständige Matrix oder AppImage, keine manuelle Benutzerabnahme.
+
+Bericht/Bedienung/Grenzen: extensions/docs/SCROLLTEXT-PHASE-1A.md.
+Prüfstand: bash build/scrolltext-phase1a/open-review.sh
+Prüfbasis a46a595 plus damaliger Phase-1A-WIP, Hashmanifest im Prüfverzeichnis.
+Phase-1A-Quellen, Tests und Dokumentation werden auf ausdrücklichen Auftrag
+lokal gemeinsam committiert. Keine produktive Installation, kein Push/Merge/Release. Jetzt stoppen;
+Phase 1B erst nach neuer Freigabe. Folgende Phase-0-/SpeedZoom-Einträge historisch.
+
+
+## Sitzungsabschluss und sichere Wiederaufnahme
+
+Aktueller Auftrag ist ausschließlich Dokumentation des erreichten Stands.
+Phase 1A ist technisch abgeschlossen, aber noch nicht manuell durch NanoTank
+abgenommen. Keine Freigabe für Phase 1B aus diesem Dokumentationsauftrag ableiten.
+Keine weiteren Builds oder Tests in diesem Dokumentationsschritt ausgeführt.
+
+- Branch `feature/scrolltext`, HEAD
+  `a46a595658803dada61dfd9d244f69c1f305417c` (Phase-0-Dokumentationscommit).
+  Phase-1A-Quellen, Tests und Dokumentation werden nach ausdrücklichem Folgeauftrag
+  gemeinsam lokal committiert (Nachfolger dieses Basiscommits);
+  insbesondere neue Dateien unter extensions/mlt/scrolltext/,
+  extensions/scrolltext/ sowie die drei scrolltext*-Testdateien erhalten.
+- Zuerst STATUS.md, PRODUCT-VISION.md, SCROLLTEXT-ARCHITECTURE.md und
+  SCROLLTEXT-PHASE-1A.md lesen, dann Git-Status prüfen. Alte Phase-0-Stopps und
+  SpeedZoom-PR-Angaben darunter sind historische Einträge; PR #3 ist gemergt.
+- Den vorhandenen Prüfstand zuerst verwenden:
+  `bash build/scrolltext-phase1a/open-review.sh`.
+  Er benutzt separate review-appdata und die alte Videoausgabe. Keine produktive
+  Installation oder deren Einstellungen zum Testen verwenden.
+- Nachweise: build/scrolltext-phase1a/results.json, build-manifest.json,
+  shotcut.mlt.passed, shotcut.mlt.job.log und beide Exporte. Lokale Regression:
+  build/scrolltext-phase1a-ctest.log; SDK-Build:
+  build/scrolltext-phase1a-sdk-build.log. Quellen-/Binärhashes wurden abschließend
+  gegen das Manifest geprüft. Builddaten sind ignoriert und nicht Git-gesichert.
+- open-review.sh und build-manifest.json wurden für den konkreten Prüfstand
+  separat erzeugt. scrolltext_e2e.py aktualisiert Ergebnisse und Review-Binaries,
+  erzeugt diese beiden Zusatzdateien derzeit jedoch nicht neu. Nach späteren
+  Änderungen Launcher/Manifest bewusst aktualisieren; alte Hashes nicht als
+  Nachweis für einen neuen Build verwenden.
+- Vor Phase 1B neue Freigabe abwarten. Dann Zustands-/Undo-Vertrag zuerst,
+  anschließend Editor und weitere Bewegungsmodi schrittweise entwickeln.
+  Keine vollständige Phase-1B-Implementierung aus alten Gesamtanforderungen
+  ohne neuen konkreten Auftrag starten. SpeedZoom unverändert lassen.
+
+Ausführliche Implementierungsdetails, tatsächliche Tests, korrigierte Vorläufe,
+noch offene Prüfungen und Bedienung stehen in SCROLLTEXT-PHASE-1A.md.
+
+---
+
 # ScrollText – ausschließlich Phase 0 abgeschlossen (25.10.2026)
 
 PR #3 ist inzwischen gemergt; origin/main steht auf 8c5c25239167e37319999eada39d548ee858c9a4.

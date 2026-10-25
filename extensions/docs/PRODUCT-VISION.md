@@ -1,9 +1,21 @@
 # ShotcutNanoTank – Produktvision und Entscheidungsprotokoll
 
-**Stand:** 24.10.2026 – Review-AppImage mit eigenen Clips abgenommen; PR #3 zur Merge-Prüfung
+**Stand:** 25.10.2026 – ScrollText Phase 1A technisch geprüft; Stopp vor Phase 1B
 **Projekt:** privates Repository `NanoTank/shotcut`, lokale Arbeitskopie `~/Projekte/ShotcutNanoTank`
 **Zweck:** Dauerhafte, gemeinsame fachliche und gestalterische Grundlage für ChatGPT und Codex – unabhängig vom Gesprächskontext.
 **Verbindlichkeit:** Aktuelle, ausdrücklich abgestimmte Entscheidungen gehen älteren Chat-Aussagen, Zwischenständen und Experimenten vor. Technische Ist-Zustände und WIP stehen zusätzlich in `extensions/docs/SESSION-HANDOFF.md` und `STATUS.md`.
+
+## Aktuelle Entwicklungsfreigabe: ScrollText Phase 1A (25.10.2026)
+
+NanoTank akzeptiert Phase 0 und die Architektur mit eigenem nativen Producer
+`nanotank_scrolltext` plus QTextDocument/QPainter. Phase 1A ist als minimale
+End-to-End-Integration mit festem HTML-Beispiel, Transparenz, vertikalem Lauf,
+eigenem Clip, Quellzeit/Trim/Split, Persistenz und echtem Export beauftragt und
+technisch geprüft. Bericht: [SCROLLTEXT-PHASE-1A.md](SCROLLTEXT-PHASE-1A.md).
+Noch kein vollständiges ScrollText-Feature und keine manuelle visuelle Abnahme.
+Nach diesem Nachweis stoppen; Editor, Import, Ticker und Phase 1B erst nach neuer
+Freigabe. SpeedZoom unverändert. PR #3 ist bereits durch NanoTank gemergt;
+ältere offene-PR-/Phase-0-Schranken darunter sind historische Entscheidungsstände.
 
 ## Abschließende Benutzerabnahme und Veröffentlichung
 

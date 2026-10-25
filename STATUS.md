@@ -1,3 +1,48 @@
+# ScrollText Phase 1A – vollständige Standarddauer (25.10.2026)
+
+NanoTank bestätigt manuell korrekte HTML-Darstellung und flüssigen Aufwärtslauf.
+Restproblem behoben: neue Quellen verwenden tatsächliche QTextDocument-Höhe,
+Bildhöhe und unveränderte 80 Projektpixel/s statt fester 30 Sekunden.
+Out wird auf den ersten vollständig transparenten Frame aufgerundet, Länge ist
+Out + 1. Gespeicherte Clipgrenzen bleiben erhalten; neue Quelle zum Prüfen anlegen.
+
+SDK-Build und `python3 extensions/tests/scrolltext_e2e.py --application` bestanden.
+Neue native Dauer-/Alpha-Prüfung für HD, 4K, schmales Format und 30000/1001 fps:
+Schluss sichtbar vor Abschluss, Ende transparent, nach Verlängerung weiterhin
+transparent, mittleres Bild und XML-Roundtrip bytegleich. 4K-Beispiel nun
+805 Frames bei 25 fps (32,20 s); Tests rendern Stichproben in 320×180.
+Bestehender Menü-/Quellmonitor-/Timeline-/Exporttest ebenfalls bestanden,
+100 Frames Queue/Direkt bytegleich, Hintergrund-PCM unverändert.
+Prüfstand und Hashmanifest aktualisiert. Start wie bisher mit
+`bash build/scrolltext-phase1a/open-review.sh` → Generate → ScrollText → Öffnen.
+Details: extensions/docs/SCROLLTEXT-PHASE-1A.md, Abschnitt Standarddauer.
+Keine Phase 1B, SpeedZoom unverändert, kein Merge/Release/Push.
+
+---
+
+# ScrollText Phase 1A – Generate-Menü korrigiert (25.10.2026)
+
+Die bisherige Integration erreichte nur den älteren OpenOtherDialog; im separat
+aufgebauten Generate-Menü fehlte ScrollText. Serviceabhängige Aktion ergänzt,
+inklusive Generate-Werkzeugleistenmenü und normalem Generator-/Quellmonitorpfad.
+Launcher zeigte bereits auf den isolierten Build. SDK-Binary und Prüfstand jetzt
+aktualisiert; Launcher/Hashmanifest werden vom E2E-Treiber gepflegt.
+
+SDK-Build und `python3 extensions/tests/scrolltext_e2e.py --application` bestanden:
+echter Qt-Menü-Mausklick, sichtbare/aktive Aktion, Dialog-Öffnen per Maus,
+nativer Quellmonitor-Producer, obere Videospur, Split/Trim/Save/Reopen/Vorschau,
+100-Frame-Queue-/Direktexport bytegleich und Hintergrund-PCM unverändert.
+UI offscreen; Timeline per Modell, kein automatisierter Drag-and-drop-Nachweis.
+Erster Lauf mit alten Testdaten ohne Marker fehlgeschlagen; frische Testdaten
+pro Lauf eingeführt, vollständiger Folgelauf bestanden. Keine manuelle Abnahme.
+
+Start: `bash build/scrolltext-phase1a/open-review.sh`, dann
+Generate → ScrollText → Öffnen; Quellclip auf V2 ziehen.
+Details: extensions/docs/SCROLLTEXT-PHASE-1A.md (Korrekturabschnitt).
+SpeedZoom unverändert. Keine Phase 1B, kein Merge, kein Release, kein Push.
+
+---
+
 # ScrollText – Phase 1A End-to-End bestanden (25.10.2026)
 
 Phase 0 durch NanoTank akzeptiert; minimale native Integration ausdrücklich

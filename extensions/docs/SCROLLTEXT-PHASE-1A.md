@@ -11,7 +11,7 @@ neuer Freigabe. Keine vollständige ScrollText-Abnahme oder AppImage-Abnahme.
   Transition-UI, Presets und eingefrorene Referenz unverändert.
 - QTextDocument/QPainter mit fest eingebautem mehrzeiligem UTF-8-HTML-Beispiel,
   weißer/gelber Schrift, Überschrift und Kursivschrift. Ein Durchlauf aufwärts,
-  80 Projektpixel/s, neue Quelle zunächst 30 Sekunden lang. Danach transparent;
+  80 Projektpixel/s, Standarddauer aus Bildhöhe und tatsächlicher Texthöhe berechnet. Danach transparent;
   Daueränderung beeinflusst das Tempo nicht. Noch keine Parameterbedienung.
 - Eigenständiger Eintrag unter Datei → Öffnen Andere → Generator → ScrollText
   und eigenes einfaches Eigenschaftenwidget. Kein Filterworkflow.
@@ -100,10 +100,10 @@ python3 extensions/tests/scrolltext_e2e.py --application
 ```
 
 Im geöffneten Shotcut: eigenes Hintergrundvideo auf V1 legen, V2 anlegen,
-Datei → Öffnen Andere → Generator → ScrollText → OK wählen und den Quellclip
+Generate → ScrollText → Öffnen wählen und den Quellclip
 auf V2 ziehen. Abspielen, nach Bedarf normal trimmen/teilen. Projekt normal
-speichern/öffnen und über Exportieren exportieren. Für den vollständigen
-Beispielabspann die voreingestellten 30 Sekunden zunächst beibehalten.
+speichern/öffnen und über Exportieren exportieren. Die Standarddauer neuer Quellen umfasst den vollständigen Durchlauf einschließlich
+eines transparenten Schlussframes.
 
 Artefakte ignoriert unter `build/scrolltext-phase1a/`: `results.json`,
 `native.log`, `application.log`, `appdata/shotcut-log.txt`, `shotcut.mlt`,
@@ -133,3 +133,71 @@ Eigene Region/Balken und Daueranpassung später auf derselben Engine. UI-Texte s
 mit tr() vorbereitet, neue deutsche Katalogeinträge noch offen. Keine Änderungen
 an SpeedZoom. Phase-0-Architektur bleibt als historische Entscheidungsgrundlage
 unverändert; dieser Bericht konkretisiert ausschließlich den geprüften Phase-1A-Stand.
+
+## Korrektur der manuellen Abnahme: Generate-Menü (25.10.2026)
+
+Ursache: Die ursprüngliche Integration registrierte ScrollText ausschließlich im
+OpenOtherDialog. `MainWindow::setupOpenOtherMenu()` baut das heutige Generate-Menü
+separat auf; dort fehlten Aktion und Aufruf. Der Launcher startete bereits das
+isolierte SDK-Binary, nicht die produktive Installation. Ein bloßer Neubau hätte
+die fehlende Registrierung nicht behoben.
+
+ScrollText wird jetzt bei verfügbarem `nanotank_scrolltext`-Service sowohl im
+Generate-Menü als auch im Generate-Werkzeugleistenmenü eingetragen. Die Aktion
+öffnet das eigene Generatorwidget über den üblichen Shotcut-Dialog. „Öffnen“ lädt
+den Beispielabspann in den Quellmonitor; von dort kann er auf V2 gezogen werden.
+
+Tatsächlich geprüft: inkrementeller SDK-Build erfolgreich; anschließend
+`python3 extensions/tests/scrolltext_e2e.py --application` erfolgreich. Der echte
+Qt-Anwendungstest öffnet das Generate-QMenu, prüft Sichtbarkeit, Aktivierung und
+Aktionsgeometrie, sendet Maus-Press/Release auf ScrollText und auf „Öffnen“ und
+prüft den nativen Producer im Quellmonitor. Dieselbe Quelle wird auf die obere
+Videospur gesetzt, geteilt, getrimmt, gespeichert und neu geöffnet. Vorschau und
+100-Frame-EncodeJob/Headless-Export bestanden, Video bytegleich und Hintergrund-PCM
+unverändert. Der Timeline-Teil verwendet Modellaufrufe; ein tatsächlicher
+Drag-and-drop-Mausablauf wurde nicht automatisiert. UI-Test weiterhin offscreen,
+keine vorweggenommene manuelle Desktop-Abnahme.
+
+Ein erster Lauf mit wiederverwendeten Test-Appdaten endete ohne Erfolgsmarker;
+kein bestandener Test. Der Treiber verwendet nun pro Lauf frische Appdaten.
+Der nachfolgende vollständige Lauf hat einen frischen Erfolgsmarker erzeugt.
+Launcher und Hashmanifest werden jetzt vom erfolgreichen Testlauf aktualisiert;
+Bundle-Binary und SDK-Binary werden per SHA-256 verglichen. Aktuelle Quellen und
+Binärhashes stehen in `build/scrolltext-phase1a/build-manifest.json`. Ältere
+Manifestangaben weiter oben beschreiben den ursprünglichen Stand.
+SpeedZoom unverändert, keine Phase 1B, kein Merge/Release.
+
+## Standarddauer des vollständigen Beispielabspanns (25.10.2026)
+
+NanoTank bestätigt die grundsätzliche manuelle Phase-1A-Abnahme: HTML korrekt,
+flüssiger Lauf von unten nach oben. Die feste 30-s-Dauer konnte den Schluss
+abschneiden. Neue Quellen erhalten jetzt die Dauer aus dem identischen
+QTextDocument-Layout wie der Renderer (Projektbreite, 96 DPI, tatsächliche
+HTML-Höhe). Berechnung: `out = ceil((Bildhöhe + Texthöhe) / 80 * fps)`,
+`length = out + 1`, da Out inklusive ist. Damit ist das letzte Frame bereits
+vollständig transparent. Scrollgeschwindigkeit und zeitabhängiger Zeichenpfad
+bleiben unverändert. Manuelle Verlängerung startet den Text nicht erneut;
+vorhandene gespeicherte Clipgrenzen werden nicht nachträglich umgeschrieben.
+
+Tatsächlich ausgeführt: isolierter SDK-Build und anschließend erneut
+`python3 extensions/tests/scrolltext_e2e.py --application`, beide bestanden.
+Der ergänzte native Dauertest misst das HTML unabhängig mit QTextDocument,
+prüft die Framedauer, sichtbare Schlusszeile kurz vor Abschluss und vollständig
+transparente Ausgabe am Ende sowie an mehreren späteren Zeitpunkten nach
+Verlängerung um 250 Frames. Sichtbares mittleres Bild bleibt bytegleich,
+auch nach XML-Speichern/Öffnen. Geprüfte Projektformate (Ausgabestichproben
+320×180, kein vollständiger 4K-Export):
+
+| Projektformat | Texthöhe | Standardlänge |
+|---|---:|---:|
+| 1920×1080, 25 fps | 411 px | 467 Frames / 18,68 s |
+| 3840×2160, 25 fps | 411 px | 805 Frames / 32,20 s |
+| 320×180, 25 fps | 873 px durch Umbruch | 331 Frames / 13,24 s |
+| 1080×1920, 30000/1001 fps | 411 px | 875 Frames |
+
+Texthöhen sind Messwerte der gebündelten Testlaufzeit und ihrer Fonts; die
+Produktionsberechnung verwendet stets das tatsächliche Layout. Menü-/Quellmonitor-
+UI-Test und bestehender 100-Frame-Queue-/Direktexport ebenfalls bestanden, Video
+bytegleich und Hintergrund-PCM unverändert. Bundle und Manifest aktualisiert.
+Für die erneute manuelle Kontrolle eine neue Quelle über Generate → ScrollText
+anlegen. Keine Phase 1B, SpeedZoom unverändert.

@@ -13,6 +13,10 @@
 #include "models/multitrackmodel.h"
 #include "extensions/scrolltext/scrolltextproducerwidget.h"
 #include <QApplication>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QDialogButtonBox>
+#include <QPushButton>
 #include <QFile>
 #include <QTimer>
 #include <QTreeWidget>
@@ -21,6 +25,17 @@
 static void require(bool value, const char *message)
 {
     if (!value) throw std::runtime_error(message);
+}
+static void click(QWidget *widget, const QPoint &point)
+{
+    const QPointF global = widget->mapToGlobal(point);
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(point), global,
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(widget, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(point), global,
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(widget, &release);
+    QApplication::processEvents();
 }
 static void exportProject(MainWindow *window, const QString &path)
 {
@@ -50,7 +65,7 @@ static void exportProject(MainWindow *window, const QString &path)
             QApplication::exit(1);
             return;
         }
-        marker.write("PASS: Open Other/native properties/two tracks/split/trim/save/reopen/preview/EncodeJob export\n");
+        marker.write("PASS: Generate mouse click/source/Open Other/native properties/two tracks/split/trim/save/reopen/preview/EncodeJob export\n");
         window->setWindowModified(false);
         QApplication::exit(0);
     });
@@ -74,6 +89,38 @@ void scrolltextSelfTest(MainWindow *window)
             require(qobject_cast<ScrollTextProducerWidget *>(dialog.currentWidget()), "own source widget");
             std::unique_ptr<Mlt::Producer> text(dialog.newProducer(MLT.profile()));
             require(text && text->is_valid(), "dialog creates native source");
+            auto *menu = window->findChild<QMenu *>("menuNew");
+            require(menu, "Generate menu exists");
+            QAction *action = nullptr;
+            for (auto *candidate : menu->actions()) {
+                if (candidate->objectName() == "nanotank_scrolltext") {
+                    require(!action, "unique ScrollText action");
+                    action = candidate;
+                }
+            }
+            require(action && action->isVisible() && action->isEnabled()
+                    && action->text() == "ScrollText", "visible enabled Generate ScrollText");
+            menu->popup(window->mapToGlobal(QPoint(50, 50)));
+            QApplication::processEvents();
+            require(menu->isVisible() && !menu->actionGeometry(action).isEmpty(),
+                    "ScrollText laid out in open Generate menu");
+            click(menu, menu->actionGeometry(action).center());
+            QDialog *generator = nullptr;
+            for (auto *candidate : window->findChildren<QDialog *>()) {
+                if (candidate->isVisible()
+                    && candidate->findChild<ScrollTextProducerWidget *>())
+                    generator = candidate;
+            }
+            require(generator, "menu mouse click opens ScrollText dialog");
+            auto *buttons = generator->findChild<QDialogButtonBox *>();
+            require(buttons && buttons->button(QDialogButtonBox::Open), "Open button");
+            auto *open = buttons->button(QDialogButtonBox::Open);
+            click(open, open->rect().center());
+            require(MLT.producer() && MLT.producer()->is_valid()
+                    && QString::fromUtf8(MLT.producer()->get("mlt_service")) == "nanotank_scrolltext",
+                    "Generate Open loads native ScrollText in source monitor");
+            text.reset(new Mlt::Producer(*MLT.producer()));
+            qInfo("PASS: visible Generate ScrollText mouse click/dialog Open/source producer");
             auto dock = window->timelineDock();
             dock->show();
             require(QMetaObject::invokeMethod(dock, "load", Qt::DirectConnection, Q_ARG(bool, false)),

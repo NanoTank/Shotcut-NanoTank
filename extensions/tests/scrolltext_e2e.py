@@ -5,11 +5,14 @@
 No downloads, installation, packaging, or changes to the seed runtime.
 """
 import argparse
+import hashlib
+import shlex
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
@@ -36,7 +39,7 @@ for source, target in [(build / 'src/shotcut', bundle / 'bin/shotcut'),
     if target.exists() or target.is_symlink():
         target.unlink()
     shutil.copy2(source, target)
-data = work / 'appdata'
+data = Path(tempfile.mkdtemp(prefix='appdata-', dir=work))
 data.mkdir(exist_ok=True)
 env = dict(os.environ, QT_QPA_PLATFORM='offscreen', SDL_AUDIODRIVER='dummy',
            LD_LIBRARY_PATH=str(bundle / 'lib'), QT_PLUGIN_PATH=str(bundle / 'lib/qt6'),
@@ -105,3 +108,36 @@ result = dict(native='passed', application='passed' if args.application else 'no
 (work / 'results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
 print(json.dumps(result, indent=2))
 print('Artifacts:', work)
+
+# Keep the manual launcher tied to exactly the bundle tested above.
+review = work / 'review-appdata'
+review.mkdir(exist_ok=True)
+if not (review / 'shotcut.ini').exists():
+    (review / 'shotcut.ini').write_text('[player]\noldVideoOutput=true\ngpu=false\n', encoding='utf-8')
+launcher = ['#!/bin/sh', 'set -eu', 'unset SCROLLTEXT_SELFTEST SPEEDZOOM_SELFTEST']
+for key, value in env.items():
+    if key in ('LD_LIBRARY_PATH', 'QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'MLT_REPOSITORY',
+               'MLT_DATA', 'MLT_PROFILES_PATH', 'FREI0R_PATH', 'LADSPA_PATH'):
+        launcher.append(f'export {key}={shlex.quote(value)}')
+for key, folder in [('XDG_CONFIG_HOME', 'config'), ('XDG_DATA_HOME', 'data'),
+                    ('XDG_CACHE_HOME', 'cache'), ('XDG_STATE_HOME', 'state')]:
+    launcher.append(f'export {key}={shlex.quote(str(review / folder))}')
+launcher.append('exec ' + shlex.join([str(bundle / 'bin/shotcut'), '--appdata', str(review),
+                                    '--noupgrade']) + ' "$@"')
+(work / 'open-review.sh').write_text('\n'.join(launcher) + '\n', encoding='utf-8')
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+sources = ['src/mainwindow.cpp', 'src/main.cpp', 'src/openotherdialog.cpp',
+           'extensions/CMakeLists.txt', 'extensions/mlt/factory.c']
+sources += [str(path.relative_to(ROOT)) for folder in ['extensions/mlt/scrolltext',
+            'extensions/scrolltext'] for path in sorted((ROOT / folder).glob('*')) if path.is_file()]
+sources += ['extensions/tests/' + name for name in ['scrolltext.cpp', 'scrolltext_selftest.cpp',
+                                                  'scrolltext_e2e.py']]
+manifest = dict(base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+                branch='feature/scrolltext', working_tree=True, qt='6.10.3', mlt='7.41.0',
+                kind='isolated SDK review tree, not AppImage',
+                sources={name: sha(ROOT / name) for name in sources},
+                binaries={name: sha(bundle / name) for name in ['bin/shotcut', 'lib/mlt-7/libmltnanotank.so']},
+                launcher_sha256=sha(work / 'open-review.sh'))
+assert sha(build / 'src/shotcut') == manifest['binaries']['bin/shotcut']
+(work / 'build-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')

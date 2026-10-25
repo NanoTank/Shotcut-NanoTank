@@ -1761,6 +1761,16 @@ void MainWindow::setupOpenOtherMenu()
             otherMenu->addAction(ui->menuNew->actions().constLast());
         }
     }
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (mltProducers->get_data("nanotank_scrolltext")) {
+        auto *action = ui->menuNew->addAction(tr("ScrollText"));
+        action->setObjectName("nanotank_scrolltext");
+        connect(action, &QAction::triggered, this, [this] {
+            onOpenOtherTriggered(new ScrollTextProducerWidget(this));
+        });
+        otherMenu->addAction(action);
+    }
+#endif
     if (mltProducers->get_data("glaxnimate")) {
         ui->menuNew->addAction(tr("Drawing/Animation"), this, SLOT(onOpenOtherTriggered()))
             ->setObjectName("glaxnimate");

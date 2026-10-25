@@ -67,6 +67,25 @@ class Renderer
             QMetaObject::invokeMethod(executor, f, Qt::BlockingQueuedConnection);
     }
 
+    void layout(const QString &html, int projectWidth)
+    {
+        if (!document || cachedHtml != html || cachedWidth != projectWidth) {
+            document = std::make_unique<OfflineDocument>();
+            if (!layoutDevice) {
+                layoutDevice = std::make_unique<QImage>(1, 1, QImage::Format_RGBA8888);
+                layoutDevice->setDotsPerMeterX(qRound(96.0 / .0254));
+                layoutDevice->setDotsPerMeterY(qRound(96.0 / .0254));
+            }
+            document->documentLayout()->setPaintDevice(layoutDevice.get());
+            document->setDocumentMargin(0);
+            document->setHtml(html);
+            document->setTextWidth(projectWidth);
+            (void) document->size();
+            cachedHtml = html;
+            cachedWidth = projectWidth;
+        }
+    }
+
 public:
     Renderer()
     {
@@ -83,6 +102,15 @@ public:
         thread.quit();
         thread.wait();
     }
+    double documentHeight(const QString &html, int projectWidth)
+    {
+        double height = 0;
+        call([&] {
+            layout(html, projectWidth);
+            height = document->size().height();
+        });
+        return height;
+    }
     QImage render(const QString &html, int projectWidth, int projectHeight,
                   int width, int height, double seconds, double speed)
     {
@@ -95,21 +123,7 @@ public:
             image.setDotsPerMeterX(qRound(96.0 / .0254));
             image.setDotsPerMeterY(qRound(96.0 / .0254));
             image.fill(Qt::transparent);
-            if (!document || cachedHtml != html || cachedWidth != projectWidth) {
-                document = std::make_unique<OfflineDocument>();
-                if (!layoutDevice) {
-                    layoutDevice = std::make_unique<QImage>(1, 1, QImage::Format_RGBA8888);
-                    layoutDevice->setDotsPerMeterX(qRound(96.0 / .0254));
-                    layoutDevice->setDotsPerMeterY(qRound(96.0 / .0254));
-                }
-                document->documentLayout()->setPaintDevice(layoutDevice.get());
-                document->setDocumentMargin(0);
-                document->setHtml(html);
-                document->setTextWidth(projectWidth);
-                (void) document->size();
-                cachedHtml = html;
-                cachedWidth = projectWidth;
-            }
+            layout(html, projectWidth);
             const double y = projectHeight - speed * seconds;
             if (y < projectHeight && y + document->size().height() > 0) {
                 QPainter painter(&image);
@@ -232,13 +246,20 @@ extern "C" void *nanotank_scrolltext_create(mlt_profile profile, mlt_service_typ
     mlt_properties_set(properties, "scrolltext.direction", "up");
     mlt_properties_set_double(properties, "scrolltext.speed", 80);
     mlt_properties_set(properties, "eof", "pause");
-    mlt_properties_set_position(properties, "length", qRound64(30 * mlt_profile_fps(profile)));
-    mlt_properties_set_position(properties, "out", mlt_properties_get_position(properties, "length") - 1);
     mlt_properties_set_int(properties, "meta.media.progressive", 1);
     mlt_properties_set_int(properties, "set.test_audio", 1);
     auto *renderer = new std::shared_ptr<Renderer>(std::make_shared<Renderer>());
     mlt_properties_set_data(properties, "_scrolltext.renderer", renderer, 0,
         [](void *p) { delete static_cast<std::shared_ptr<Renderer> *>(p); }, nullptr);
+    // Use the exact same project-pixel layout as painting. Include the first
+    // fully transparent frame: out is inclusive, while length counts frames.
+    const double textHeight = (*renderer)->documentHeight(
+        QString::fromUtf8(mlt_properties_get(properties, "scrolltext.html")), profile->width);
+    const double seconds = (profile->height + textHeight)
+        / mlt_properties_get_double(properties, "scrolltext.speed");
+    const auto out = static_cast<mlt_position>(std::ceil(seconds * mlt_profile_fps(profile)));
+    mlt_properties_set_position(properties, "length", out + 1);
+    mlt_properties_set_position(properties, "out", out);
     producer->get_frame = getFrame;
     producer->close = closeProducer;
     return producer;

@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 # Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 """Assemble the upstream AppDir layout, overlay this fork and pack with appimagetool."""
+import argparse
 import hashlib
 import json
 import os
@@ -8,8 +9,13 @@ from pathlib import Path
 import shutil
 import subprocess
 root=Path(__file__).resolve().parents[2]
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--appdir',type=Path,default=root/'build/appimage/Shotcut.AppDir')
+parser.add_argument('--install',type=Path,default=root/'build/sdk-install')
+parser.add_argument('--output-dir',type=Path,default=root/'out')
+args=parser.parse_args()
 subprocess.run(['python3',str(root/'extensions/build/prepare-appimage.py')],check=True)
-appdir=root/'build/appimage/Shotcut.AppDir'
+appdir=args.appdir.resolve()
 bundle=appdir/'usr/bin'
 if appdir.exists(): shutil.rmtree(appdir)  # Generated packaging tree, never the runtime seed.
 bundle.mkdir(parents=True,exist_ok=True)
@@ -17,7 +23,7 @@ bundle.mkdir(parents=True,exist_ok=True)
 shutil.copytree(root/'.local-sdk/runtime/Shotcut.app',bundle,dirs_exist_ok=True,symlinks=True)
 qml=bundle/'share/shotcut/qml'
 if qml.exists():shutil.rmtree(qml)  # Generated AppDir only: remove obsolete upstream QML.
-shutil.copytree(root/'build/sdk-install',bundle,dirs_exist_ok=True,symlinks=True)
+shutil.copytree(args.install.resolve(),bundle,dirs_exist_ok=True,symlinks=True)
 if not (bundle/'lib/mlt-7/libmltnanotank.so').is_file():
     raise RuntimeError('Native extensions module missing from package')
 for name in ['shotcut.png','org.nanotank.Shotcut.png']:
@@ -52,7 +58,7 @@ if not tool.exists():
     toolroot.mkdir(parents=True,exist_ok=True)
     image=root/'.local-sdk/downloads/appimagetool.AppImage';image.chmod(0o755)
     subprocess.run([str(image),'--appimage-extract'],cwd=toolroot,check=True,stdout=subprocess.DEVNULL)
-out=root/'out';out.mkdir(exist_ok=True)
+out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
 review_tag=f'{commit[:8]}-wip-{source_sha[:8]}' if dirty else commit[:8]
 output=out/f'Shotcut-NanoTank-{review_tag}-x86_64.AppImage'
 env=dict(os.environ,ARCH='x86_64',SOURCE_DATE_EPOCH=subprocess.check_output(

@@ -659,6 +659,12 @@ int main(int argc, char **argv)
             a.mainWindow->open(a.mainWindow->untitledFileName());
         }
 
+#ifdef NANOTANK_INTEGRATION_SELFTEST
+        if (qEnvironmentVariableIsSet("NANOTANK_INTEGRATION_SELFTEST")) {
+            extern void integrationSelfTest(MainWindow *);
+            integrationSelfTest(a.mainWindow);
+        }
+#endif
 #ifdef RIFE_ENABLE_SELFTEST
         if (qEnvironmentVariableIsSet("RIFE_SELFTEST")) {
             extern void rifeSelfTest(MainWindow *);

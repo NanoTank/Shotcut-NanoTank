@@ -1,3 +1,16 @@
+# Gemeinsame ShotcutNanoTank-Integration (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+SpeedZoom, Fließtext Phase1C und RIFE SpeedRamp Phase3 einschließlich Cleanup
+sind gemeinsam integriert. Freigegebene Renderer/Parameter/Bedienung bleiben
+unverändert. Separate SDK-/Installations-/Paketpfade und ein gemeinsamer Qt-Test
+prüfen das Zusammenwirken mit Undo/Redo, Save/Reopen, Videoexport und Audio.
+[Prüfbelege, Paketstart und bekannte Einschränkungen](docs/NANOTANK-INTEGRATION.md).
+Die folgenden Abschnitte dokumentieren die bisherigen Einzelstände.
+
+---
+
 # ScrollText Phase 1C abgeschlossen und manuell abgenommen
 
 Stand 25.10.2026, Branch `feature/scrolltext`. NanoTank hat vier Laufrichtungen,

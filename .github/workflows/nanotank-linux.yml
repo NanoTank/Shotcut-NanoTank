@@ -48,6 +48,7 @@ jobs:
           build/package-test/squashfs-root/usr/bin/ffmpeg -version | tee build/package-ffmpeg.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --review 2>&1 | tee build/package-render-test.log
           python3 extensions/tests/application.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-application-test.log
+          python3 extensions/tests/scrolltext_regression.py --build build/sdk --runtime build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-scrolltext-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 1920x1080 2>&1 | tee build/package-hd-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 3840x2160 2>&1 | tee build/package-4k-test.log
       - name: Upload tested review artifact (no automatic release)

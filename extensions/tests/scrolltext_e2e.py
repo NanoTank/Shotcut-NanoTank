@@ -261,7 +261,7 @@ sources += [str(path.relative_to(ROOT)) for folder in ['extensions/mlt/scrolltex
 sources += ['extensions/tests/' + name for name in ['scrolltext.cpp', 'scrolltext_selftest.cpp',
                                                   'scrolltext_e2e.py', 'scrolltext-formatted.html', 'scrolltext_shadow.cpp', 'scrolltext_motion.cpp']]
 manifest = dict(base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-                branch='feature/scrolltext', working_tree=True, qt='6.10.3', mlt='7.41.0',
+                branch=subprocess.check_output(['git', 'branch', '--show-current'], cwd=ROOT, text=True).strip(), working_tree=True, qt='6.10.3', mlt='7.41.0',
                 kind='isolated SDK review tree, not AppImage',
                 sources={name: sha(ROOT / name) for name in sources},
                 binaries={name: sha(bundle / name) for name in ['bin/shotcut', 'lib/mlt-7/libmltnanotank.so']},

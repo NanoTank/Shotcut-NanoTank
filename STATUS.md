@@ -1,15 +1,17 @@
-# Gemeinsame Integration – in Arbeit (26.10.2026)
+# Gemeinsame Integration aller drei Erweiterungen (26.10.2026)
 
 Copyright (C) 2026 NanoTank.
 
-`feature/nanotank-integration` basiert auf `origin/main` bei `8c5c252`.
-SpeedZoom ist dort bereits integriert; kein erneuter SpeedZoom-Merge.
-Fließtext Phase 1C (`a88e394`) und RIFE Phase 3 einschließlich Cleanup und
-Benutzerabnahme (`22e5fca`) werden mit getrennten Merge-Commits übernommen.
-Die konkurrierenden Dokumentationsvorspänne bleiben beide erhalten; gemeinsame
-CMake-/MainWindow-/Selftest-Einträge enthalten alle drei Komponenten.
-Die folgenden Einträge dokumentieren die bisherigen Einzelabnahmen.
-Gemeinsame Test-/Paketnachweise folgen nach tatsächlicher Ausführung.
+SpeedZoom aus `origin/main`, Fließtext Phase1C und RIFE Phase3 mit Framerate-Fix
+und zentraler Cleanup-Verwaltung auf `feature/nanotank-integration` vereinigt.
+Bestehende Renderer/Bedienquellen unverändert; Dokumentationshistorien erhalten.
+Native11/11, Cleanup14/14, gezielte Qt-/Worker-Regressionen und gemeinsames
+Projekt mit Undo/Redo, Save/Reopen, vollständigem343-Frame-Export und identischem
+Audio mit/ohne Textebene bestanden. Alte Videoausgabe auf Kubuntu weiterhin nötig.
+[Integrationsentscheidungen, Nachweise und verbleibende Grenzen](extensions/docs/NANOTANK-INTEGRATION.md).
+Separate gemeinsame AppImage folgt auf Basis dieses geprüften Quellstands.
+Vorherige Branches, main, produktive Installation und persönliche Medien unverändert.
+Die folgenden Einzelberichte sind historische Nachweise.
 
 ---
 

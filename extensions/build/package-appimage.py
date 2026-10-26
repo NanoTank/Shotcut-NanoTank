@@ -8,16 +8,39 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
+from workspace import Workspace
 root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--appdir',type=Path,default=root/'build/appimage/Shotcut.AppDir')
-parser.add_argument('--install',type=Path,default=root/'build/sdk-install')
+parser.add_argument('--appdir',type=Path,help='Explicit fresh packaging directory; otherwise use central automatic cleanup')
+parser.add_argument('--keep-for-review',action='store_true',help='Retain the registered packaging workspace explicitly')
+parser.add_argument('--install',type=Path,default=root/'build/integration-install')
 parser.add_argument('--output-dir',type=Path,default=root/'out')
 args=parser.parse_args()
 subprocess.run(['python3',str(root/'extensions/build/prepare-appimage.py')],check=True)
-appdir=args.appdir.resolve()
+commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True))
+# Distinguish review packages built from the same uncommitted HEAD. Hash source
+# bytes, never owner identity or Git author/profile data. Ignored outputs excluded.
+source_hash=hashlib.sha256()
+paths=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],cwd=root).split(b'\0')
+for relative in sorted(set(paths)):
+    if not relative or relative.endswith(b'.md'): continue
+    path=root/os.fsdecode(relative)
+    if path.is_file():
+        source_hash.update(relative+b'\0');source_hash.update(path.read_bytes());source_hash.update(b'\0')
+source_sha=source_hash.hexdigest()
+out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
+review_tag=f'{commit[:8]}-wip-{source_sha[:8]}' if dirty else commit[:8]
+output=out/f'Shotcut-NanoTank-{review_tag}-x86_64.AppImage'
+if output.exists():raise RuntimeError('Review AppImage already exists; it will not be overwritten')
+workspace=Workspace('packaging','appimage',manual=args.keep_for_review) if args.appdir is None else None
+appdir=args.appdir.resolve() if args.appdir else workspace.path/'Shotcut.AppDir'
+run=workspace.run if workspace else subprocess.run
 bundle=appdir/'usr/bin'
-if appdir.exists(): shutil.rmtree(appdir)  # Generated packaging tree, never the runtime seed.
+if appdir.exists() and any(appdir.iterdir()):
+    raise RuntimeError('Packaging needs a fresh empty directory; existing artifacts are never erased')
 bundle.mkdir(parents=True,exist_ok=True)
 # Same layout as packaging/linux/appimage/appimage.yml and the official portable archive.
 shutil.copytree(root/'.local-sdk/runtime/Shotcut.app',bundle,dirs_exist_ok=True,symlinks=True)
@@ -34,18 +57,6 @@ shutil.copyfile(root/'extensions/build/AppRun',appdir/'AppRun')
 desktop=(root/'packaging/linux/org.shotcut.Shotcut.desktop').read_text()
 desktop=desktop.replace('Name=Shotcut','Name=Shotcut NanoTank').replace('Icon=org.shotcut.Shotcut','Icon=org.nanotank.Shotcut')
 (appdir/'org.nanotank.Shotcut.desktop').write_text(desktop)
-commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True))
-# Distinguish review packages built from the same uncommitted HEAD. Hash source
-# bytes, never owner identity or Git author/profile data. Ignored outputs excluded.
-source_hash=hashlib.sha256()
-paths=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],cwd=root).split(b'\0')
-for relative in sorted(set(paths)):
-    if not relative or relative.endswith(b'.md'): continue
-    path=root/os.fsdecode(relative)
-    if path.is_file():
-        source_hash.update(relative+b'\0');source_hash.update(path.read_bytes());source_hash.update(b'\0')
-source_sha=source_hash.hexdigest()
 manifest={'repository':'NanoTank/shotcut','commit':commit,'dirty':dirty,'source_sha256':source_sha,
           'dependencies':json.loads((root/'extensions/build/appimage.lock.json').read_text()),
           'runtime_sources':(bundle/'versions').read_text().splitlines()}
@@ -57,15 +68,15 @@ tool=toolroot/'squashfs-root/AppRun'
 if not tool.exists():
     toolroot.mkdir(parents=True,exist_ok=True)
     image=root/'.local-sdk/downloads/appimagetool.AppImage';image.chmod(0o755)
-    subprocess.run([str(image),'--appimage-extract'],cwd=toolroot,check=True,stdout=subprocess.DEVNULL)
-out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
-review_tag=f'{commit[:8]}-wip-{source_sha[:8]}' if dirty else commit[:8]
-output=out/f'Shotcut-NanoTank-{review_tag}-x86_64.AppImage'
+    run([str(image),'--appimage-extract'],cwd=toolroot,check=True,stdout=subprocess.DEVNULL)
 env=dict(os.environ,ARCH='x86_64',SOURCE_DATE_EPOCH=subprocess.check_output(
     ['git','show','-s','--format=%ct','HEAD'],cwd=root,text=True).strip())
-subprocess.run([str(tool),'-n','--runtime-file',str(root/'.local-sdk/downloads/runtime-x86_64'),
+run([str(tool),'-n','--runtime-file',str(root/'.local-sdk/downloads/runtime-x86_64'),
     '--mksquashfs-opt','-processors','--mksquashfs-opt','4',str(appdir),str(output)],check=True,env=env)
 sha=hashlib.sha256(output.read_bytes()).hexdigest()
 (output.with_suffix('.AppImage.sha256')).write_text(f'{sha}  {output.name}\n')
 shutil.copyfile(bundle/'nanotank-build.json',out/'nanotank-build.json')
 print(output)
+if workspace:
+    workspace.success()
+    print('Packaging reports:',workspace.report_path)

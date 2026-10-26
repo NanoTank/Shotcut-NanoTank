@@ -91,6 +91,9 @@
 #include "widgets/plasmawidget.h"
 #include "widgets/pulseaudiowidget.h"
 #include "widgets/textproducerwidget.h"
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/scrolltext/scrolltextproducerwidget.h"
+#endif
 #include "widgets/timelinepropertieswidget.h"
 #include "widgets/toneproducerwidget.h"
 #include "widgets/trackpropertieswidget.h"
@@ -1758,6 +1761,16 @@ void MainWindow::setupOpenOtherMenu()
             otherMenu->addAction(ui->menuNew->actions().constLast());
         }
     }
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (mltProducers->get_data("nanotank_scrolltext")) {
+        auto *action = ui->menuNew->addAction(tr("ScrollText"));
+        action->setObjectName("nanotank_scrolltext");
+        connect(action, &QAction::triggered, this, [this] {
+            onOpenOtherTriggered(new ScrollTextProducerWidget(this));
+        });
+        otherMenu->addAction(action);
+    }
+#endif
     if (mltProducers->get_data("glaxnimate")) {
         ui->menuNew->addAction(tr("Drawing/Animation"), this, SLOT(onOpenOtherTriggered()))
             ->setObjectName("glaxnimate");
@@ -4396,6 +4409,10 @@ QWidget *MainWindow::loadProducerWidget(Mlt::Producer *producer)
         connect(m_player, SIGNAL(outChanged(int)), w, SLOT(updateDuration()));
     } else if (service == "decklink" || resource.contains("decklink"))
         w = new DecklinkProducerWidget(this);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    else if (service == "nanotank_scrolltext")
+        w = new ScrollTextProducerWidget(this);
+#endif
     else if (service == "color")
         w = new ColorProducerWidget(this);
     else if (service == "glaxnimate")

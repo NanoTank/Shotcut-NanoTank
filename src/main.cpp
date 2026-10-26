@@ -665,6 +665,12 @@ int main(int argc, char **argv)
             speedzoomSelfTest(a.mainWindow);
         }
 #endif
+#ifdef SCROLLTEXT_ENABLE_SELFTEST
+        if (qEnvironmentVariableIsSet("SCROLLTEXT_SELFTEST")) {
+            extern void scrolltextSelfTest(MainWindow *);
+            scrolltextSelfTest(a.mainWindow);
+        }
+#endif
         result = a.exec();
 
         if (EXIT_RESTART == result || EXIT_RESET == result) {

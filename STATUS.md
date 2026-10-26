@@ -9,7 +9,15 @@ Native11/11, Cleanup14/14, gezielte Qt-/Worker-Regressionen und gemeinsames
 Projekt mit Undo/Redo, Save/Reopen, vollständigem343-Frame-Export und identischem
 Audio mit/ohne Textebene bestanden. Alte Videoausgabe auf Kubuntu weiterhin nötig.
 [Integrationsentscheidungen, Nachweise und verbleibende Grenzen](extensions/docs/NANOTANK-INTEGRATION.md).
-Separate gemeinsame AppImage folgt auf Basis dieses geprüften Quellstands.
+Gemeinsame Review-AppImage aus `05e8806` gebaut und getestet:
+`out/nanotank-integration/Shotcut-NanoTank-05e8806e-x86_64.AppImage`.
+Tatsächlicher Paket-Qt-Test bestanden, Binary/Modul identisch zum Voll-Exporttest.
+Finaler Launcher ohne FUSE mit leerem Desktopprojekt geprüft; alte Videoausgabe
+in eigenen Anwendungsdaten vorbelegt. Start aus dem Repository:
+`bash extensions/build/run-integration-review.sh`.
+Manuelles Projekt und Exporte unter `test-work/integration/combined-o_p95l4b/`
+sowie die AppImage ausdrücklich bis zur gemeinsamen Abnahme behalten.
+Gemeinsame Benutzerabnahme offen; bisherige Einzelabnahmen bleiben gültig.
 Vorherige Branches, main, produktive Installation und persönliche Medien unverändert.
 Die folgenden Einzelberichte sind historische Nachweise.
 

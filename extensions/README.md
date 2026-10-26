@@ -7,6 +7,10 @@ sind gemeinsam integriert. Freigegebene Renderer/Parameter/Bedienung bleiben
 unverändert. Separate SDK-/Installations-/Paketpfade und ein gemeinsamer Qt-Test
 prüfen das Zusammenwirken mit Undo/Redo, Save/Reopen, Videoexport und Audio.
 [Prüfbelege, Paketstart und bekannte Einschränkungen](docs/NANOTANK-INTEGRATION.md).
+Review-AppImage gebaut und Paket-/Launcherprüfung bestanden.
+Start: `bash extensions/build/run-integration-review.sh` (standardmäßig leer,
+eigene Anwendungsdaten, alte Videoausgabe für Kubuntu). Gemeinsame Abnahme offen.
+RIFE benötigt weiterhin externe Binary/Modell, Host-Python/FFmpeg und Vulkan-GPU.
 Die folgenden Abschnitte dokumentieren die bisherigen Einzelstände.
 
 ---

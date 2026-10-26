@@ -123,6 +123,9 @@ Zentrale kleine Berichte unter `test-work/reports/`:
 | Videoausgabe auf Desktop |`e8f7662c73ae49179a479c8a8fec13aa`|
 | Quellparität |`40895c32e99a469f83ed111b39cf6287`|
 | Sichtbare Textebene im Export |`e9ec21089aa94792bd77856baf7d5ba1`|
+| AppImage-Extraktion/Binärparität/Qt-Test |`eca09c7e20da47e492f3f8de303ad50e`|
+| Qt-Projekt aus AppImage |`d95d13f0266a40878ba89705575bdb40`|
+| Endgültiger AppImage-Launcher |`485c18b9277443cab6c9e06916a383cb`|
 
 Automatische Erfolge verwenden `Workspace.success()` und sind zentral bereinigt.
 Manuell benötigtes Projekt, synthetische Quellen/RIFE-Datei und beide Exporte:
@@ -133,13 +136,52 @@ Caches wurden nicht adoptiert oder gelöscht.
 
 ## Gemeinsame Review-AppImage
 
-Paketbau und abschließender Paket-/Launcher-Nachweis folgen nach den bestandenen
-Integrationstests. Der vorgesehene Start ist:
+Fertiges Paket (ca.242MiB), ausdrücklich bis zur manuellen Abnahme behalten:
+
+`out/nanotank-integration/Shotcut-NanoTank-05e8806e-x86_64.AppImage`
+
+SHA256:
+`697a0699bc2f9a42decfb0fade81db3c069f69339e328f5e703889ce64b22dfc`
+
+Gebaut aus Integrationscommit `05e8806`, sauberer Quellstand laut eingebettetem
+`nanotank-build.json`. Nachfolgende Abschlussänderungen betreffen nur Markdown-
+Dokumentation; die geprüften Paketquellen bleiben unverändert. Separater Paketbaum
+`build/integration-appimage/Shotcut.AppDir`, vorhandene AppImages nicht ersetzt.
+
+Die tatsächliche AppImage wurde in einen registrierten automatischen Testbereich
+extrahiert: SHA256 geprüft, Binary und natives Modul bytegleich zu den vollständigen
+Exporttests. Gemeinsamer Qt-Test mit diesem Paket bestanden, einschließlich RIFE-
+Cache, Undo/Redo und Save/Reopen. Bewusst keine erneuten Voll-Exporte: dieselben
+Binary-/Modulbytes wurden zuvor vollständig exportiert. Extraktion und automatisches
+Paketprojekt danach zentral bereinigt, kleine Berichte erhalten.
+
+Der endgültige Launcher wurde zusätzlich mit der echten AppImage ohne FUSE
+geprüft: Version26.10.26, leeres Desktopfenster15s gestartet, nur den eigenen
+Testprozess danach gezielt beendet. Keine fremden Benutzerprozesse beendet.
+
+Aus dem Repository starten:
 
 ```bash
 bash extensions/build/run-integration-review.sh
 ```
 
 Der Launcher startet standardmäßig ein leeres Projekt, verwendet ausschließlich
-`build/nanotank-integration-review/appdata` und benötigt kein FUSE. Kein Release,
-kein Merge nach main, kein Force-Push. Gemeinsame manuelle Abnahme bleibt offen.
+`build/nanotank-integration-review/appdata` und benötigt kein FUSE. Der vorhandene
+AppImage-Runtime-Fallback extrahiert beim Start temporär; das dauerhafte Paket
+bleibt erhalten. Alte Videoausgabe in der isolierten Erstkonfiguration aktiviert.
+
+Optional das behaltene gemeinsame Testprojekt öffnen:
+
+```bash
+bash extensions/build/run-integration-review.sh "$PWD/test-work/integration/combined-o_p95l4b/combined.mlt"
+```
+
+Alle darin referenzierten Mediendateien wurden abschließend auf Existenz geprüft.
+Im selben Ordner liegen `combined.mkv` und `without-text.mkv`. Diese Dateien und
+`out/nanotank-integration/` bis zur ausdrücklichen manuellen Abnahme behalten.
+Launcher/Paket benötigt die Repository-Verzeichnisse an dieser Stelle; kein
+systemweiter Installationsschritt. Die AppImage selbst ist separat startbar,
+für diese Reviewprüfung aber den isolierten Launcher verwenden.
+
+Gemeinsame manuelle Abnahme bleibt offen. Nur `feature/nanotank-integration`
+wird veröffentlicht; kein Release, kein Merge nach main, kein Force-Push.

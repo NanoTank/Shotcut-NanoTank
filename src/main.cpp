@@ -659,6 +659,12 @@ int main(int argc, char **argv)
             a.mainWindow->open(a.mainWindow->untitledFileName());
         }
 
+#ifdef RIFE_ENABLE_SELFTEST
+        if (qEnvironmentVariableIsSet("RIFE_SELFTEST")) {
+            extern void rifeSelfTest(MainWindow *);
+            rifeSelfTest(a.mainWindow);
+        }
+#endif
 #ifdef SPEEDZOOM_ENABLE_SELFTEST
         if (qEnvironmentVariableIsSet("SPEEDZOOM_SELFTEST")) {
             extern void speedzoomSelfTest(MainWindow *);

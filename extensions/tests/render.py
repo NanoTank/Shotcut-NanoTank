@@ -3,23 +3,25 @@
 """Real AE-Warp exports against the frozen native oracle; independently compare audio."""
 import argparse,json,os,subprocess,xml.etree.ElementTree as ET
 from pathlib import Path
+from workspace import Workspace
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser()
 parser.add_argument('--bundle',type=Path)
 parser.add_argument('--build',type=Path)
 parser.add_argument('--smoke-size',help='One five-frame extreme export, e.g. 1920x1080')
+parser.add_argument('--review',action='store_true',help='Generate checked review media and hold until approval')
 args=parser.parse_args()
 bundle=args.bundle.resolve() if args.bundle else None
 build=(args.build or ROOT/('build/sdk' if bundle else 'build/local')).resolve()
-work=ROOT/('build/render-package' if bundle else 'build/render-local')
-if args.smoke_size:work=work.with_name(work.name+'-'+args.smoke_size)
-work.mkdir(parents=True,exist_ok=True)
+if args.review and args.smoke_size:parser.error('--review needs the complete export matrix')
+workspace=Workspace('speedzoom','render-smoke' if args.smoke_size else 'render',manual=args.review)
+work=workspace.path
 (work/'results.json').write_text('[]\n')
 ffmpeg=bundle/'ffmpeg' if bundle else Path('/usr/bin/ffmpeg')
 melt=bundle/'bin/melt' if bundle else Path('/usr/bin/melt')
 module=bundle/'lib/mlt-7' if bundle else build/'extensions'
 repository=module if bundle else build/'extensions/repository'
-env=dict(os.environ,MLT_REPOSITORY=str(repository),MLT_DATA=str(bundle/'share/mlt-7') if bundle else '/usr/share/mlt-7',MLT_PROFILES_PATH=str(bundle/'share/mlt-7/profiles') if bundle else '/usr/share/mlt-7/profiles',QT_QPA_PLATFORM='offscreen',XDG_CONFIG_HOME=str(ROOT/'appdata/warp-render/config'),XDG_DATA_HOME=str(ROOT/'appdata/warp-render/data'))
+env=dict(os.environ,MLT_REPOSITORY=str(repository),MLT_DATA=str(bundle/'share/mlt-7') if bundle else '/usr/share/mlt-7',MLT_PROFILES_PATH=str(bundle/'share/mlt-7/profiles') if bundle else '/usr/share/mlt-7/profiles',QT_QPA_PLATFORM='offscreen',XDG_CONFIG_HOME=str(work/'config'),XDG_DATA_HOME=str(work/'data'),XDG_CACHE_HOME=str(work/'cache'))
 for key in ('LD_LIBRARY_PATH','QT_PLUGIN_PATH','QML2_IMPORT_PATH','QML_IMPORT_PATH'):env.pop(key,None)
 if bundle:
  env['LD_LIBRARY_PATH']=str(bundle/'lib')
@@ -29,15 +31,15 @@ if bundle:
 # installs its own library path. Do not expose bundled libsystemd to those tools.
 ffmpeg_env=dict(env);ffmpeg_env.pop('LD_LIBRARY_PATH',None)
 if not bundle:ffmpeg_env=env
-version=subprocess.check_output([str(ffmpeg),'-version'],env=ffmpeg_env)
+version=workspace.run([str(ffmpeg),'-version'],env=ffmpeg_env,stdout=subprocess.PIPE,check=True).stdout
 (work/'ffmpeg-version.txt').write_bytes(version)
 def run(command,**kwargs):
  command=list(map(str,command))
- return subprocess.run(command,env=ffmpeg_env if command[0]==str(ffmpeg) else env,check=True,stdin=subprocess.DEVNULL,**kwargs)
+ return workspace.run(command,env=ffmpeg_env if command[0]==str(ffmpeg) else env,check=True,stdin=subprocess.DEVNULL,**kwargs)
 def decode(path,kind):
  command=[ffmpeg,'-v','error','-i',path]
  command+=['-map','0:v:0','-pix_fmt','rgba','-f','rawvideo','-'] if kind=='video' else ['-map','0:a:0','-f','s16le','-']
- return subprocess.check_output(list(map(str,command)),env=ffmpeg_env)
+ return workspace.run(list(map(str,command)),env=ffmpeg_env,stdout=subprocess.PIPE,check=True).stdout
 presets=json.loads((ROOT/'extensions/tests/approved-warp-v2/manifest.json').read_text())['presets']
 w,h=map(int,args.smoke_size.split('x')) if args.smoke_size else (160,90)
 assert w>0 and h>0
@@ -106,3 +108,9 @@ for name,fps,count,point,props in cases:
  (work/'results.json').write_text(json.dumps(results,indent=2)+'\n')
  print('PASS',name,'frozen oracle max',maximum,'audio identical',flush=True)
 print('PASS:',len(results),'real moving-video/audio exports;',w,'x',h,'FPS',fps_values,flush=True)
+if args.review:
+ import sys
+ workspace.run([sys.executable,str(ROOT/'extensions/tests/visual.py'),'--input-run',str(work),
+                *(['--bundle',str(bundle)] if bundle else [])],check=True)
+workspace.success()
+print('Workspace:',work,'Reports:',workspace.report_path,'Review retained:',args.review)

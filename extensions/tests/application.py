@@ -6,16 +6,19 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import tempfile
+from workspace import Workspace
 root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser()
 parser.add_argument('--appdir',type=Path)
+parser.add_argument('--keep-for-review',action='store_true')
 args=parser.parse_args()
-(root/'appdata').mkdir(exist_ok=True)
-# Kept for diagnosis and manual inspection; never touch a user's existing project.
-work=Path(tempfile.mkdtemp(prefix='application-test-',dir=root/'appdata'))
+workspace=Workspace('speedzoom','application',manual=args.keep_for_review)
+work=workspace.path
+(work/'shotcut.ini').write_text('[player]\nprofile=atsc_1080p_25\noldVideoOutput=true\n')
 project=work/'project.mlt'
-env=dict(os.environ,QT_QPA_PLATFORM='offscreen',SHOTCUT_NANOTANK_APPDATA=str(work),
+env=dict(os.environ,QT_QPA_PLATFORM='offscreen',QT_QUICK_BACKEND='software',SDL_AUDIODRIVER='dummy',
+         XDG_CONFIG_HOME=str(work/'config'),XDG_DATA_HOME=str(work/'data'),XDG_CACHE_HOME=str(work/'cache'),
+         SHOTCUT_NANOTANK_APPDATA=str(work),
          SPEEDZOOM_SELFTEST='1',SPEEDZOOM_SELFTEST_OUTPUT=str(project))
 if args.appdir:
     appdir=args.appdir.resolve()
@@ -30,7 +33,7 @@ else:
     local_melt=root/'staging/bin/melt-7'
     if not local_melt.exists(): local_melt.symlink_to('/usr/bin/melt-7')
 with (work/'application.log').open('wb') as log:
-    subprocess.run(command,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=120,check=True)
+    workspace.run(command,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=120,check=True)
 # Upstream's watchdog can hide a child failure. Require a fresh explicit success marker.
 if not project.with_suffix('.mlt.passed').exists():
     raise RuntimeError(f'Application selftest did not pass; inspect {work}')
@@ -47,12 +50,12 @@ if bundle:
 melt=bundle/'bin/melt' if bundle else Path('/usr/bin/melt')
 output=work/'export.mkv'
 with (work/'render.log').open('wb') as log:
-    subprocess.run([str(melt),str(project),'-consumer',f'avformat:{output}',
+    workspace.run([str(melt),str(project),'-consumer',f'avformat:{output}',
                     'vcodec=ffv1','acodec=pcm_s16le','real_time=-1','threads=1'],
                    env=renderenv,stdout=log,stderr=subprocess.STDOUT,timeout=60,check=True)
 ffmpeg=str(bundle/'ffmpeg') if bundle else 'ffmpeg'
-rgb=subprocess.check_output([ffmpeg,'-v','error','-i',str(output),'-map','0:v:0',
-                             '-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'])
+rgb=workspace.run([ffmpeg,'-v','error','-i',str(output),'-map','0:v:0',
+                             '-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'],stdout=subprocess.PIPE,check=True).stdout
 if len(rgb)!=75*3:raise RuntimeError(f'Unexpected exported timeline length: {len(rgb)//3}')
 for n in range(75):
     red,green,blue=rgb[n*3:n*3+3]
@@ -66,10 +69,10 @@ print('Artifacts:',work)
 queued=[]
 for priority in ['normal','low']:
     path=Path(str(project)+f'.{priority}.mkv')
-    video=subprocess.check_output([ffmpeg,'-v','error','-i',str(path),'-map','0:v:0',
-                                   '-pix_fmt','rgb24','-f','framemd5','-'])
-    audio=subprocess.check_output([ffmpeg,'-v','error','-i',str(path),'-map','0:a:0',
-                                   '-f','hash','-hash','sha256','-'])
+    video=workspace.run([ffmpeg,'-v','error','-i',str(path),'-map','0:v:0',
+                                   '-pix_fmt','rgb24','-f','framemd5','-'],stdout=subprocess.PIPE,check=True).stdout
+    audio=workspace.run([ffmpeg,'-v','error','-i',str(path),'-map','0:a:0',
+                                   '-f','hash','-hash','sha256','-'],stdout=subprocess.PIPE,check=True).stdout
     assert len([line for line in video.splitlines() if line and not line.startswith(b'#')]) == 75
     assert b'SHA256=' in audio, 'Missing queued audio hash'
     (work/f'{priority}.framemd5').write_bytes(video)
@@ -77,3 +80,6 @@ for priority in ['normal','low']:
     queued.append((video,audio))
 assert queued[0] == queued[1], 'Priority changed video/audio export'
 print('PASS: real JobQueue normal/low-priority exports, exact decoded video and audio match')
+(work/'passed.json').write_text(json.dumps({'application':True,'queued_exports':True})+'\n')
+workspace.success()
+print('Cleanup reports:',workspace.report_path)

@@ -50,6 +50,7 @@
 #include "docks/subtitlesdock.h"
 #include "docks/timelinedock.h"
 #ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/rife/rifedialog.h"
 #include "extensions/transitions/videotransition.h"
 #endif
 #include "gpuinfo.h"
@@ -2773,6 +2774,13 @@ void MainWindow::readWindowSettings()
 void MainWindow::setupActions()
 {
     QAction *action;
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    auto tools = menuBar()->addMenu(tr("Werkzeuge"));
+    action = tools->addAction(tr("NanoTank RIFE Interpolator…"));
+    action->setObjectName("nanotankRifeAction");
+    Actions.add("nanotankRifeAction", action, tr("Werkzeuge"));
+    connect(action, &QAction::triggered, this, [this]() { Extensions::RifeDialog::openForSelection(this); });
+#endif
 
     // Setup these actions as separators
     ui->actionProject->setSeparator(true);

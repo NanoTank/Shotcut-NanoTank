@@ -46,12 +46,10 @@ jobs:
         run: |
           set -o pipefail
           build/package-test/squashfs-root/usr/bin/ffmpeg -version | tee build/package-ffmpeg.log
-          python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-render-test.log
+          python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --review 2>&1 | tee build/package-render-test.log
           python3 extensions/tests/application.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-application-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 1920x1080 2>&1 | tee build/package-hd-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 3840x2160 2>&1 | tee build/package-4k-test.log
-      - name: Generate checked SpeedZoom AE-Warp review sequences
-        run: python3 extensions/tests/visual.py --bundle build/package-test/squashfs-root/usr/bin > build/package-visual-test.log 2>&1
       - name: Upload tested review artifact (no automatic release)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -86,3 +84,7 @@ jobs:
             appdata/application-test-*/*.job.log
             appdata/application-test-*/*.framemd5
             appdata/application-test-*/*.audio-sha256
+            test-work/reports/**
+            test-work/speedzoom/**/application.log
+            test-work/speedzoom/**/render.log
+            test-work/speedzoom/**/review/*

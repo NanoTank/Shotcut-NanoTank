@@ -110,6 +110,69 @@ Abnahme stoppen. SpeedZoom unverändert; kein Merge/Release. Freiformmasken,
 Occlusion und Perspektive bleiben ausschließlich [Zukunftsplanung](docs/SCROLLTEXT-BACKLOG.md).
 Die folgenden älteren Einträge beschreiben frühere Entwicklungsstände.
 
+# RIFE Phase 3 – Framerate-Bugfix (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Projekt-Schnittpunkte werden unabhängig vom Quellraster unterstützt; RIFE erhält
+die Originalframes samt Kontext, nur die dichte Ausgabe wird bei Bedarf auf den
+exakten Schnitt abgetastet, Audio dabei samplegenau als PCM. Begrenzte Quellanalyse
+und bisheriger quellframe-genauer Pfad bleiben erhalten. VFR bleibt begrenzt.
+Echte lange29,97-fps-MKV in25-fps-GUI, Export, Undo/Redo, Pitch und Wiedergabe
+bestanden; sechs Quellframeraten und echte25-fps-GUI-Regression geprüft.
+[Nachweise, Grenzen und Abnahme](docs/RIFE-FRAMERATE-FIX.md).
+Start: `bash build/rife-framerate-review/open-review.sh`.
+NanoTank hat Phase 3 mit echtem Videomaterial für den getesteten Workflow
+abgenommen: Interpolation, Abbremsen/Beschleunigen, Tonhöhenkorrektur, automatische
+Rampe und Clipverlängerung funktionieren. Bekannte Einschränkungen bleiben bestehen.
+Die nachfolgenden Prüfstände sind historisch.
+
+---
+
+# NanoTank RIFE Phase 3 – automatische SpeedRamp
+
+Copyright (C) 2026 NanoTank.
+
+[Aktueller Bugfix: begrenzte MKV-Voranalyse statt Stillstand bei3%](docs/RIFE-RANGE-ANALYSIS-FIX.md).
+Neuer isolierter Start: `bash build/rife-range-fix-review/open-review.sh`.
+
+[Anleitung und Testbericht](docs/RIFE-PHASE-3.md): ausgewählten Quellausschnitt
+interpolieren, native editierbare Speed-Forward-Kurve automatisch einrichten und
+Clip mit einem Undo-Schritt vollständig verlängern. Beispiel4s/25fps,8×,20/25
+Phasenframes →643 Frames/25,72s. Bestehender Cache bleibt verwendbar.
+Start ausschließlich isoliert: `bash build/rife-phase3-review/open-review.sh`.
+Manuelle Sicht-/Hörabnahme offen. Die nachfolgenden Phasenstände sind historisch.
+
+---
+
+# RIFE Interpolator Phase 1 (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+[Gemeinsame Testablage und Cleanup-Regeln](docs/TEST-CLEANUP.md): `test-work/`,
+zentrale Besitz-/Lease-Verwaltung, Default-Cleanup nach Erfolg, Diagnose und
+manuelle Abnahmen geschützt. Erste Bestandsbereinigung: 3,08 GiB frei.
+
+[RIFE Phase 2 – GUI-Prüfstand](docs/RIFE-PHASE-2.md): Werkzeuge-Menü,
+ausgewählter Timeline-Quellbereich, Faktoren2/4/8/16, Fortschritt/Abbruch,
+persistente Dateien und Wiedergabelistenimport. Vollständiger GUI-Test bestanden;
+manuelle Abnahme offen. Start: `bash build/rife-phase2-review/open-review.sh`.
+
+[Progressive FFV1-Korrektur und vollständiger Rampentest](docs/RIFE-PROGRESSIVE-EXPORT.md):
+beide Audio-Varianten mit 134 progressiven Frames/5,36 s über alle vier
+Quellsekunden; verlustfreie Flagkorrektur im CLI-Pfad, unveränderte MLT-Binary.
+
+Phase 1B: [gemeinsamer CLI-Aufruf für eigenen Clip/Ausschnitt, RIFE und MLT-Review](docs/RIFE-PHASE-1B.md).
+[Echter 1080p-/25-fps-Test mit Test.mp4](docs/RIFE-PHASE-1B-REAL.md) technisch bestanden;
+manuelle Sicht-/Hörabnahme offen.
+
+Eigenständiger Offline-Prototyp: Ausschnitt mit konstant 2/4/8/16× RIFE verarbeiten,
+Laufzeit erhalten, erhöhte Framerate in ProRes HQ/MOV, Audio standardmäßig kopieren.
+Kein eigener Zeitfilter, keine GUI/Timeline-Automatik. Technischer MLT-Export mit
+Shotcut 26.9.27 auch mit realem Material bestanden; manuelle Abnahme noch offen.
+[Aufruf](prototypes/rife/README.md), [Ergebnisse und Grenzen](docs/RIFE-PHASE-1.md).
+SpeedZoom und ScrollText unverändert. Folgende Einträge sind historisch.
+
 ---
 
 # Aktuell: SpeedZoom P2 abgenommen, PR #3 zur Merge-Prüfung

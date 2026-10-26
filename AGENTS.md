@@ -26,6 +26,23 @@
 - Never modify the productive Shotcut installation or its settings. Keep build
   outputs and test application data isolated and out of Git.
 
+## Central test artifact policy
+
+- New tests use `extensions/tests/workspace.py` and `test-work/<component>/`.
+  Use component names such as `speedzoom`, `scrolltext`, or `rife`; do not create
+  another ad hoc cleanup implementation or write transient media into shared builds.
+- A successful test calls `Workspace.success()`: temporary artifacts are removed
+  and small diagnostic reports retained centrally. Use `manual=True` / the
+  `--keep-for-review` option only for an explicitly pending manual review.
+- Manual-review runs remain until explicit approval. Failed runs retain diagnosis;
+  cancelled runs stop owned descendants before cleanup. Respect active locks and
+  exclusive file leases. Never delete shared caches/builds while tests run.
+- User media and intentionally persistent RIFE results belong outside `test-work/`
+  and must never be adopted for automatic cleanup. Never delete tracked sources,
+  templates, regression references or documentation. Legacy directories require a
+  saved per-file dry-run and verified provenance; unclear files are proposals only.
+- See `extensions/docs/TEST-CLEANUP.md` for the registry, approval and audit workflow.
+
 ## Existing upstream workspace guidance
 
 The privacy rules above and the current fork STATUS.md take precedence over

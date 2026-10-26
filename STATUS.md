@@ -1,3 +1,305 @@
+# RIFE Phase 3 – Funktionalität abgenommen (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat die Funktionalität des isolierten Framerate-Bugfix-Prüfstands
+abgenommen und Commit sowie Push von `feature/rife-interpolator` freigegeben.
+Der Branch umfasst die zusammengehörige RIFE-Pipeline, automatische SpeedRamp,
+begrenzte Quellanalyse, Framerate-Korrektur und zuvor geprüfte zentrale
+Testartefaktverwaltung. Keine weitere Funktions- oder Performancearbeit.
+Prüfergebnisse: [RIFE-FRAMERATE-FIX.md](extensions/docs/RIFE-FRAMERATE-FIX.md).
+Lokale Reviewdateien bleiben erhalten; diese Freigabe löst keine Bereinigung aus.
+Merge nach `main` und Release sind nicht freigegeben.
+
+---
+
+# RIFE Phase 3 – Quellframerate unabhängig vom Projekt (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Ursache bestätigt: CLI verlangte ganzzahlige Quellframe-Indizes für gültige
+Projekt-Schnittpunkte. Jetzt Originalfolge mit Randkontext gleichmäßig per RIFE
+interpolieren und nur bei rasterfremden Grenzen das dichte Ergebnis exakt auf den
+gewählten Zeitraum abtasten; samplegenaues PCM automatisch für diesen Fall.
+Bisherige quellframe-genaue CFR-/Audiocopy-Verarbeitung erhalten. Lokale PTS-Prüfung,
+begrenzte Analyse/Extraktion, Fortschritt, Abbruch und Cacheintegrität erhalten.
+Echte VFR weiterhin mit klarer Fehlermeldung abgewiesen.
+
+Echte lange Original-MKV erfolgreich über isolierte Shotcut-GUI verarbeitet:
+31,560–34,720s,25-fps-Projekt,30000/1001-fps-Quelle,8×,Phasen20/25.
+758 RIFE-Bilder/3,16s, automatische475-Frame-Rampe/19s,1→0,125→1,
+Undo/Redo und beide Pitchmodi bestanden. Beide Exporte475 progressive Frames,
+je912000 Audiosamples/Kanal mit kontinuierlichen PTS. 13 unabhängige Bildreferenzen
+exakt, gesamte gewählte Quellzeit abgedeckt, keine benachbarten Doppelbilder.
+Gespeichertes Projekt separat geöffnet und Wiedergabe vorangeschritten.
+Originalanalyse142 Frame-Datensätze/0,308s; Vorbereitungsabbruch0,214s.
+Zusätzlich sechs übliche Quellframeraten mit echtem RIFE und kurzer echter25-fps-
+GUI-Regression bestanden. Keine Wiederholung der gesamten bisherigen Testmatrix.
+
+Manuelle Abnahme: `bash build/rife-framerate-review/open-review.sh` öffnet das
+fertige Projekt. Original-GUI-Lauf `test-work/rife/gui-g4l6a8do/` ausdrücklich
+bis zur Abnahme geschützt; automatische Erfolge zentral bereinigt.
+[Ursache, exakte Ergebnisse, Berichte und Grenzen](extensions/docs/RIFE-FRAMERATE-FIX.md).
+Sicht-/Hörabnahme durch NanoTank offen. Produktive Installation, persönliche
+Quelldateien, SpeedZoom und Fließtext unverändert. Branch/WIP erhalten;
+kein Commit, Push, Merge oder Release. Frühere Prüfstände folgen historisch.
+
+---
+
+# RIFE Bugfix – Voranalyse auf Quellausschnitt begrenzt (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Gesamte-Quelle-Frameprobe und implizites `-count_frames` aus Metadatenabfragen
+entfernt. Begrenzte lokale PTS-Prüfung mit `-read_intervals`, direktes Seeking und
+zeit-/framebegrenzte PNG-Extraktion. Präzise Nicht-Keyframe-Schnitte, MKV-Tickrundung,
+Container-/Videobeginn und Endkontext geprüft; begrenzte Nachlese bei B-Frame-Pufferung; lokale VFR-Abweichungen abgewiesen.
+Metadaten-/PTS-/Extraktionsphasen mit Heartbeats; vorhandene vollständige SHA256-
+Integritätslesung getrennt mit MiB-Fortschritt sichtbar. Keine Cache-/Timeline-/
+SpeedRamp-/GPU-Neuentwicklung, keine anderen Erweiterungen verändert.
+
+Gezielter Test `extensions/tests/rife_range.py` bestanden: 120s/3600s MKV, gleicher
+4s-Bereich jeweils148 Frame-Datensätze und ca.0,06s Voranalyse; auch spätes Seeking.
+PNG-Frameindex-Orakel, EOF, 29,97fps, +5s Offset, VFR-Ablehnung; echte8×-RIFE-Verarbeitung
+liefert800 Frames/200fps/4s mit unveränderten Audiopaketen. Analyse-Abbruch0,264s
+inklusive Kindprozess-/Temp-Cleanup. Keine umfassenden Regressionen ausgeführt.
+Belege `test-work/reports/09cb8d19ea06499d91cf5e9cbca420e9/`, erfolgreiche Medien
+automatisch bereinigt. Kleine Diagnosen erhalten. Alte manuelle Prüfläufe geschützt.
+
+Separater aktualisierter GUI-Start: `bash build/rife-range-fix-review/open-review.sh`.
+Bestehendes Testbundle/aktive Benutzerprozesse unverändert, produktive Installation
+und persönliche Videos unberührt. Persönliche lange MKV mangels Pfad nicht getestet.
+[Ursache, genaue Messgrenzen, Tests und Anleitung](extensions/docs/RIFE-RANGE-ANALYSIS-FIX.md).
+Branch feature/rife-interpolator erhalten, kein Push/Merge/Release.
+
+---
+
+# NanoTank RIFE Phase 3 – automatische vollständige SpeedRamp (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Bestehender RIFE-Dialog erweitert: Zeitlupe2/4/8/16×, unabhängige Brems-/
+Beschleunigungsframes und Tonhöhenkorrektur. Gleichmäßige kanonische RIFE-CLI und
+unveränderter Cache; anschließend native editierbare Speed-Forward-Keyframes.
+Der ausgewählte Quellausschnitt wird mit einem normalen Overwrite-Undo-Schritt
+ersetzt und vollständig verlängert, ohne andere Clips zu verschieben. Freier
+Spurraum, Sperre, Projekt/Profil und unverändertes Ziel vor/nach dem Job geprüft.
+Bestehende Benutzerfilter/-links werden sicher abgewiesen, keine stillen Verluste.
+Keine Änderungen an Timeline-/Filter-Grundklassen, SpeedZoom oder ScrollText.
+
+Abnahmefall: 100 Quellframes / vier Sekunden bei25fps, Faktor8, Phasen20/25:
+643 Ausgabe-Frames /25,72s, vier native sinusförmige Keyframes. Gesamte Quellzeit
+abgedeckt, erster/letzter Originalframe und zusätzliche RIFE-Frames nachgewiesen.
+Beide Audio-Modi haben identische Videobilder, unterschiedliche Audiosamples und
+je1234560 Samples bei48kHz. FFV1-Metadaten im Testpfad verlustfrei progressiv korrigiert;
+alle643 Frames beider Varianten geprüft. Einzelnes identisches Nachbarbildpaar
+bei Ausgabeindex134/135 dokumentiert, keine aufwendige Korrektur.
+
+Tatsächlich bestanden: echter neuer 8×-GUI-Durchlauf und Cache-Wiederverwendung,
+Undo/Redo beider Pitchvarianten, Kollisions-/Sperr-/Fehler-/Abbruch-/Zieländerungsfälle,
+14 unabhängige native200-fps-Bildreferenzen und acht bestehende native Regressionstests.
+Frischer GUI-Lauf `test-work/reports/49731e9ec6b849a7bcb25eee6857bd73/` nach Erfolg
+zentral aufgeräumt (1126891520 belegte Bytes). Diagnostizierte Fehlversuche nach
+vollständiger Dateiliste/Archivierung zentral entfernt; manuelle Abnahmen geschützt.
+
+[Architektur, genaue Testbilanz, Grenzen und manuelle Anleitung](extensions/docs/RIFE-PHASE-3.md).
+Isolierter Start: `bash build/rife-phase3-review/open-review.sh`.
+Produktive Installation, vorhandene Benutzerprojekte und persönliche Videos unverändert.
+Primärer manueller Prüflauf: `test-work/rife/gui-qcm31skj/`, technischer Bericht
+`test-work/reports/6ff6d48c471c42ffb9e394a92ff4adbb/`. Finaler GUI-Abbruch-Race-Test
+`413883b1276f422a9ec1c55f460b6a17` bestanden und automatisch bereinigt; seine Chains
+stimmen mit den auditierten Exportparametern überein. Launcher/Mediaverweise geprüft.
+Acht diagnostizierte Fehlversuche nach Archivierung beseitigt: 7701053440 belegte
+Bytes frei; erfolgreiche manuelle Abnahmen nicht freigegeben.
+Manuelle Sicht-/Hörabnahme bleibt offen. Branch feature/rife-interpolator erhalten;
+kein Commit, Push, Merge oder Release. Frühere Phasenberichte folgen historisch.
+
+---
+
+# Projektweite Testbereinigung und gemeinsame Ablage (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Vollständiger Dry-Run der Entwicklungsablagen einschließlich SpeedZoom, ScrollText,
+RIFE und alten Builds gespeichert unter `test-work/reports/initial-cleanup-20261025/`:
+komprimierte vollständige Dateiliste, Größen nach Verzeichnis/Dateityp, Besitzer,
+Git-Zugehörigkeit, exakter Löschplan und zurückgestellte Vorschläge. Danach nur
+5932 verifizierte RIFE-Zwischen-PNGs per Einzelliste entfernt. 3308724224 belegte
+Bytes frei (3,08 GiB), unmittelbarer Dateisystemzuwachs 3308646400 Bytes.
+Hardlinks berücksichtigt, keine Ordner-Pauschallöschung. Quellbild-Anker, fertige
+RIFE-MOVs, manuelle Prüfstände, SDKs, Referenz-/Buildstände und Git-Dateien erhalten.
+Unklare SpeedZoom-/ScrollText-/Altbuild-Kandidaten nur Vorschläge, keine Freigabe fingiert.
+
+Zentrale `Workspace`-/Registry-/Kernel-Lease-Verwaltung unter `extensions/tests/`:
+`test-work/{speedzoom,scrolltext,rife,...}` von Git ignoriert, nur registrierte Testdaten.
+Erfolg löscht eigene Arbeitsdaten, kleine Berichte bleiben; Fehler hält Diagnose,
+manuelle Abnahme hält Dateien bis Freigabe. Aktive/ersetzte/fremde/verlinkte oder
+getrackte Bestände werden geschützt. Prozessgruppen über Sessions kontrolliert;
+exklusive Kernel-Dateileases schützen auch geöffnete/gemappte Dateien ohne Root.
+SIGKILL-Reste bewusst nicht unklar automatisch entfernen. AGENTS.md dauerhaft ergänzt.
+
+Umgestellt und tatsächlich geprüft: RIFE-Worker, vollständiger RIFE-GUI-Test,
+SpeedZoom-Anwendung/JobQueue sowie 23er-Render-/Reviewablauf. RIFE-GUI-Arbeitsdaten
+nach neuem Regressionstest automatisch entfernt: 242 Dateien/542859264 Byte,
+manueller Phase-2-Prüfstand unter `build/rife-phase2-review/` bleibt geschützt.
+14/14 Cleanup-Schutztests; SpeedZoom 23/23 mit maximalem Kanalfehler 0 und identischem Ton.
+Reviewmodus bleibt explizit geschützt, kein Remote-CI-Erfolg behauptet.
+Historische Benchmark-/Studien- und ScrollText-Referenzabläufe werden schrittweise
+nach gemeinsamer Abhängigkeitsprüfung migriert, nicht blind umgebogen.
+
+[Bereinigungsbilanz, Sicherheitsnachweise, Freigabe und Migrationsstand](extensions/docs/TEST-CLEANUP.md).
+[RIFE-GUI-Anleitung](extensions/docs/RIFE-PHASE-2.md) bleibt gültig.
+Persönliche Videoablagen, andere Projekte und produktive Installation unberührt.
+Bestehender Branch feature/rife-interpolator/WIP erhalten; kein Commit/Push/Merge/Release.
+Die nachfolgenden Einträge sind frühere Prüfstände.
+
+---
+
+# RIFE Phase 2 – GUI-Prüfstand zur manuellen Abnahme (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Werkzeuge → NanoTank RIFE Interpolator: ausgewählter Timeline-Clip mit tatsächlichem
+Quell-In/Out, Faktoren 2/4/8/16, nicht modaler Dialog, persistentes Ergebnisverzeichnis,
+Fortschritt/Abbruch und automatische Wiedergabelistenaufnahme mit Undo. Dieselbe
+eingebettete Phase-1-CLI, keine zweite Interpolation oder eigener Zeitfilter.
+Hashbasierte Wiederverwendung; Timeline unverändert. Produktionsinstallation unberührt.
+
+Finaler echter GUI-Test bestanden: `build/rife-gui-0ohlf5ui/gui-passed.json`.
+Quelle Test.mp4 1440×1080/25 fps, Auswahl Frames 125–224 = 5–9 s, Ergebnis
+800 progressive Intra-Frames/200 fps/4 s; Original-AAC-Pakete gleich, Audio 4,003 s.
+Importdauer100 Projektframes, Wiederverwendung ohne Neuberechnung, Fehler und
+Abbruch samt Bereinigung bestanden; beide Timeline-Clips unverändert. Timer5774.
+Speed-Forward-Metadaten vorhanden, danach echter Vollrampenexport dieses GUI-Ergebnisses
+mit beiden Audio-Modi erfolgreich: `build/rife-phase2-ramp/` (134 Frames/5,36 s).
+Faktoren2/4/16, Cacheintegrität und Aufräumen separat geprüft; SDK/nativ8/8 bestanden.
+
+Manueller Start: `bash build/rife-phase2-review/open-review.sh`.
+[Anleitung, Nachweise und Grenzen](extensions/docs/RIFE-PHASE-2.md).
+Der Prüfstand samt Ergebnissen bleibt bis zur manuellen Sicht-/Hörabnahme erhalten.
+Die neue projektweite Cleanup-Aufgabe darf diesen Prüfstand nicht automatisch löschen.
+Bestehender Branch/WIP, SpeedZoom und ScrollText unverändert; kein Commit/Push/Merge/Release.
+Folgende Einträge sind historisch.
+
+---
+
+# RIFE – progressive FFV1-Korrektur und vollständiger Rampentest (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Externe Phase-1B-Prüfung bestätigt Kurve/Bilder/Audio-Modi, findet aber falsche
+Interlaced-Flags. Reproduziert: timeremap übernimmt progressive Frame-Property
+nicht; FFV1 interpretiert fehlend als interlaced, auch bei progressivem Profil.
+CLI-Exportpfad korrigiert jetzt per verlustfreiem FFV1/setfield=prog und expliziter
+Field Order, Audio kopiert. Alle Framehashes/Audio-Pakete vor/nach gleich.
+Keine installierte MLT-Binary geändert; direkter GUI-/MLT-Export außerhalb dieses
+CLI-Pfads kann den unveränderten Laufzeitfehler weiterhin zeigen.
+
+Beide kurzen Varianten: 100/100 Frames progressiv, auch Bilder/Audio zu bisherigen
+Exporten gleich. Neuer vollständiger Rampentest über alle vier Quellsekunden:
+beide Varianten 134 Frames/25 fps/5,36 s, je 257280 Audiosamples/Kanal,
+Field Order progressive und 0/134 Interlaced-Flags. Rechnerisch 5,33 s,
+auf Frameperiode aufgerundet. Neun native Bildreferenzen einschließlich
+Quellframe 798 am Ende exakt getroffen; Quellende zeitlich abgedeckt.
+Ein bekanntes Doppelbild: Frame 55 = 54, unverändert und dokumentiert.
+
+Dateien: `build/rife-progressive-full/ramp-pitch{0,1}.mkv`.
+Kurzer Vergleich: `build/rife-progressive-short/`.
+Aktualisierter synthetischer Verifier vollständig bestanden, alle Field-Flags
+ebenfalls geprüft. OpenCV fehlt lokal; kein eigener OpenCV-Test behauptet.
+[Ursache, Nachweise, Grenzen und Aufruf](extensions/docs/RIFE-PROGRESSIVE-EXPORT.md).
+Bestehender Branch/WIP, produktive Installation und andere Erweiterungen erhalten.
+Kein Commit/Push/Merge/Release. Die nachfolgenden Prüfstände sind historisch.
+
+---
+
+# RIFE Phase 1B – echter Clip technisch bestanden (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Ausdrücklich gewählte aktualisierte `Test.mp4`: 1920×1080/25 fps/AAC-Stereo,
+Quellbereich 5–9 s. Echte RIFE-Interpolation mit vorhandenem rife-v2.3, GPU 0
+(RTX 4070 außerhalb der Sandbox), festen Threads; keine Optimierung.
+101 Bilder inklusive Endkontext → 202/404/808 → genau 800 Ausgabe/200 fps/4 s.
+Alle Originalanker exakt; 3/3 echte Zwischenbildstichproben; keine erzwungenen
+Endkopien. Audio-Pakete identisch, AAC-Dauer paketbedingt 4,002 s.
+
+Echte Shotcut-26.9.27-MLT-Exporte: normal und Rampe mit/ohne Pitch,
+je 100 Frames/25 fps/4 s und 192000 Stereosamples pro Kanal. Gewünschte
+Ausgabezeitachsenpositionen 6–8,5 s im Testauszug lokal 1–3,52 s (20 ms Rundung).
+Acht unabhängige MLT-Bildreferenzen treffen die erwarteten 200-fps-Quellindizes
+exakt, einschließlich zusätzlicher RIFE-Frames. Beide Pitch-Videos bytegleich.
+Erste/letzte Encodesamples per Seek gegen kontinuierliches Dekodieren geprüft.
+
+Dateien: `build/rife-phase1b-real/`, isolierter Start:
+`bash build/rife-phase1b-real/open-review.sh`.
+[Realer Test, Dateien, Zeitbezug und Grenzen](extensions/docs/RIFE-PHASE-1B-REAL.md).
+Rampenexport ist ein viersekündiger Ausgabetest, kein vollständiger Export aller
+Quellsekunden nach Zeitdehnung. Zwei Einzelbilder angesehen; laufende Sicht-/
+Hörprüfung, GUI-/JobQueue-/Lip-Sync-Abnahme offen. AAC-Decoderwarnung dokumentiert.
+Quelle vor/nach Verarbeitung hashgleich. RifeShell/Binary unverändert.
+Bestehenden WIP und Branch erhalten, keine produktive Installation oder anderen
+Erweiterungen geändert. Kein Commit/Push/Merge/Release. Folgendes historisch.
+
+---
+
+# RIFE Phase 1B – eigener Clip per CLI vorbereitet (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Weiter auf `feature/rife-interpolator`, bestehenden Phase-1-WIP vollständig erhalten.
+`review.py --input DATEI --start SEKUNDEN --work-dir NEUER_PRÜFBAUM` führt vier
+Sekunden/8×/200 fps, Originalton-Paketprüfung und echte Shotcut-26.9.27-MLT-Exporte
+mit 1→0,125→1 samt Pitch an/aus aus. Kein neuer Zeitfilter oder GUI.
+Optionales nächstes Quellbild als Endkontext vermeidet sieben pauschale Endkopien;
+bei tatsächlichem EOF bleibt die begründete Haltestrategie erhalten.
+
+Neuer vollständiger synthetischer Kontrolllauf bestanden: versetzter Start,
+202/404/808 RIFE-Bilder → 800 Ausgabe/4 s/200 fps, 100 Originalanker exakt,
+3/3 Zwischenbildstichproben echt verschieden, keine Endkopien im Kontextfall,
+Audio-Pakete identisch; paketbedingt Audio 4,003 s wie unveränderte Referenz.
+Drei echte MLT-Exporte je 100 Frames/25 fps/4 s und 192000 Audiosamples;
+beide Rampenvideos trotz Pitch-Wechsel bytegleich. EOF-Fall separat bestanden.
+Erster Lauf erkannte Audioverlust durch Muxer-Framebegrenzung; Eingabesequenz
+statt Muxer begrenzt, vollständiger neuer Lauf danach bestanden.
+
+Artefakte: `build/rife-phase1b-check/final/`, ausschließlich synthetischer
+Funktionstest. Reale Quelldatei/Startzeit weiterhin nicht benannt; keine
+Realmedien-/Sicht-/Hörabnahme behauptet. [Aufruf, Tests und Grenzen](extensions/docs/RIFE-PHASE-1B.md).
+RifeShell/Binary, produktive Installation und andere Erweiterungen unverändert.
+Kein Commit/Push/Merge/Release. Nachfolgende Einträge sind frühere Nachweise.
+
+---
+
+# RIFE Interpolator Phase 1 – technischer Exportnachweis (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Neuer eigenständiger CLI-Prototyp auf `feature/rife-interpolator`, Basis vorhandenes
+`origin/main` bei `8c5c252`. ScrollText-Branch `a88e394` erhalten, lokale main-/master-
+Branches unverändert. Lokale RIFE-Binary/Modell wiederverwendet, RifeShell unverändert.
+Keine neue GUI/Timeline-Automatik, keine Änderungen an bestehenden Erweiterungen.
+
+Synthetischer 4-s-/25-fps-/1-kHz-Test: 8× → 800 Frames/200 fps, Video und kopiertes
+PCM exakt 4 s, Ton bytegleich, all-intra ProRes HQ. Echte Exporte mit separat
+entpackter Shotcut-26.9.27-Laufzeit: 25 fps/0,125× → 800 Frames/32 s,
+792 unterschiedliche Bilder; Rampe 1→0,125→1 mit/ohne Pitch geprüft.
+Konstante Tonhöhe ohne Pitch ca. 125 Hz, mit Pitch 1000 Hz. Kleine bestehende
+MLT-Rundungsgrenze: maximal 5 ms, ein zusätzliches Doppelbild. Kein perfekter
+Frame-für-Frame-Durchlauf behauptet. Faktoren 2/4/16 an kurzem versetztem Ausschnitt
+und sechs Eingabe-/Überschreibschutzfälle ebenfalls bestanden.
+
+Prüfdatei: `build/rife-phase1/diagnostic-200fps.mov`.
+Finale Exporte/Messwerte: `build/rife-phase1/mlt-final/`.
+Isolierter manueller Start: `bash build/rife-phase1/open-review.sh`.
+[Testbericht, Grenzen und Abnahme](extensions/docs/RIFE-PHASE-1.md),
+[CLI-Bedienung](extensions/prototypes/rife/README.md).
+Realer Quellclip nicht benannt; GUI-/JobQueue-/Sicht-/Hörabnahme offen.
+Produktive Installation/Einstellungen unverändert. Kein Commit/Push/Merge/Release.
+Die nachfolgenden Einträge sind historische Stände.
+
+---
+
 # SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
 
 NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:

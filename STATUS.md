@@ -2,8 +2,16 @@
 
 Copyright (C) 2026 NanoTank.
 
-NanoTank hat die Funktionalität des isolierten Framerate-Bugfix-Prüfstands
-abgenommen und Commit sowie Push von `feature/rife-interpolator` freigegeben.
+NanoTank hat Phase 3 mit echtem Videomaterial manuell geprüft und für den
+getesteten Workflow ausdrücklich freigegeben. Bestätigt wurden RIFE-Interpolation,
+sauberes Abbremsen und Beschleunigen, Tonhöhenkorrektur sowie automatische
+SpeedRamp und Clipverlängerung. Diese Benutzerabnahme erweitert die dokumentierten
+automatisierten Testergebnisse nicht auf ungeprüfte Workflows.
+
+Die abgeschlossene Implementierung einschließlich zentraler Cleanup-Verwaltung
+ist bereits mit `086b662` auf `feature/rife-interpolator` committet und gepusht.
+Die abschließende Dokumentation der konkreten Benutzerabnahme wird auf demselben
+Branch ergänzt. Bekannte Einschränkungen bleiben dokumentiert und unverändert.
 Der Branch umfasst die zusammengehörige RIFE-Pipeline, automatische SpeedRamp,
 begrenzte Quellanalyse, Framerate-Korrektur und zuvor geprüfte zentrale
 Testartefaktverwaltung. Keine weitere Funktions- oder Performancearbeit.

@@ -2,6 +2,24 @@
 
 Copyright (C) 2026 NanoTank.
 
+## Erfolgreiche Benutzerabnahme (26.10.2026)
+
+NanoTank hat die aktuelle Phase 3 einschließlich Framerate-Bugfix mit echtem
+Videomaterial manuell getestet und für den getesteten Workflow freigegeben:
+
+- RIFE-Interpolation funktioniert.
+- Abbremsen und Beschleunigen funktionieren sauber.
+- Tonhöhenkorrektur funktioniert.
+- Automatische SpeedRamp und Clipverlängerung funktionieren.
+
+Aktueller Stand und bekannte Einschränkungen:
+[Framerate-Bugfix und Testbelege](RIFE-FRAMERATE-FIX.md).
+Implementierung einschließlich abgeschlossener zentraler Cleanup-Verwaltung bereits
+in Commit `086b662`; keine erneute Implementierung oder umfangreiche Testmatrix.
+Die Benutzerabnahme gilt für den getesteten Workflow. Sie ersetzt keine Prüfung
+weiterer Workflows und hebt die dokumentierten Einschränkungen nicht auf.
+Die folgenden Prüfstandangaben beschreiben den ursprünglichen Phase-3-Stand.
+
 ## Bedienung im isolierten Prüfstand
 
 Start aus dem Repository:

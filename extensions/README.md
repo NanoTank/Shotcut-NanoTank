@@ -10,7 +10,10 @@ Echte lange29,97-fps-MKV in25-fps-GUI, Export, Undo/Redo, Pitch und Wiedergabe
 bestanden; sechs Quellframeraten und echte25-fps-GUI-Regression geprüft.
 [Nachweise, Grenzen und Abnahme](docs/RIFE-FRAMERATE-FIX.md).
 Start: `bash build/rife-framerate-review/open-review.sh`.
-Sicht-/Hörabnahme offen. Die nachfolgenden Prüfstände sind historisch.
+NanoTank hat Phase 3 mit echtem Videomaterial für den getesteten Workflow
+abgenommen: Interpolation, Abbremsen/Beschleunigen, Tonhöhenkorrektur, automatische
+Rampe und Clipverlängerung funktionieren. Bekannte Einschränkungen bleiben bestehen.
+Die nachfolgenden Prüfstände sind historisch.
 
 ---
 

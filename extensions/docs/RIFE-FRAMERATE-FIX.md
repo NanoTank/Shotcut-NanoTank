@@ -139,9 +139,14 @@ Originalausschnitt ausgewählt. Die Anwendung hat eigene Anwendungsdaten;
 Laufzeitbibliotheken werden aus `build/rife-phase3-review/bundle` nur gelesen.
 Dieses gemeinsame Runtime-Verzeichnis und den manuellen Testlauf behalten.
 
-NanoTank hat die Funktionalität am26.10.2026 abgenommen und Commit/Push des
-Branches freigegeben. Die oben genannten automatisierten Prüfungen bleiben
-von dieser Benutzerabnahme getrennt. Lokale Reviewdateien bleiben erhalten.
+NanoTank hat die aktuelle Phase 3 am 26.10.2026 mit echtem Videomaterial manuell
+geprüft und für den getesteten Workflow freigegeben. Bestätigt sind funktionierende
+RIFE-Interpolation, sauberes Abbremsen und Beschleunigen, Tonhöhenkorrektur sowie
+automatische SpeedRamp und Clipverlängerung. Die oben genannten automatisierten
+Prüfungen bleiben von dieser Benutzerabnahme getrennt; bekannte Einschränkungen
+bleiben unverändert. Lokale Reviewdateien bleiben erhalten.
 Produktive Installation/Einstellungen und persönliche Medien unverändert.
-Bestehender Branch `feature/rife-interpolator` und vorgefundener WIP erhalten.
-Kein Commit, Push, Merge oder Release. Keine Änderungen an SpeedZoom oder Fließtext.
+Implementierung einschließlich abgeschlossener Cleanup-Verwaltung mit `086b662`
+auf `feature/rife-interpolator` committet und zu origin gepusht. Abschließend wird
+nur die konkrete Benutzerabnahme dokumentiert. Kein Merge, Release oder Force-Push.
+Keine weiteren Funktionsänderungen; SpeedZoom und Fließtext bleiben unverändert.

@@ -1,3 +1,18 @@
+# Freigegebene Fortsetzung: 42bbf32 + Cherry-pick; main-only AppImage
+
+Copyright (C) 2026 NanoTank. Stand: 29.10.2026.
+
+ff44ee4 lokal auf feature/ci-backup-ff44ee4 gesichert, als 0c1afaa auf dem
+unveränderten Remote-Stand42bbf32 übernommen. Keine veröffentlichte Historie
+umgeschrieben; zusätzlicher Commit begrenzt den AppImage-Workflow auf manuelle
+Auslösung und main-Jobbedingung. Keine automatischen vollständigen PR-Bauten mehr.
+Restliche Jobstruktur einschließlich7/3Tage-Aufbewahrung identisch. Nach normalem
+Push die verbleibenden automatischen Linux-/Formatprüfungen gesondert auswerten.
+Keine Freigabe für Merge nach main, Rebase, Force-Push, Release oder Branchlöschen.
+[Prüfbelege und aktueller Ablauf](CI-REPAIR-PR4.md).
+
+---
+
 # PR #4: CI-Reparatur (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

@@ -148,3 +148,35 @@ explizit freigegebene Artefaktbereinigung müssen separat geklärt werden. Uploa
 werden nicht übersprungen, Fehler nicht mit continue-on-error verborgen und
 bestehende Artefakte nicht ohne Freigabe gelöscht. Auch nach erfolgreichen Tests
 kann deshalb der Workflow bis zur Freigabe von Speicher noch rot bleiben.
+
+
+## Freigegebener Cherry-pick und manuelle AppImage-Politik
+
+Nach erneutem Fetch blieb der Remote-HEAD unverändert bei 42bbf32. NanoTank hat
+die sichere Übernahme des unveröffentlichten Zusatzfixes ausdrücklich freigegeben:
+ff44ee4 bleibt auf `feature/ci-backup-ff44ee4` erhalten; Cherry-pick auf 42bbf32
+ergab `0c1afaa`. Normalisierter vollständiger Patch identisch, Testtreiber und
+Dokumentationsblob bytegleich; 42bbf32 und sämtliche vorherigen veröffentlichten
+Commits sind Vorfahren. Kein Rebase, kein Squash und kein Mergecommit.
+
+Die neue ausdrückliche Vorgabe ersetzt den bisherigen automatischen PR-Bau:
+Der vollständige AppImage-Workflow hat ausschließlich `workflow_dispatch` als
+Ereignis. Sein Job erlaubt nur
+`github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'`.
+Damit kein Start durch Pull Requests oder Pushes, und ein manueller Aufruf auf
+einem anderen Ref führt den Baujob nicht aus. Ein vollständiger main-Nachlauf
+wird hier weder ausgelöst noch vor dem Merge als bestanden behauptet.
+
+Build-/Paket-/Testschritte, Hashprüfungen und Uploadfehlerverhalten bleiben
+unverändert. 7 Tage Paket- und 3 Tage Diagnoseaufbewahrung aus 42bbf32 erhalten.
+YAML-Ereignismenge, Jobbedingung und unveränderte restliche Jobstruktur geprüft;
+alle eingebetteten Shellskripte bestehen `bash -n`. Cherry-pick-/Politiknachweis:
+`test-work/reports/b54b7d1083124ea58a51a21465421d08/verification.json`.
+Frühere automatische AppImage-Läufe sind historische Befunde; sie enthalten den
+nun übernommenen Testpfad-Fix noch nicht. Bestehende Renderer-/MLT-/GUI-Prüfbelege
+bleiben gültig, weil der Fix nachweislich unverändert übernommen wurde.
+
+NanoTank meldete inzwischen die Bereinigung alter GitHub-Artefakte. Es wurden
+von diesem Agenten keine Remote-Artefakte gelöscht. Verfügbarkeit des GitHub-
+Kontingents ist beim nächsten ausdrücklich gestarteten main-Bau erneut zu prüfen.
+Kein Merge nach main, Release oder Branchlöschen freigegeben.

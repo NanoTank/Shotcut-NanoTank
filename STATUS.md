@@ -1,3 +1,18 @@
+# PR #4: Cherry-pick gesichert; AppImage nur manuell auf main
+
+Copyright (C) 2026 NanoTank. Stand: 29.10.2026.
+
+Remote-Aufbewahrungsänderung 42bbf32 erhalten. Freigegebener Zusatzfix ff44ee4
+auf feature/ci-backup-ff44ee4 gesichert und als 0c1afaa konfliktfrei übernommen;
+Patchgleichheit und Erhalt der veröffentlichten Historie geprüft.
+AppImage-Automatik auf Pull Requests ausdrücklich aufgehoben: nur workflow_dispatch,
+Job ausschließlich für refs/heads/main. Bestehende Schritte und Aufbewahrung7/3Tage
+unverändert. Kein vollständiger AppImage-Bau dieses Featurestands ausgelöst.
+[CI-Reparatur, tatsächliche Tests und verbleibende Grenzen](extensions/docs/CI-REPAIR-PR4.md).
+Kein Rebase, Force-Push, Merge nach main, Release oder Branchlöschen.
+
+---
+
 # PR #4: CI-Reparatur und frischer AppImage-Bau (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

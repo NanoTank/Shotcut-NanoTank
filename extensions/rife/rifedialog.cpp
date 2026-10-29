@@ -202,6 +202,17 @@ RifeDialog::RifeDialog(
     m_pitch = new QCheckBox(tr("Tonhöhenkorrektur"), this);
     m_pitch->setObjectName("rifePitch");
     form->addRow(QString(), m_pitch);
+    auto durationHint = new QLabel(
+        tr("Die Cliplänge wird beim Berechnen an die Rampe angepasst. Spätere Änderungen "
+           "im Keyframe-Editor ändern die Cliplänge nicht; dabei kann Quellinhalt fehlen "
+           "oder das letzte Bild stehen bleiben.\n"
+           "Für eine neu berechnete Länge zum Originalausschnitt zurückkehren und hier "
+           "die Phasen neu einstellen. Identische Interpolation wird wiederverwendet."),
+        this);
+    durationHint->setObjectName("rifeDurationHint");
+    durationHint->setWordWrap(true);
+    durationHint->setTextFormat(Qt::PlainText);
+    layout->addWidget(durationHint);
     QSettings settings(QDir(Settings.appDataLocation()).filePath("nanotank-rife.ini"),
                        QSettings::IniFormat);
     auto field = [&](const QString &label, const QString &name, const QString &value, bool binary) {

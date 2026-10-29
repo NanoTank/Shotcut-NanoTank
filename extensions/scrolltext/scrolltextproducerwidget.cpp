@@ -28,6 +28,7 @@
 #include <QSignalBlocker>
 #include <QStringConverter>
 #include <QTextEdit>
+#include "scrolltexthtml.h"
 #include <QToolBar>
 #include <QUndoStack>
 #include <QVBoxLayout>
@@ -40,7 +41,9 @@ ScrollText::State readState(Mlt::Producer &producer)
     if (!std::isfinite(speed) || speed <= 0) speed = 80;
     return {QString::fromUtf8(producer.get("scrolltext.html")), speed,
             ScrollText::readShadow(producer.get_properties()),
-            ScrollText::readMotion(producer.get_properties())};
+            ScrollText::readMotion(producer.get_properties()),
+            QString::fromUtf8(producer.get("scrolltext.import.original")),
+            QByteArray::fromBase64(producer.get("scrolltext.import.bytes"))};
 }
 // Like Shotcut's filter commands, resolve the live graph on every undo/redo.
 // The UUID survives timeline UndoHelper reconstruction; no widget or clip-row
@@ -99,6 +102,8 @@ class EditCommand : public QUndoCommand
         // frame snapshot together; worker layout never runs under this lock.
         mlt_service_lock(target.get_service());
         target.set("scrolltext.html", state.html.toUtf8().constData());
+        target.set("scrolltext.import.original", state.originalHtml.toUtf8().constData());
+        target.set("scrolltext.import.bytes", state.originalBytes.toBase64().constData());
         target.set("scrolltext.speed", state.speed);
         ScrollText::writeShadow(target.get_properties(), state.shadow);
         ScrollText::writeMotion(target.get_properties(), state.motion);
@@ -129,6 +134,7 @@ public:
 class Editor : public QTextEdit
 {
 public:
+    std::function<void(const QString &)> importContent;
     explicit Editor(QWidget *parent) : QTextEdit(parent)
     {
         setDocument(new ScrollText::Document(this));
@@ -137,7 +143,7 @@ public:
     }
     void insertFromMimeData(const QMimeData *data) override
     {
-        if (data->hasHtml()) textCursor().insertHtml(ScrollText::importHtml(data->html()));
+        if (data->hasHtml() && importContent) importContent(data->html());
         else if (data->hasText()) insertPlainText(data->text());
     }
     void keyPressEvent(QKeyEvent *event) override;
@@ -245,9 +251,14 @@ ScrollTextProducerWidget::ScrollTextProducerWidget(QWidget *parent) : QWidget(pa
     auto *files = new QHBoxLayout;
     auto *import = new QPushButton(tr("Import HTML…"), this);
     import->setObjectName("scrolltextImport");
+    import->setToolTip(tr("Importiert Qt-Rich-Text-HTML ohne externe Ressourcen. Die Originalvorlage bleibt separat erhalten; erkannte Formatverluste erscheinen unter dem Editor."));
     auto *exportButton = new QPushButton(tr("Export HTML…"), this);
     exportButton->setObjectName("scrolltextExport");
     files->addWidget(import); files->addWidget(exportButton);
+    m_exportOriginal = new QPushButton(tr("Original-HTML speichern…"), this);
+    m_exportOriginal->setObjectName("scrolltextExportOriginal");
+    m_exportOriginal->setToolTip(tr("Speichert die unveränderte HTML-Vorlage des letzten Imports in ihrer ursprünglichen Kodierung. Spätere Bearbeitungen sind darin nicht enthalten."));
+    layout->addWidget(m_exportOriginal);
     layout->addLayout(files);
     auto *form = new QFormLayout;
     m_speed = new QDoubleSpinBox(this);
@@ -344,9 +355,17 @@ ScrollTextProducerWidget::ScrollTextProducerWidget(QWidget *parent) : QWidget(pa
     m_duration = new QLabel(this);
     m_duration->setWordWrap(true);
     layout->addWidget(m_duration);
-    m_notice = new QLabel(tr("HTML uses Qt rich text. Images, external resources and links are disabled. Unsupported HTML/CSS is omitted."), this);
+    m_notice = new QLabel(this);
+    m_notice->setObjectName("scrolltextImportNotice");
     m_notice->setWordWrap(true);
     layout->addWidget(m_notice);
+    static_cast<Editor *>(m_editor)->importContent = [this](const QString &html) { importContent(html, false); };
+    connect(m_exportOriginal, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getSaveFileName(this, tr("Original-HTML speichern"), {}, tr("HTML (*.html *.htm)"));
+        if (path.isEmpty()) return;
+        QString error;
+        if (!exportOriginalFile(path, &error)) QMessageBox::warning(this, tr("Original-HTML speichern"), error);
+    });
     connect(import, &QPushButton::clicked, this, [this] {
         const auto path = QFileDialog::getOpenFileName(this, tr("Import HTML"), {}, tr("HTML (*.html *.htm);;All Files (*)"));
         if (path.isEmpty()) return;
@@ -447,8 +466,10 @@ void ScrollTextProducerWidget::edit(const QString &kind)
     motion.direction = m_direction->currentData().toString();
     motion.loop = m_loop->isChecked(); motion.gap = m_gap->value();
     const QString html = kind == "typing" || kind == "format" || kind == "import"
-        ? m_editor->toHtml() : m_state.html;
+        ? ScrollText::exportHtml(*m_editor->document()) : m_state.html;
     ScrollText::State after{html, m_speed->value(), shadow, motion};
+    after.originalHtml = m_state.originalHtml;
+    after.originalBytes = m_state.originalBytes;
     if (after == m_state) return;
     const auto before = m_state;
     m_state = after;
@@ -528,11 +549,28 @@ void ScrollTextProducerWidget::updateDuration()
         }
     }
     missing.removeDuplicates();
-    QString notice = tr("HTML uses Qt rich text. Images, external resources and links are disabled. Unsupported HTML/CSS is omitted.");
+    QString notice;
+    if (m_reportSource != m_state.originalHtml) {
+        m_reportSource = m_state.originalHtml;
+        m_importLosses = ScrollText::importWithReport(m_reportSource).losses;
+    }
+    m_exportOriginal->setEnabled(!m_state.originalHtml.isEmpty());
+    if (!m_importLosses.isEmpty()) {
+        QStringList details;
+        for (const auto &loss : m_importLosses) {
+            if (loss == "img") details << tr("Bilder (img) werden durch Leerzeichen ersetzt");
+            else if (loss == "a[href]") details << tr("Linkziele (a[href]) werden entfernt; der Text bleibt erhalten");
+            else if (loss == "external-resource") details << tr("Externe Ressourcen wurden nicht geladen");
+            else if (loss == "text-shadow") details << tr("CSS text-shadow wird nicht übernommen; alternativ den ScrollText-Textschatten verwenden");
+            else details << tr("CSS %1 wird nicht übernommen").arg(loss);
+        }
+        notice = tr("Hinweise zum letzten HTML-Import: %1. Die Originalvorlage bleibt separat im Projekt erhalten.").arg(details.join("; "));
+    }
     if (m_state.motion.horizontal())
         notice += "\n" + tr("Ticker: Absätze, Zeilenumbrüche und Tabellenzellen erscheinen in einer Zeile mit Trennzeichen. Original-HTML bleibt erhalten.");
     if (!missing.isEmpty()) notice += "\n" + tr("Missing fonts (Qt fallback): %1").arg(missing.join(", "));
     m_notice->setText(notice);
+    m_notice->setVisible(!notice.isEmpty());
 
 }
 Mlt::Producer *ScrollTextProducerWidget::newProducer(Mlt::Profile &profile)
@@ -540,6 +578,8 @@ Mlt::Producer *ScrollTextProducerWidget::newProducer(Mlt::Profile &profile)
     auto *producer = new Mlt::Producer(profile, "nanotank_scrolltext");
     if (!producer->is_valid()) return producer;
     producer->set("scrolltext.html", m_state.html.toUtf8().constData());
+    producer->set("scrolltext.import.original", m_state.originalHtml.toUtf8().constData());
+    producer->set("scrolltext.import.bytes", m_state.originalBytes.toBase64().constData());
     producer->set("scrolltext.speed", m_state.speed);
     ScrollText::writeShadow(producer->get_properties(), m_state.shadow);
     ScrollText::writeMotion(producer->get_properties(), m_state.motion);
@@ -556,19 +596,54 @@ bool ScrollTextProducerWidget::importFile(const QString &path, QString *error)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) { if (error) *error = file.errorString(); return false; }
     const auto bytes = file.readAll();
-    auto decoder = QStringDecoder(QStringConverter::encodingForHtml(bytes).value_or(QStringConverter::Utf8));
-    const auto html = ScrollText::importHtml(decoder(bytes));
+    QString html;
+    if (!ScrollText::decodeHtml(bytes, html)) {
+        if (error) *error = tr("Die HTML-Kodierung wird nicht unterstützt oder die Datei enthält dafür ungültige Zeichen. Der bisherige Text bleibt erhalten. Bitte gegebenenfalls als UTF-8 speichern.");
+        return false;
+    }
+    importContent(html, true, bytes);
+    return true;
+}
+void ScrollTextProducerWidget::importContent(const QString &html, bool replace, const QByteArray &bytes)
+{
+    const auto imported = ScrollText::importWithReport(html);
+    const auto before = m_state;
     m_loading = true;
-    m_editor->setHtml(html);
+    if (replace) m_editor->setHtml(imported.html);
+    else {
+        auto cursor = m_editor->textCursor();
+        cursor.insertHtml(imported.html);
+        m_editor->setTextCursor(cursor);
+    }
     m_loading = false;
-    edit("import");
+    auto after = before;
+    after.html = ScrollText::exportHtml(*m_editor->document());
+    after.originalHtml = html;
+    after.originalBytes = bytes.isEmpty() ? html.toUtf8() : bytes;
+    if (after == before) return;
+    m_state = after;
+    if (!m_uuid.isNull()) MAIN.undoStack()->push(new EditCommand(m_uuid, before, after, "import"));
+    updateDuration();
+}
+bool ScrollTextProducerWidget::exportOriginalFile(const QString &path, QString *error) const
+{
+    if (m_state.originalHtml.isEmpty()) {
+        if (error) *error = tr("Keine HTML-Importvorlage vorhanden.");
+        return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) { if (error) *error = file.errorString(); return false; }
+    const auto bytes = m_state.originalBytes.isEmpty() ? m_state.originalHtml.toUtf8() : m_state.originalBytes;
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
+        if (error) *error = file.errorString(); return false;
+    }
     return true;
 }
 bool ScrollTextProducerWidget::exportFile(const QString &path, QString *error) const
 {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) { if (error) *error = file.errorString(); return false; }
-    const auto bytes = m_editor->toHtml().toUtf8();
+    const auto bytes = ScrollText::exportHtml(*m_editor->document()).toUtf8();
     if (file.write(bytes) != bytes.size() || !file.commit()) {
         if (error) *error = file.errorString(); return false;
     }

@@ -22,6 +22,7 @@ public:
     void setProducer(Mlt::Producer *producer) override;
     bool importFile(const QString &path, QString *error = nullptr);
     bool exportFile(const QString &path, QString *error = nullptr) const;
+    bool exportOriginalFile(const QString &path, QString *error = nullptr) const;
     void refresh();
 private:
     void edit(const QString &kind);
@@ -29,12 +30,16 @@ private:
     void setFontSize(double points);
     void sync(const ScrollText::State &state);
     void updateDuration();
+    void importContent(const QString &html, bool replace, const QByteArray &bytes = {});
     QTextEdit *m_editor;
     QDoubleSpinBox *m_speed;
     QFontComboBox *m_family;
     QDoubleSpinBox *m_size;
     QLabel *m_duration;
     QLabel *m_notice;
+    QPushButton *m_exportOriginal;
+    QString m_reportSource;
+    QStringList m_importLosses;
     QComboBox *m_direction;
     QCheckBox *m_loop;
     QDoubleSpinBox *m_gap;

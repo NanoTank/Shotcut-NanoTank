@@ -10,6 +10,7 @@
 #include <QTextFragment>
 #include <QTextFrame>
 #include <vector>
+#include <memory>
 
 namespace ScrollText {
 // Shared by editor, importer and renderer. Never defer to Qt's file/resource
@@ -90,9 +91,52 @@ inline double textHeight(const QString &html, int width)
     return document.size().height();
 }
 
+// Qt 6.10 parses absolute CSS letter-spacing but drops it from toHtml(). Use
+// temporary, uniquely named anchor wrappers on a clone to identify its runs in
+// Qt's generated HTML, then replace those wrappers with spacing spans. No
+// handwritten document/table exporter, source mutation or renderer change.
+inline QString exportHtml(const QTextDocument &document)
+{
+    const QString plain = document.toHtml();
+    struct Run { int position, length; QTextCharFormat format; };
+    std::vector<Run> runs;
+    for (auto block = document.begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            auto format = fragment.charFormat();
+            if (fragment.isValid() && format.hasProperty(QTextFormat::FontLetterSpacing)
+                && format.fontLetterSpacingType() == QFont::AbsoluteSpacing
+                && format.fontLetterSpacing() != 0)
+                runs.push_back({fragment.position(), fragment.length(), format});
+        }
+    if (runs.empty()) return plain; // Existing serialization stays exact.
+    QString prefix = "scrolltext-spacing:";
+    while (plain.contains(prefix)) prefix += '-';
+    std::unique_ptr<QTextDocument> copy(document.clone());
+    for (size_t i = 0; i < runs.size(); ++i) {
+        auto format = runs[i].format;
+        format.setAnchor(true); format.setAnchorHref(prefix + QString::number(i));
+        format.clearProperty(QTextFormat::AnchorName);
+        QTextCursor cursor(copy.get()); cursor.setPosition(runs[i].position);
+        cursor.setPosition(runs[i].position + runs[i].length, QTextCursor::KeepAnchor);
+        cursor.setCharFormat(format);
+    }
+    QString html = copy->toHtml();
+    for (size_t i = 0; i < runs.size(); ++i) {
+        const QString anchor = "<a href=\"" + prefix + QString::number(i) + "\">";
+        const auto start = html.indexOf(anchor);
+        const auto end = html.indexOf("</a>", start);
+        if (start < 0 || end < 0) return plain; // Defensive fallback for other Qt exporters.
+        html.replace(end, 4, "</span>");
+        html.replace(start, anchor.size(), "<span style=\"letter-spacing:"
+            + QString::number(runs[i].format.fontLetterSpacing(), 'g', 17) + "px\">");
+    }
+    return html;
+}
+
 // Parse using Qt's HTML subset, then remove image objects and links from the
 // parsed document, rather than attempting to sanitize arbitrary HTML by regex.
-inline QString importHtml(const QString &html)
+inline QString importHtml(const QString &html, bool preserveSpacing = false)
 {
     Document document;
     document.setHtml(html);
@@ -127,15 +171,18 @@ inline QString importHtml(const QString &html)
         frame->setFrameFormat(format);
         for (auto *child : frame->childFrames()) frames.push_back(child);
     }
-    return document.toHtml();
+    return preserveSpacing ? exportHtml(document) : document.toHtml();
 }
 struct State {
     QString html;
     double speed = 80;
     Shadow shadow;
     Motion motion;
+    QString originalHtml = {};
+    QByteArray originalBytes = {};
     bool operator==(const State &other) const
-    { return html == other.html && speed == other.speed && shadow == other.shadow && motion == other.motion; }
+    { return html == other.html && speed == other.speed && shadow == other.shadow && motion == other.motion
+          && originalHtml == other.originalHtml && originalBytes == other.originalBytes; }
 };
 } // namespace ScrollText
 #endif

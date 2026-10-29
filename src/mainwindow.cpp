@@ -50,6 +50,7 @@
 #include "docks/subtitlesdock.h"
 #include "docks/timelinedock.h"
 #ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/rife/rifedialog.h"
 #include "extensions/transitions/videotransition.h"
 #endif
 #include "gpuinfo.h"
@@ -91,6 +92,9 @@
 #include "widgets/plasmawidget.h"
 #include "widgets/pulseaudiowidget.h"
 #include "widgets/textproducerwidget.h"
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/scrolltext/scrolltextproducerwidget.h"
+#endif
 #include "widgets/timelinepropertieswidget.h"
 #include "widgets/toneproducerwidget.h"
 #include "widgets/trackpropertieswidget.h"
@@ -1758,6 +1762,16 @@ void MainWindow::setupOpenOtherMenu()
             otherMenu->addAction(ui->menuNew->actions().constLast());
         }
     }
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (mltProducers->get_data("nanotank_scrolltext")) {
+        auto *action = ui->menuNew->addAction(tr("ScrollText"));
+        action->setObjectName("nanotank_scrolltext");
+        connect(action, &QAction::triggered, this, [this] {
+            onOpenOtherTriggered(new ScrollTextProducerWidget(this));
+        });
+        otherMenu->addAction(action);
+    }
+#endif
     if (mltProducers->get_data("glaxnimate")) {
         ui->menuNew->addAction(tr("Drawing/Animation"), this, SLOT(onOpenOtherTriggered()))
             ->setObjectName("glaxnimate");
@@ -2760,6 +2774,15 @@ void MainWindow::readWindowSettings()
 void MainWindow::setupActions()
 {
     QAction *action;
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    auto tools = menuBar()->addMenu(tr("Werkzeuge"));
+    action = tools->addAction(tr("NanoTank RIFE Interpolator…"));
+    action->setObjectName("nanotankRifeAction");
+    Actions.add("nanotankRifeAction", action, tr("Werkzeuge"));
+    connect(action, &QAction::triggered, this, [this]() {
+        Extensions::RifeDialog::openForSelection(this);
+    });
+#endif
 
     // Setup these actions as separators
     ui->actionProject->setSeparator(true);
@@ -4396,6 +4419,10 @@ QWidget *MainWindow::loadProducerWidget(Mlt::Producer *producer)
         connect(m_player, SIGNAL(outChanged(int)), w, SLOT(updateDuration()));
     } else if (service == "decklink" || resource.contains("decklink"))
         w = new DecklinkProducerWidget(this);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    else if (service == "nanotank_scrolltext")
+        w = new ScrollTextProducerWidget(this);
+#endif
     else if (service == "color")
         w = new ColorProducerWidget(this);
     else if (service == "glaxnimate")

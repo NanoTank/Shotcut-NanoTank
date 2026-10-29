@@ -58,6 +58,7 @@ shotcut.code-workspace
 .qtcreator/
 
 # Fork build, SDK, application data and package artifacts
+/test-work/
 /.local-sdk/
 /appdata/
 /staging/

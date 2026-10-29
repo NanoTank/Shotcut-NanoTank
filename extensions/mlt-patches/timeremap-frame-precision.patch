@@ -1,0 +1,227 @@
+--- a/src/modules/core/link_timeremap.c
++++ b/src/modules/core/link_timeremap.c
+@@ -23,6 +23,10 @@
+ #include <framework/mlt_log.h>
+ 
+ #include <math.h>
++
++#ifdef __FAST_MATH__
++#error timeremap compensated summation requires strict floating-point arithmetic
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -31,7 +35,8 @@
+ typedef struct
+ {
+     mlt_position prev_integration_position;
+-    double prev_integration_time;
++    double prev_integration_frames;
++    double integration_error;
+     mlt_frame prev_frame;
+     mlt_filter resample_filter;
+     mlt_filter pitch_filter;
+@@ -48,50 +53,91 @@
+         // Copy the deprecated "map" parameter to the new "time_map" parameter.
+         const char *value = mlt_properties_get(MLT_LINK_PROPERTIES(self), "map");
+         mlt_properties_set(MLT_LINK_PROPERTIES(self), "time_map", value);
+-    } else if (strcmp("speed_map", name) == 0) {
+-        // speed_map changed. Need to re-integrate from the beginning.
++    } else if (strcmp("speed_map", name) == 0 || strcmp("in", name) == 0
++               || strcmp("out", name) == 0 || strcmp("length", name) == 0) {
++        // The curve or its domain changed. Re-integrate from the beginning.
+         private_data *pdata = (private_data *) self->child;
+         pdata->prev_integration_position = 0;
+-        pdata->prev_integration_time = 0.0;
+-    }
+-}
+-
+-static double integrate_source_time(mlt_link self, mlt_position position)
++        pdata->prev_integration_frames = 0.0;
++        pdata->integration_error = 0.0;
++    }
++}
++
++static double integrate_source_position(mlt_link self, mlt_position position)
+ {
+     private_data *pdata = (private_data *) self->child;
+     mlt_properties properties = MLT_LINK_PROPERTIES(self);
+     mlt_position length = mlt_producer_get_length(MLT_LINK_PRODUCER(self));
+     mlt_position in = mlt_producer_get_in(MLT_LINK_PRODUCER(self));
+-    double link_fps = mlt_producer_get_fps(MLT_LINK_PRODUCER(self));
+     mlt_position integration_distance = abs(pdata->prev_integration_position - position);
+ 
+     if (pdata->prev_integration_position < in || integration_distance > (position - in)) {
+         // Restart integration from the beginning
+         pdata->prev_integration_position = in;
+-        pdata->prev_integration_time = 0.0;
+-    }
+-
+-    double source_time = pdata->prev_integration_time;
++        pdata->prev_integration_frames = 0.0;
++        pdata->integration_error = 0.0;
++    }
++
++    double source_position = pdata->prev_integration_frames;
+ 
+     if (pdata->prev_integration_position < position) {
+         for (mlt_position p = pdata->prev_integration_position; p < position; p++) {
+             double speed = mlt_properties_anim_get_double(properties, "speed_map", p - in, length);
+-            double time_delta = speed / link_fps;
+-            source_time += time_delta;
++            // Kahan summation in project-frame units avoids rounding each
++            // speed sample through seconds before accumulating it.
++            double delta = speed - pdata->integration_error;
++            double next = source_position + delta;
++            pdata->integration_error = (next - source_position) - delta;
++            source_position = next;
+         }
+     } else if (pdata->prev_integration_position > position) {
+         for (mlt_position p = position; p < pdata->prev_integration_position; p++) {
+             double speed = mlt_properties_anim_get_double(properties, "speed_map", p - in, length);
+-            double time_delta = speed / link_fps;
+-            source_time -= time_delta;
++            double delta = -speed - pdata->integration_error;
++            double next = source_position + delta;
++            pdata->integration_error = (next - source_position) - delta;
++            source_position = next;
+         }
+     }
+ 
+     // Remember the integration results so that the next frame can start
+     // integration from this position instead of from the beginning.
+     pdata->prev_integration_position = position;
+-    pdata->prev_integration_time = source_time;
+-    return source_time;
++    pdata->prev_integration_frames = source_position;
++    return source_position;
++}
++
++// Keep both parts of the integral through the rational frame-rate conversion.
++// A large trim offset must not swallow a genuine fraction below an integer.
++static mlt_position source_frame_at(mlt_link self, double sum, double error, mlt_position in)
++{
++    mlt_profile src = mlt_service_profile(MLT_PRODUCER_SERVICE(self->next));
++    mlt_profile dst = mlt_service_profile(MLT_LINK_SERVICE(self));
++    int64_t num = (int64_t) src->frame_rate_num * dst->frame_rate_den;
++    int64_t den = (int64_t) src->frame_rate_den * dst->frame_rate_num;
++    int64_t a = num, b = den;
++    while (b) {
++        int64_t remainder = a % b;
++        a = b;
++        b = remainder;
++    }
++    num /= a;
++    den /= a;
++
++    // Error-free TwoSum of the integral's high part and the trim offset.
++    long double high = (long double) sum + in;
++    long double added = high - sum;
++    long double low = ((long double) sum - (high - added)) + (in - added) - error;
++    long double product = high * num;
++    long double remainder = fmal(high, num, -product) + low * num;
++    long double index = floorl(product / den);
++    // Recover the residual instead of adding it back to the large coordinate.
++    remainder += fmal(-index, den, product);
++    if (remainder < 0)
++        index -= ceill(-remainder / den);
++    else if (remainder >= den)
++        index += floorl(remainder / den);
++    return index;
+ }
+ 
+ static void link_configure(mlt_link self, mlt_profile chain_profile)
+@@ -170,7 +216,7 @@
+                                                               *frequency,
+                                                               mlt_frame_get_position(frame));
+     int sample_count = lrint((double) link_sample_count * source_speed);
+-    mlt_position in_frame_pos = floor(source_time * source_fps);
++    mlt_position in_frame_pos = mlt_properties_get_int(unique_properties, "source_frame");
+     int64_t first_out_sample = llrint(source_time * (double) *frequency);
+ 
+     // Attempt to maintain sample continuity with the previous frame
+@@ -361,13 +407,11 @@
+     }
+     int requested_width = *width;
+     int requested_height = *height;
+-    double source_time = mlt_properties_get_double(unique_properties, "source_time");
+-    double source_fps = mlt_properties_get_double(unique_properties, "source_fps");
+ 
+     // Get pointers to all the images for this frame
+     uint8_t *images[MAX_BLEND_IMAGES];
+     int image_count = 0;
+-    mlt_position in_frame_pos = floor(source_time * source_fps);
++    mlt_position in_frame_pos = mlt_properties_get_int(unique_properties, "source_frame");
+     char key[19];
+     sprintf(key, "%d", in_frame_pos);
+     mlt_frame src_frame = mlt_properties_get_data(unique_properties, key, NULL);
+@@ -474,9 +518,7 @@
+     if (!unique_properties) {
+         return 1;
+     }
+-    double source_time = mlt_properties_get_double(unique_properties, "source_time");
+-    double source_fps = mlt_properties_get_double(unique_properties, "source_fps");
+-    mlt_position in_frame_pos = floor(source_time * source_fps);
++    mlt_position in_frame_pos = mlt_properties_get_int(unique_properties, "source_frame");
+     char key[19];
+     sprintf(key, "%d", in_frame_pos);
+ 
+@@ -530,6 +572,7 @@
+     mlt_position length = mlt_producer_get_length(MLT_LINK_PRODUCER(self));
+     double source_time = 0.0;
+     double source_duration = 0.0;
++    mlt_position source_frame = 0;
+     double source_fps = mlt_producer_get_fps(self->next);
+     double link_fps = mlt_producer_get_fps(MLT_LINK_PRODUCER(self));
+     // Assume that the user wants normal speed before the in point.
+@@ -545,8 +588,12 @@
+     // Calculate the frames from the next link to be used
+     if (mlt_properties_exists(properties, "speed_map")) {
+         // Speed mapping
+-        source_time = integrate_source_time(self, position) + in_time;
+-        double next_source_time = integrate_source_time(self, position + 1) + in_time;
++        double source_position = integrate_source_position(self, position);
++        source_frame = source_frame_at(self, source_position, pdata->integration_error, in);
++        source_time = ((long double) source_position - pdata->integration_error + in) / link_fps;
++        double next_position = integrate_source_position(self, position + 1);
++        double next_source_time = ((long double) next_position - pdata->integration_error + in)
++                                  / link_fps;
+         source_duration = next_source_time - source_time;
+     } else if (mlt_properties_exists(properties, "time_map")) {
+         source_time = mlt_properties_anim_get_double(properties, "time_map", position - in, length)
+@@ -562,6 +609,10 @@
+         source_duration = 1.0 / link_fps;
+     }
+ 
++    if (!mlt_properties_exists(properties, "speed_map"))
++        source_frame = floor(source_time * source_fps);
++    mlt_properties_set_int(unique_properties, "source_frame", source_frame);
++
+     double frame_duration = 1.0 / link_fps;
+     double source_speed = 0.0;
+     if (source_duration != 0.0) {
+@@ -585,7 +636,7 @@
+     mlt_frame src_frame = NULL;
+     mlt_position prev_frame_position = pdata->prev_frame ? mlt_frame_get_position(pdata->prev_frame)
+                                                          : -1;
+-    mlt_position in_frame_pos = floor(source_time * source_fps);
++    mlt_position in_frame_pos = mlt_properties_get_int(unique_properties, "source_frame");
+     double frame_time = (double) in_frame_pos / source_fps;
+     double source_end_time = source_time + fabs(source_duration);
+     if (frame_time == source_end_time) {
+--- a/src/modules/core/CMakeLists.txt
++++ b/src/modules/core/CMakeLists.txt
+@@ -56,6 +56,13 @@
+ include(GenerateExportHeader)
+ generate_export_header(mltcore)
+ target_compile_options(mltcore PRIVATE ${MLT_COMPILE_OPTIONS})
++# Compensated integration must not be reassociated by the Release fast-math flag.
++if(MSVC)
++  set_source_files_properties(link_timeremap.c PROPERTIES COMPILE_OPTIONS "/fp:strict")
++else()
++  set_source_files_properties(link_timeremap.c PROPERTIES
++    COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
++endif()
+ 
+ target_link_libraries(mltcore PRIVATE mlt Threads::Threads)
+ 

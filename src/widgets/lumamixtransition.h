@@ -82,6 +82,7 @@ private:
     int m_speedZoomIndex;
     class QComboBox *m_warpPreset;
     class QComboBox *m_warpEdge;
+    class QSpinBox *m_warpBlend;
     QWidget *m_warpPanel;
     class QLabel *m_warpMigration;
     QList<class QDoubleSpinBox *> m_warpControls;

@@ -1,3 +1,268 @@
+# Technisch und visuell abgenommen; lokale Commitphase (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat den gemeinsamen Optimierungsstand ausdrücklich technisch und visuell
+abgenommen. Die sieben freigegebenen Gruppen werden lokal auf feature/nanotank-integration
+versioniert; dieser Dokumentationsstand gehört zu G7. Keine neue Produktfunktion.
+Nach G7 werden commitbezogener Bau, Schlussregression und Merge-Fähigkeit geprüft.
+Push, tatsächlicher Merge, Rebase und Release sind ausdrücklich nicht freigegeben.
+Bekannte Einschränkungen, insbesondere die alte Videoausgabe unter Linux und externe
+RIFE-Abhängigkeiten, bleiben wie dokumentiert bestehen.
+[Commitphase und Mergevorprüfung](docs/INTEGRATION-MERGE-PLAN.md).
+Ältere Abschnitte behalten ihre historischen Aussagen zur damals offenen Abnahme.
+
+---
+
+# Gemeinsame Integrationsabnahme: technischer Nachweis (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+AppImage wip-73c80aeb enthält die drei optimierten Erweiterungen und den verifizierten
+MLT-Core-Patch. Gemeinsames Mehrspurprojekt, reale Worker-/GUI-/Undo-/Cache-/Abbruch-
+Tests und vollständige1080p25/30/60- sowie4K-Ausschnittsexporte bestanden.
+Bekannte alte Videoausgabe weiterhin erforderlich; finale Sicht-/Hörfreigabe offen.
+Keine Produktfunktionen geändert, keine Git-Veröffentlichung oder produktive Installation.
+[Bericht, isolierter Start, Projektdateien und Exportgalerie](docs/INTEGRATION-ACCEPTANCE.md).
+Die folgenden Abschnitte beschreiben frühere Einzelstände.
+
+---
+
+# ScrollText: formatgetreuerer HTML-Import (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+CSS-Zeichenabstände px/pt bleiben beim Import/Editor/Export erhalten; del/ins/mark
+werden korrekt formatiert. Originalvorlage separat im Projekt, Originalexport,
+explizite Kodierungsprüfung einschließlich Windows-1252 und konkrete Importhinweise.
+Native, echte GUI- und vollständige Videoregressionen bestanden; finale Sichtabnahme
+steht aus. Renderer, Positionierungsworkflow und freigegebene Bewegungen erhalten.
+[Bestandsaufnahme, verbleibende Grenzen und Vergleichsexporte](docs/SCROLLTEXT-HTML-OPTIMIZATION.md).
+Frühere Stände folgen unverändert.
+
+---
+
+# SpeedZoom: einstellbare Überblendung (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Optional 0–20 Frames, standardmäßig 0 mit unverändertem bisherigen Renderpfad.
+Presets setzen auf 0 zurück, individuelle Änderungen werden Custom.
+Native und echte GUI-/Exportregressionen bestanden; endgültige visuelle Abnahme
+steht aus. RIFE-/MLT-Patch und vorhandener WIP unverändert erhalten.
+[Bedienung, technische Grenzen, Tests und Sichtvergleiche](docs/SPEEDZOOM-BLEND.md).
+Die folgenden Abschnitte beschreiben frühere Stände.
+
+---
+
+# RIFE: präzise MLT-Frameauswahl (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Der reguläre AppImage-Bauweg integriert nun einen verifizierten, separat gebauten
+MLT-Core-Patch für den belegten Rampen-Doppler und zusätzliche Frame-Sprünge.
+Keine Speed-/Interpolationsänderung oder neue Projektmigration. Ursprüngliche
+SDK-Laufzeit und Reviewreferenzen bleiben erhalten; SpeedZoom/ScrollText unverändert.
+[Ursache, Paketprüfung und bekannte Grenzen](docs/RIFE-QUALITY-PHASE-2.md),
+[Build und Patchpflege](mlt-patches/README.md). Keine Veröffentlichung erfolgt.
+Die folgenden Abschnitte dokumentieren die bisherigen Einzelstände.
+
+---
+
+# Gemeinsame ShotcutNanoTank-Integration (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+SpeedZoom, Fließtext Phase1C und RIFE SpeedRamp Phase3 einschließlich Cleanup
+sind gemeinsam integriert. Freigegebene Renderer/Parameter/Bedienung bleiben
+unverändert. Separate SDK-/Installations-/Paketpfade und ein gemeinsamer Qt-Test
+prüfen das Zusammenwirken mit Undo/Redo, Save/Reopen, Videoexport und Audio.
+[Prüfbelege, Paketstart und bekannte Einschränkungen](docs/NANOTANK-INTEGRATION.md).
+Review-AppImage gebaut und Paket-/Launcherprüfung bestanden.
+Start: `bash extensions/build/run-integration-review.sh` (standardmäßig leer,
+eigene Anwendungsdaten, alte Videoausgabe für Kubuntu). Gemeinsame Abnahme offen.
+RIFE benötigt weiterhin externe Binary/Modell, Host-Python/FFmpeg und Vulkan-GPU.
+Die folgenden Abschnitte dokumentieren die bisherigen Einzelstände.
+
+---
+
+# ScrollText Phase 1C abgeschlossen und manuell abgenommen
+
+Stand 25.10.2026, Branch `feature/scrolltext`. NanoTank hat vier Laufrichtungen,
+horizontalen Rich-Text-Ticker, nahtlose Schleife/Abstand, Schriftgrößen 20/80/150 pt,
+HTML-Formatierung, Textschatten, Timeline-Länge, Undo/Redo, Speichern/Laden und
+Export abgenommen und den Abschlusscommit beauftragt. Schriftgrößen- und Längenfix
+vollständig erhalten. Keine weiteren Funktionen beginnen.
+
+Eigene Positionssteuerung gezielt zurückgenommen; alle Quellhashes stimmen wieder
+mit dem manuell abgenommenen Längenfix-Manifest überein. Positionierung mit Shotcuts
+„Größe, Position & Drehen“ von NanoTank praktisch als ausreichend bestätigt.
+Freiformmasken und Objektverdeckung zunächst ebenfalls über bestehende Filter.
+
+Abschlussregression nach Bereinigung bestanden: SDK-Build, CTest 11/11 in 3,76 s,
+echter UI-/Projekt-/Undo-/Fonttest, echter 15→120-Sekunden-Kantentest und vollständiger
+3000-Frame-Queue-/Direktexport einschließlich später Seeks. Ohne Loop sind 50 späte
+Frames transparent über Video. Acht Richtungs-/Loop-Exporte bei 25/30/50/60 fps und
+alte 1A/1B/1B.1/Längenfix-Projekte bytegleich in Video und PCM. Nachweise:
+`build/scrolltext-final-ctest.log`, `build/scrolltext-phase1c-final/results.json`.
+
+Aktueller isolierter Start: `bash build/scrolltext-phase1c-final/open-review.sh`.
+120s-Projekt: `build/scrolltext-phase1c-final/length.mlt`.
+[Abschluss, technische Details und Grenzen](docs/SCROLLTEXT-PHASE-1C.md). Hashmanifest bezeichnet den
+vor dem Abschlusscommit tatsächlich getesteten WIP auf 51a53d7. Alte Reviewbäume
+und produktive Installation/Einstellungen unverändert. SpeedZoom und freigegebene
+Schattenqualität unverändert. Kein Push, Merge oder Release beauftragt.
+Folgende Einträge dokumentieren historische Zwischenstände.
+
+---
+
+# Aktuell: ScrollText Phase 1C mit verlängerbaren Timeline-Clips
+
+Stand 25.10.2026 auf `feature/scrolltext`, uncommittierter WIP auf `51a53d7`.
+Schriftgrößenkorrektur von NanoTank manuell bestätigt. Neue Quellkapazität getrennt
+von der Clipauswahl: echte Timeline-Kante 15→120→30→120 Sekunden geprüft,
+normal zusammengefasstes Undo/Redo und eigene Schritte nach Speichergrenze.
+Speichern/Laden, Phase und späte Seeks bestanden. Vollständiger Queue-/Direktexport
+mit 3000 Frames bytegleich, PCM unverändert; ohne Loop 50 späte Frames transparent
+über Video. Native Suite 11/11 und Font-/Schatten-/Motion-/Altprojektregressionen
+bestanden. Kein Timeline-Core-Fix, keine neue automatische Dauerfunktion.
+
+Start: `bash build/scrolltext-phase1c-length/open-review.sh`.
+Projekt zum direkten Öffnen: `build/scrolltext-phase1c-length/length.mlt`.
+[Ursache, Nachweise, Grenzen und Abnahme](docs/SCROLLTEXT-LENGTH-FIX.md). Ergebnisse/Manifest im Prüfbaum.
+Alle bisherigen WIP-Dateien und alten isolierten Reviewbäume erhalten. SpeedZoom
+und Schattenqualität unverändert. Jetzt zur manuellen Abnahme stoppen.
+Keine neuen Commits/Pushes/Merges/Releases. Nachfolgende Einträge sind historisch.
+
+---
+
+# Aktuell: ScrollText Phase 1C – Schriftgrößenkorrektur zur Nachprüfung
+
+Qt-Relativgrößen aus HTML-Überschriften/CSS überschrieben die gewählte Punktgröße.
+Die gezielte Korrektur und ein echter 20/80/150-pt-UI-/Render-/Exporttest sind
+abgeschlossen. Keine neuen Funktionen; Renderer, Schatten und SpeedZoom unverändert.
+
+Neuer Prüfstand: `bash build/scrolltext-phase1c-fontsize/open-review.sh`.
+[Ursache, Messwerte und Nachprüfung](docs/SCROLLTEXT-FONTSIZE-FIX.md).
+Jetzt zur manuellen Nachprüfung stoppen. Kein Commit/Push/Merge/Release.
+
+---
+
+# Aktuell: ScrollText Phase 1C zur manuellen Abnahme
+
+Vier Laufrichtungen, einzeiliger Rich-Text-Ticker, Endlosschleife mit Abstand
+und mehrere sichtbare Kopien. Filmabspann-/Ticker-Preset erhalten den Text.
+SDK-Build, native Suite 11/11, UI-/Projekt- und Videoexporttests bestanden.
+Bisherige Projekte und Schattenqualität bleiben bytegleich erhalten.
+
+Start: `bash build/scrolltext-phase1c/open-review.sh`.
+[Abnahme und Nachweise](docs/SCROLLTEXT-PHASE-1C.md). Jetzt zur manuellen Prüfung
+stoppen. SpeedZoom unverändert. 51a53d7 ist gepusht, Phase 1C bleibt lokaler WIP.
+Kein Merge/Release. Die folgenden Einträge beschreiben frühere Entwicklungsstände.
+
+---
+
+# Aktuell: ScrollText Phase 1B / 1B.1 manuell abgenommen
+
+NanoTank hat den aktuellen Rich-Text-/HTML-/Tempo-/Schattenstand am 25.10.2026
+manuell abgenommen und den lokalen Commit beauftragt. Technische Nachweise und
+Bedienung: [SCROLLTEXT-PHASE-1B1.md](docs/SCROLLTEXT-PHASE-1B1.md).
+Prüfstand: `bash build/scrolltext-phase1b1/open-review.sh`.
+Keine weiteren Funktionen beauftragt. SpeedZoom unverändert, kein Push/Merge/Release.
+Die nachfolgenden Einträge beschreiben frühere Entwicklungsstände.
+
+---
+
+# Aktuell: ScrollText Phase 1B.1 – optionaler Textschatten
+
+Nativer Schatten hinter der formatierten Schrift, standardmäßig aus; Farbe,
+Deckkraft, Versatz und Blur in den Eigenschaften, inklusive Undo/Projektpersistenz.
+SDK-Build, native Tests 10/10 und echter UI-/Exportlauf bestanden. Alte Phase-1A-/
+1B-Projektexporte bleiben ohne Schatten bytegleich.
+
+Start: `bash build/scrolltext-phase1b1/open-review.sh`.
+[Abnahme und Nachweise](docs/SCROLLTEXT-PHASE-1B1.md). Jetzt zur manuellen
+Prüfung stoppen. SpeedZoom und Zukunftsbacklog unverändert, kein Merge/Release.
+
+---
+
+# Aktuell: ScrollText Phase 1B zur manuellen Abnahme
+
+Editierbare Rich-Text-Eigenschaften, HTML-Import/-Export, Tempo und Projekt-Undo
+sind im isolierten Prüfstand umgesetzt. SDK-Build, native Suite 9/9 und
+Phase-1B-/Phase-1A-End-to-End-Läufe bestanden. Bedienung, Nachweise und Grenzen:
+[SCROLLTEXT-PHASE-1B.md](docs/SCROLLTEXT-PHASE-1B.md).
+
+Start: `bash build/scrolltext-phase1b/open-review.sh`. Danach zur manuellen
+Abnahme stoppen. SpeedZoom unverändert; kein Merge/Release. Freiformmasken,
+Occlusion und Perspektive bleiben ausschließlich [Zukunftsplanung](docs/SCROLLTEXT-BACKLOG.md).
+Die folgenden älteren Einträge beschreiben frühere Entwicklungsstände.
+
+# RIFE Phase 3 – Framerate-Bugfix (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Projekt-Schnittpunkte werden unabhängig vom Quellraster unterstützt; RIFE erhält
+die Originalframes samt Kontext, nur die dichte Ausgabe wird bei Bedarf auf den
+exakten Schnitt abgetastet, Audio dabei samplegenau als PCM. Begrenzte Quellanalyse
+und bisheriger quellframe-genauer Pfad bleiben erhalten. VFR bleibt begrenzt.
+Echte lange29,97-fps-MKV in25-fps-GUI, Export, Undo/Redo, Pitch und Wiedergabe
+bestanden; sechs Quellframeraten und echte25-fps-GUI-Regression geprüft.
+[Nachweise, Grenzen und Abnahme](docs/RIFE-FRAMERATE-FIX.md).
+Start: `bash build/rife-framerate-review/open-review.sh`.
+NanoTank hat Phase 3 mit echtem Videomaterial für den getesteten Workflow
+abgenommen: Interpolation, Abbremsen/Beschleunigen, Tonhöhenkorrektur, automatische
+Rampe und Clipverlängerung funktionieren. Bekannte Einschränkungen bleiben bestehen.
+Die nachfolgenden Prüfstände sind historisch.
+
+---
+
+# NanoTank RIFE Phase 3 – automatische SpeedRamp
+
+Copyright (C) 2026 NanoTank.
+
+[Aktueller Bugfix: begrenzte MKV-Voranalyse statt Stillstand bei3%](docs/RIFE-RANGE-ANALYSIS-FIX.md).
+Neuer isolierter Start: `bash build/rife-range-fix-review/open-review.sh`.
+
+[Anleitung und Testbericht](docs/RIFE-PHASE-3.md): ausgewählten Quellausschnitt
+interpolieren, native editierbare Speed-Forward-Kurve automatisch einrichten und
+Clip mit einem Undo-Schritt vollständig verlängern. Beispiel4s/25fps,8×,20/25
+Phasenframes →643 Frames/25,72s. Bestehender Cache bleibt verwendbar.
+Start ausschließlich isoliert: `bash build/rife-phase3-review/open-review.sh`.
+Manuelle Sicht-/Hörabnahme offen. Die nachfolgenden Phasenstände sind historisch.
+
+---
+
+# RIFE Interpolator Phase 1 (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+[Gemeinsame Testablage und Cleanup-Regeln](docs/TEST-CLEANUP.md): `test-work/`,
+zentrale Besitz-/Lease-Verwaltung, Default-Cleanup nach Erfolg, Diagnose und
+manuelle Abnahmen geschützt. Erste Bestandsbereinigung: 3,08 GiB frei.
+
+[RIFE Phase 2 – GUI-Prüfstand](docs/RIFE-PHASE-2.md): Werkzeuge-Menü,
+ausgewählter Timeline-Quellbereich, Faktoren2/4/8/16, Fortschritt/Abbruch,
+persistente Dateien und Wiedergabelistenimport. Vollständiger GUI-Test bestanden;
+manuelle Abnahme offen. Start: `bash build/rife-phase2-review/open-review.sh`.
+
+[Progressive FFV1-Korrektur und vollständiger Rampentest](docs/RIFE-PROGRESSIVE-EXPORT.md):
+beide Audio-Varianten mit 134 progressiven Frames/5,36 s über alle vier
+Quellsekunden; verlustfreie Flagkorrektur im CLI-Pfad, unveränderte MLT-Binary.
+
+Phase 1B: [gemeinsamer CLI-Aufruf für eigenen Clip/Ausschnitt, RIFE und MLT-Review](docs/RIFE-PHASE-1B.md).
+[Echter 1080p-/25-fps-Test mit Test.mp4](docs/RIFE-PHASE-1B-REAL.md) technisch bestanden;
+manuelle Sicht-/Hörabnahme offen.
+
+Eigenständiger Offline-Prototyp: Ausschnitt mit konstant 2/4/8/16× RIFE verarbeiten,
+Laufzeit erhalten, erhöhte Framerate in ProRes HQ/MOV, Audio standardmäßig kopieren.
+Kein eigener Zeitfilter, keine GUI/Timeline-Automatik. Technischer MLT-Export mit
+Shotcut 26.9.27 auch mit realem Material bestanden; manuelle Abnahme noch offen.
+[Aufruf](prototypes/rife/README.md), [Ergebnisse und Grenzen](docs/RIFE-PHASE-1.md).
+SpeedZoom und ScrollText unverändert. Folgende Einträge sind historisch.
+
+---
+
 # Aktuell: SpeedZoom P2 abgenommen, PR #3 zur Merge-Prüfung
 
 NanoTank hat die Review-AppImage mit eigenen Clips erfolgreich abgenommen.

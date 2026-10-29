@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2025 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,6 +19,9 @@
 #include "ui_openotherdialog.h"
 
 #include "mltcontroller.h"
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/scrolltext/scrolltextproducerwidget.h"
+#endif
 
 #include <Mlt.h>
 #include <QtWidgets>
@@ -79,6 +82,17 @@ OpenOtherDialog::OpenOtherDialog(QWidget *parent)
             item->setData(0, Qt::UserRole, ui->textTab->objectName());
         }
     }
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (mltProducers->get_data("nanotank_scrolltext")) {
+        auto *tab = new QWidget(ui->methodTabWidget);
+        tab->setObjectName("scrolltextTab");
+        auto *layout = new QVBoxLayout(tab);
+        layout->addWidget(new ScrollTextProducerWidget(tab));
+        ui->methodTabWidget->addWidget(tab);
+        auto *item = new QTreeWidgetItem(group, QStringList(tr("ScrollText")));
+        item->setData(0, Qt::UserRole, tab->objectName());
+    }
+#endif
     if (mltProducers->get_data("glaxnimate")) {
         QTreeWidgetItem *item = new QTreeWidgetItem(group, QStringList(tr("Drawing/Animation")));
         item->setData(0, Qt::UserRole, ui->glaxnimateTab->objectName());
@@ -152,6 +166,10 @@ void OpenOtherDialog::load(Mlt::Producer *producer)
             selectTreeWidget(tr("Network"));
         else if (service == "decklink" || resource.contains("decklink"))
             selectTreeWidget(tr("SDI/HDMI"));
+#ifdef SHOTCUT_OWN_EXTENSIONS
+        else if (service == "nanotank_scrolltext")
+            selectTreeWidget(tr("ScrollText"));
+#endif
         else if (service == "color")
             selectTreeWidget(tr("Color"));
         else if (service == "glaxnimate")
@@ -211,7 +229,12 @@ void OpenOtherDialog::on_treeWidget_currentItemChanged(QTreeWidgetItem *current,
             if (currentData == tabName) {
                 ui->methodTabWidget->setCurrentIndex(i);
                 QWidget *w = ui->methodTabWidget->currentWidget();
-                if (w == ui->networkTab) {
+#ifdef SHOTCUT_OWN_EXTENSIONS
+                if (w->objectName() == "scrolltextTab") {
+                    m_current = w->findChild<ScrollTextProducerWidget *>();
+                } else
+#endif
+                    if (w == ui->networkTab) {
                     m_current = ui->networkWidget;
                     m_addTimelineButton->setVisible(false);
                 } else if (w == ui->decklinkTab) {

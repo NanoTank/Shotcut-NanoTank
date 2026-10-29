@@ -28,6 +28,9 @@
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QScrollBar>
+#include <QSpinBox>
+#include <MltFrame.h>
+#include <QImage>
 #include <QTimer>
 
 static void require(bool ok, const char *message)
@@ -184,6 +187,25 @@ void speedzoomSelfTest(MainWindow *window)
                 window->undoStack()->redo();
                 require(state().properties == after.properties, "atomic preset redo");
             }
+            auto blend = widget->findChild<QSpinBox *>("warp_blend_frames");
+            require(blend && blend->minimum() == 0 && blend->maximum() == 20
+                        && blend->value() == 0, "blend range and disabled default");
+            const auto beforeBlend = state();
+            blend->setValue(5);
+            require(state().properties.value("warp_blend_frames").toInt() == 5
+                        && presets->currentIndex() == 3, "blend stored as Custom");
+            window->undoStack()->undo();
+            require(state().properties == beforeBlend.properties && blend->value() == 0,
+                    "blend undo restores complete state");
+            window->undoStack()->redo();
+            require(blend->value() == 5, "blend redo");
+            QMetaObject::invokeMethod(presets, "activated", Qt::DirectConnection, Q_ARG(int, 2));
+            require(blend->value() == 0 && state().properties.value("warp_a_end").toDouble() == 8,
+                    "preset restores approved unblended appearance");
+            window->undoStack()->undo();
+            require(blend->value() == 5, "preset undo restores blend");
+            window->undoStack()->undo();
+            require(state().properties == beforeBlend.properties, "restore baseline for existing tests");
             auto zoom = widget->findChild<QDoubleSpinBox *>("warp_a_end");
             require(zoom && zoom->value() == 3.0, "default zoom");
             zoom->setValue(4.5);
@@ -235,6 +257,8 @@ void speedzoomSelfTest(MainWindow *window)
                 require(aEnd->value() == 3 && preset->currentIndex() == 1, "undo restores preset");
                 window->undoStack()->redo();
                 require(aEnd->value() == 4.25, "redo restores custom");
+                if (qEnvironmentVariableIsSet("SPEEDZOOM_BLEND_SELFTEST"))
+                    widget->findChild<QSpinBox *>("warp_blend_frames")->setValue(5);
                 const auto file = qEnvironmentVariable("SPEEDZOOM_SELFTEST_OUTPUT");
                 require(!file.isEmpty() && window->saveXML(file, false), "save warp project");
                 window->setWindowModified(false);
@@ -254,6 +278,33 @@ void speedzoomSelfTest(MainWindow *window)
                         require(widget, "reopened warp properties");
                         require(widget->findChild<QDoubleSpinBox *>("warp_a_end")->value() == 4.25,
                                 "reopened warp UI");
+                        if (qEnvironmentVariableIsSet("SPEEDZOOM_BLEND_SELFTEST")) {
+                            require(state.properties.value("warp_blend_frames").toInt() == 5
+                                        && widget->findChild<QSpinBox *>("warp_blend_frames")->value() == 5,
+                                    "blend XML and UI round trip");
+                            // The embedded preview uses this same XML clone and
+                            // requests RGB images. Keep samples for export parity.
+                            Mlt::Producer preview(MLT.profile(), "xml-string",
+                                                  MLT.XML(info->producer).toUtf8().constData());
+                            require(preview.is_valid(), "preview XML clone");
+                            QFile clone(file + ".preview.mlt");
+                            require(clone.open(QIODevice::WriteOnly), "save preview graph");
+                            clone.write(MLT.XML(info->producer, true).toUtf8());
+                            clone.close();
+                            for (int n : {0, 3, 4, 5, 6, 7, 24}) {
+                                preview.seek(n);
+                                std::unique_ptr<Mlt::Frame> frame(preview.get_frame());
+                                frame->set("rescale.interp", "bilinear");
+                                int w = 320, h = 180;
+                                mlt_image_format format = mlt_image_rgb;
+                                auto data = frame->get_image(format, w, h);
+                                require(data && w == 320 && h == 180, "preview frame dimensions");
+                                QImage image(data, w, h, QImage::Format_RGB888);
+                                require(image.save(file + QString(".preview-%1.png").arg(n)),
+                                        "save preview frame");
+                            }
+                        }
+                        Settings.setTimelinePreviewTransition(true);
                         require(QMetaObject::invokeMethod(widget,
                                                           "startPreview",
                                                           Qt::DirectConnection),
@@ -265,7 +316,10 @@ void speedzoomSelfTest(MainWindow *window)
                             "PASS: native warp properties/presets/custom/undo/XML/preview\n");
                         qInfo("PASS: focused native warp UI integration");
                         window->setWindowModified(false);
-                        QCoreApplication::exit(0);
+                        if (qEnvironmentVariableIsSet("SPEEDZOOM_BLEND_SELFTEST"))
+                            queueExportTests(window, file);
+                        else
+                            QCoreApplication::exit(0);
                     } catch (const std::exception &error) {
                         qCritical("Warp selftest failed: %s", error.what());
                         window->setWindowModified(false);

@@ -1,3 +1,814 @@
+# PR #4: Cherry-pick gesichert; AppImage nur manuell auf main
+
+Copyright (C) 2026 NanoTank. Stand: 29.10.2026.
+
+Remote-Aufbewahrungsänderung 42bbf32 erhalten. Freigegebener Zusatzfix ff44ee4
+auf feature/ci-backup-ff44ee4 gesichert und als 0c1afaa konfliktfrei übernommen;
+Patchgleichheit und Erhalt der veröffentlichten Historie geprüft.
+AppImage-Automatik auf Pull Requests ausdrücklich aufgehoben: nur workflow_dispatch,
+Job ausschließlich für refs/heads/main. Bestehende Schritte und Aufbewahrung7/3Tage
+unverändert. Kein vollständiger AppImage-Bau dieses Featurestands ausgelöst.
+[CI-Reparatur, tatsächliche Tests und verbleibende Grenzen](extensions/docs/CI-REPAIR-PR4.md).
+Kein Rebase, Force-Push, Merge nach main, Release oder Branchlöschen.
+
+---
+
+# PR #4: CI-Reparatur und frischer AppImage-Bau (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+clang-format-14 korrigiert ausschließlich die drei gemeldeten Integrationsdateien;
+vollständige Prüfung aller 395 ausgewählten src-Dateien bestanden. Die zwei
+continuous-Packwerkzeuge sind durch feste offizielle Releases samt SHA-256,
+Quellcommit und Asset-ID ersetzt. Hashprüfung unverändert verpflichtend;
+extrahierter Werkzeugcache an Image-Hash gebunden.
+Frischer Download-/SDK-/Paketbau aus sauberem Commit 75e89f1 bestanden, ebenso
+native11/11, Paket-Core204/205, Referenzexporte bei25/30/50/60fps (Oraclefehler0),
+GUI-/Undo-/Speicher-/HTML-/Mehrspurtests sowie HD-/4K-Smokes. Renderer und
+MLT-Patch unverändert. Neue Commits/Push für PR#4 ausdrücklich freigegeben;
+GitHub-Checks nach Push separat auswerten. Kein Merge oder Release.
+[Herkunft, Hashes, Kompatibilität, Prüfbelege und verbleibende Risiken](extensions/docs/CI-REPAIR-PR4.md).
+Frühere Statusabschnitte bleiben als datierte Historie erhalten.
+
+---
+
+# Commitphase G1–G7 und Mergevorprüfung (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat den technischen und visuellen Integrations-/Optimierungsstand ausdrücklich
+abgenommen und die sieben lokalen Commits freigegeben. G1–G6 sind separat erstellt:
+b67b307 Speicherpflege, 4643b4f RIFE-Dauerhinweis, e7c009c MLT-Core/Bauweg,
+e34e1a7 SpeedZoom, 7c23528 ScrollText, f334de8 Regressionen. G7 ist dieser
+Dokumentationsstand. Arbeitsdateien der Funktionen/Tests bleiben bytegleich zur Abnahme;
+scrolltext_e2e.py wurde ausschließlich im Index zwischen G1 und G6 aufgeteilt.
+Fetch origin bestätigt main8c5c252 und unveränderten entfernten Feature-HEAD5d523043;
+keine unerwarteten Remote-Änderungen. Lokaler main bleibt unverändert und veraltet.
+Nach G7 folgen neuer commitbezogener Build, Schlussregression und konfliktfreie
+Merge-Vorprüfung ohne Branchänderung; Ergebnisse zentral und im Abschlussbericht.
+Bekannte Linux-/Legacy-Videoausgabe-, HTML- und RIFE-Grenzen bleiben akzeptiert.
+Kein Push, kein tatsächlicher Merge, kein Rebase, kein Release; Produktinstallation
+und vorhandene Referenz-/Reviewbestände bleiben unverändert.
+[Umsetzung, Gruppen, Voraussetzungen und geplanter Merge](extensions/docs/INTEGRATION-MERGE-PLAN.md).
+Die folgenden Statusangaben dokumentieren frühere Phasen und Freigabestände.
+
+---
+
+# Mergevorbereitung: Plan und abschließende Regression (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Sieben logische Commit-Gruppen, vollständige Dateizuordnung und Mergeablauf
+vorbereitet; einschließlich Plan 51 WIP-Pfade. Früheren Speicherpflege-WIP separat
+zugeordnet, geteilten ScrollText-Testtreiber hunkweise vorgesehen. GitHub-main
+lesend als 8c5c252 verifiziert; der lokale main ist 15 Commits älter. Feature-HEAD
+5d523043 liegt zwölf vorhandene Commits vor der tatsächlichen GitHub-main.
+Index unverändert leer, keine Commits/Pushes/Merges/Releases oder Produktänderungen.
+Neue Schlussregression: native11/11, Storage5/5, Cleanup14/14, Paket-Core204/205,
+SpeedZoom-/ScrollText-GUI, nativer HTML-Test und gemeinsamer8×-RIFE-GUI-Lauf bestanden.
+Vorhandene vollständige HD-/4K-Master per Hash unverändert bestätigt.
+Bekannte Backend-/HTML-/RIFE-/Plattformgrenzen und finale Sicht-/Hörabnahme bleiben
+offen bzw. dokumentiert. Einige lokale Reviewtests benötigen ignorierte Fixtures;
+das ist keine automatische vollständige CI-Abdeckung. Aktuelle Git-Freigabe offen.
+[Commit-Gruppen, sämtliche Dateien, Prüfbelege und Mergeplan](extensions/docs/INTEGRATION-MERGE-PLAN.md).
+Frühere Statusabschnitte folgen unverändert.
+
+---
+
+# Gemeinsame AppImage-Integrationsprüfung bestanden (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+feature/nanotank-integration / HEAD5d523043, kein Commit. Gemeinsame AppImage
+wip-73c80aeb gebaut und am tatsächlichen Paket geprüft: alle drei Erweiterungen,
+Core-Patch, frischer Core-Neubau/negative Guards, echte 8×-Worker/Cache/Abbruch,
+erweiterungsübergreifendes Undo/Redo, deutsche GUI, zwei Projekt-Speicher-/Laderunden.
+1080p25/30/60 vollständig (643/771/1542 Frames) und 4K25-Ausschnitt150 Frames bestanden;
+Audio-only-Mix identisch, Reexport nach GUI-Laden bild-/audiosamplegleich.
+Bekannter Fall134/135→204/205 direkt im Paket bestätigt, exakte Seekingmatrix korrekt.
+Desktopvorschau mit alter Videoausgabe sichtbar; bekannte neue Ausgabe bleibt einfarbig.
+Nur QA-Treiber/Testhooks/Dokumentation verändert, sämtlichen vorherigen WIP erhalten.
+Technisch Merge-prüfbereit unter den dokumentierten Linux-/Legacy-Ausgabegrenzen;
+finale Sicht-/Hörabnahme und ausdrückliche Git-Freigabe durch NanoTank stehen aus.
+Keine produktiven Änderungen, Commits, Pushes, Merges oder Releases.
+[Buildidentifikation, Belege, Projekt, Exporte und Empfehlung](extensions/docs/INTEGRATION-ACCEPTANCE.md).
+Vorherige Abschnitte bleiben historische Stände.
+
+---
+
+# ScrollText: HTML-Import zur Sichtabnahme optimiert (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Auf feature/nanotank-integration, vorhandenen WIP erhalten. Echte Verluste bei
+CSS-Zeichenabständen (px/pt) und del/ins/mark behoben; Originalvorlage samt Bytes
+undo-fähig im Projekt erhalten und separat exportierbar. Deklarierte Kodierungen
+geprüft, Windows-1252 ergänzt, ungültige Eingaben ersetzen keinen bestehenden Text.
+Konkrete nicht modale Importhinweise statt pauschaler Verlustwarnung.
+SDK/native11/11, neue HTML-/FPS-/Seek-/Trim-/XML-Tests, echte GUI/Paste/Undo/Reopen,
+120s/3000-Frame-Regression und vollständige Vergleichsexporte bestanden.
+Abgenommene Referenz bild-/audiogleich; SpeedZoom, RIFE und MLT-Patch unverändert.
+Galerie und endgültige visuelle Abnahme offen. Keine produktiven Änderungen,
+Commits, Pushes, Merges oder Releases. Folgende Abschnitte sind historisch.
+[Bestandsaufnahme, Grenzen, Tests und Beispiele](extensions/docs/SCROLLTEXT-HTML-OPTIMIZATION.md).
+
+---
+
+# SpeedZoom: optionale Überblendung zur Sichtabnahme (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Neuer Parameter Überblendung 0–20 Projektframes, Standard 0. Alter Renderpfad bei
+0 unverändert; unabhängig gewarpte Quellen mit Smoothstep-/Alpha-Mischung.
+Presets behalten ihre Werte und setzen Blend auf 0; Änderungen führen zu Custom.
+SDK/native 11/11 plus 1391 neue Bildfälle, FPS-/Switch-Matrix und echte Qt-/
+Undo-/Reopen-/JobQueue-Tests bestanden. 28 Nullblend-Exporte bildbytegleich zur
+alten Modulreferenz; 20 konkrete Vergleichsvideos zur endgültigen Sichtabnahme.
+Vorläufige Empfehlung 5 Frames, für knackige Extreme-Wechsel 3; 8/12 zeigen mehr
+überlagerte Konturen. Bestehende RGB-Vorschau/YUV-Export-Farbabweichung dokumentiert.
+RIFE-/ScrollText-/MLT-Patch und gesamter vorheriger WIP erhalten. Kein Commit,
+Push, Merge, Release oder produktiver Eingriff. Frühere Abschnitte sind historisch.
+[Entscheidungen, Testbelege und Vergleichsexporte](extensions/docs/SPEEDZOOM-BLEND.md).
+
+---
+
+# RIFE Qualitätsphase 2: MLT-Rundungsfehler korrigiert (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/nanotank-integration` / `5d52304`, vorhandenen WIP erhalten.
+Versionierter MLT7.41-Core-Patch: kompensierte Integration in Projektframes,
+rationale Profilraten, getrennter Restvergleich an Framegrenzen, konsistenter
+Frame-Snapshot und Invalidierung bei Trim-/Längenänderung. Keine Epsilon-
+Zuschläge, Bildlöschung oder Speed-/RIFE-Qualitätsänderung. Originaldoppler
+134/135 behoben; auch zusätzliche Sprünge wie90→92 statt91→92 korrigiert.
+Unveränderte Pfade ohne Speed-Mapping geprüft; SpeedZoom/ScrollText unverändert.
+
+Exakte FPS-/Rampen-/Grenzwert-/Seek-/Trim-Matrix einschließlich24k/1001 und30k/1001,
+zusätzliche Faktoren2/4/16, statische Bilder, native11/11, echter Qt-/Worker-/
+Undo-/Reopen-/Cache-/Abbruchtest und beide vollständigen643-Frame-Pitchexporte
+bestanden. Tatsächliche neue AppImage zusätzlich extrahiert und geprüft:
+Ausgabe134/135 entspricht Quell204/205; beide Pitch-Audios zum alten Core
+samplegleich. Alter Referenzcachehash bestätigt, alte Reviewpakete erhalten.
+
+SDK/Paketbau führt nun reproduzierbar nur das eigene gepatchte Core-Modul mit;
+offizielles Framework und gemeinsame portable Laufzeit unverändert. Linux x86_64
+mit64 Long-double-Mantissenbits qualifiziert. Andere Ziele/Upstream-Review offen.
+Im geprüften Rampenfall488 korrigierte Bilder; Anfang/Ende/Dauer unverändert.
+Keine Migration, kein neuer automatischer Keyframe-Dauerabgleich.
+[Patch, Belege, Paketpfad und Pflegegrenzen](extensions/docs/RIFE-QUALITY-PHASE-2.md).
+Keine produktive Installation, Commits, Pushes, Merges oder Releases verändert.
+Keine neue manuelle Sicht-/Hörabnahme. Folgende Berichte sind historisch.
+
+---
+
+# RIFE Qualitätsphase 1: Ursachen belegt, Dauerhinweis ergänzt (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/nanotank-integration` vorhandenen WIP vollständig erhalten.
+Originaler643-Frame-Doppler frisch reproduziert: Ausgabe134/135 zeigt beide
+Quellframe204; RIFE-Nachbarbilder selbst verschieden. Ursache MLT7.41:
+double-Zeitintegration plus floor an204,99999999999997, mitten im Plateau.
+78 begrenzte Zeitabbildungs-/FPS-/Rampen-/Seek-/Static-Diagnosen bestanden;
+kein Rendererworkaround oder Qualitätswechsel, Fehler ausdrücklich weiter offen.
+Spätere Keyframeänderungen verändern Quellabdeckung, aber keine Playlistlänge.
+Keine automatische Timeline-Anpassung ohne klare Trim-/Kollisions-/Undo-Semantik.
+Einziger Produktcodeeingriff: dauerhafter RIFE-Dialoghinweis zur einmaligen
+Dauerplanung und erneuten Planung am Originalausschnitt mit Cachewiederverwendung.
+SDK-Build, native11/11 und aktueller echter Qt-/8×-Worker-/643-Frame-Pitchexporttest
+einschließlich Undo/Cache/Abbruch bestanden. Alte Referenzen und produktive
+Installation unverändert. Kein Commit/Push/Merge/Release, keine neue AppImage.
+[Ursachen, tatsächlich ausgeführte Tests und offene Grenzen](extensions/docs/RIFE-QUALITY-PHASE-1.md).
+Die folgenden Berichte sind historische Nachweise.
+
+---
+
+# Speicherbestand konsolidiert (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Projektordner von25,21 auf18,56GiB verkleinert. Netto6,66GiB Artefaktblöcke
+freigegeben, einschließlich Abzug neu angelegter Symlinkblöcke; neue Auditbelege
+separat berücksichtigt. Alte Runtime-Kopien auf gemeinsamen gepinnten Bestand
+verwiesen, reproduzierbare Altobjekte und verifizierten Paketbaum entfernt.
+Aktuelle Integrations-AppImage, Launcher, gemeinsames Projekt/Medien, alle
+RIFE-Ergebnisse, Modelle, Referenzen und ältere Reviewprogramme erhalten.
+
+Ein gemeinsamer portabler SDK-/Installationsbestand für alle Build-Einstiege;
+Paketbäume und direkte Fließtext-Testläufe standardmäßig zentral verwaltet.
+Speicher-Schutztests5/5, Cleanup14/14 und kurzer Qt-/Export-/Cleanup-Test bestanden.
+Unveränderte AppImage nach Bereinigung über Review-Launcher mit gemeinsamem
+Projekt gestartet; Medien und Audio-Consumer geprüft. Keine vollständige Matrix.
+[Exakte Bilanz, erhaltene Bestände und dauerhafte Maßnahmen](extensions/docs/STORAGE-MAINTENANCE.md).
+Manuelle Integrationsabnahme weiterhin offen. Keine Produktcodeänderungen,
+kein Commit/Push/Merge/Release/Force-Push. Die folgenden Berichte sind historisch.
+
+---
+
+# Gemeinsame Integration aller drei Erweiterungen (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+SpeedZoom aus `origin/main`, Fließtext Phase1C und RIFE Phase3 mit Framerate-Fix
+und zentraler Cleanup-Verwaltung auf `feature/nanotank-integration` vereinigt.
+Bestehende Renderer/Bedienquellen unverändert; Dokumentationshistorien erhalten.
+Native11/11, Cleanup14/14, gezielte Qt-/Worker-Regressionen und gemeinsames
+Projekt mit Undo/Redo, Save/Reopen, vollständigem343-Frame-Export und identischem
+Audio mit/ohne Textebene bestanden. Alte Videoausgabe auf Kubuntu weiterhin nötig.
+[Integrationsentscheidungen, Nachweise und verbleibende Grenzen](extensions/docs/NANOTANK-INTEGRATION.md).
+Gemeinsame Review-AppImage aus `05e8806` gebaut und getestet:
+`out/nanotank-integration/Shotcut-NanoTank-05e8806e-x86_64.AppImage`.
+Tatsächlicher Paket-Qt-Test bestanden, Binary/Modul identisch zum Voll-Exporttest.
+Finaler Launcher ohne FUSE mit leerem Desktopprojekt geprüft; alte Videoausgabe
+in eigenen Anwendungsdaten vorbelegt. Start aus dem Repository:
+`bash extensions/build/run-integration-review.sh`.
+Manuelles Projekt und Exporte unter `test-work/integration/combined-o_p95l4b/`
+sowie die AppImage ausdrücklich bis zur gemeinsamen Abnahme behalten.
+Gemeinsame Benutzerabnahme offen; bisherige Einzelabnahmen bleiben gültig.
+Vorherige Branches, main, produktive Installation und persönliche Medien unverändert.
+Die folgenden Einzelberichte sind historische Nachweise.
+
+---
+
+# ScrollText Phase 1C abgeschlossen und manuell abgenommen
+
+Stand 25.10.2026, Branch `feature/scrolltext`. NanoTank hat vier Laufrichtungen,
+horizontalen Rich-Text-Ticker, nahtlose Schleife/Abstand, Schriftgrößen 20/80/150 pt,
+HTML-Formatierung, Textschatten, Timeline-Länge, Undo/Redo, Speichern/Laden und
+Export abgenommen und den Abschlusscommit beauftragt. Schriftgrößen- und Längenfix
+vollständig erhalten. Keine weiteren Funktionen beginnen.
+
+Eigene Positionssteuerung gezielt zurückgenommen; alle Quellhashes stimmen wieder
+mit dem manuell abgenommenen Längenfix-Manifest überein. Positionierung mit Shotcuts
+„Größe, Position & Drehen“ von NanoTank praktisch als ausreichend bestätigt.
+Freiformmasken und Objektverdeckung zunächst ebenfalls über bestehende Filter.
+
+Abschlussregression nach Bereinigung bestanden: SDK-Build, CTest 11/11 in 3,76 s,
+echter UI-/Projekt-/Undo-/Fonttest, echter 15→120-Sekunden-Kantentest und vollständiger
+3000-Frame-Queue-/Direktexport einschließlich später Seeks. Ohne Loop sind 50 späte
+Frames transparent über Video. Acht Richtungs-/Loop-Exporte bei 25/30/50/60 fps und
+alte 1A/1B/1B.1/Längenfix-Projekte bytegleich in Video und PCM. Nachweise:
+`build/scrolltext-final-ctest.log`, `build/scrolltext-phase1c-final/results.json`.
+
+Aktueller isolierter Start: `bash build/scrolltext-phase1c-final/open-review.sh`.
+120s-Projekt: `build/scrolltext-phase1c-final/length.mlt`.
+[Abschluss, technische Details und Grenzen](extensions/docs/SCROLLTEXT-PHASE-1C.md). Hashmanifest bezeichnet den
+vor dem Abschlusscommit tatsächlich getesteten WIP auf 51a53d7. Alte Reviewbäume
+und produktive Installation/Einstellungen unverändert. SpeedZoom und freigegebene
+Schattenqualität unverändert. Kein Push, Merge oder Release beauftragt.
+Folgende Einträge dokumentieren historische Zwischenstände.
+
+---
+
+# ScrollText Phase 1C – Timeline-Längenfix zur manuellen Abnahme
+
+Stand 25.10.2026 auf `feature/scrolltext`, uncommittierter WIP auf `51a53d7`.
+Schriftgrößenkorrektur von NanoTank manuell bestätigt. Neue Quellkapazität getrennt
+von der Clipauswahl: echte Timeline-Kante 15→120→30→120 Sekunden geprüft,
+normal zusammengefasstes Undo/Redo und eigene Schritte nach Speichergrenze.
+Speichern/Laden, Phase und späte Seeks bestanden. Vollständiger Queue-/Direktexport
+mit 3000 Frames bytegleich, PCM unverändert; ohne Loop 50 späte Frames transparent
+über Video. Native Suite 11/11 und Font-/Schatten-/Motion-/Altprojektregressionen
+bestanden. Kein Timeline-Core-Fix, keine neue automatische Dauerfunktion.
+
+Start: `bash build/scrolltext-phase1c-length/open-review.sh`.
+Projekt zum direkten Öffnen: `build/scrolltext-phase1c-length/length.mlt`.
+[Ursache, Nachweise, Grenzen und Abnahme](extensions/docs/SCROLLTEXT-LENGTH-FIX.md). Ergebnisse/Manifest im Prüfbaum.
+Alle bisherigen WIP-Dateien und alten isolierten Reviewbäume erhalten. SpeedZoom
+und Schattenqualität unverändert. Jetzt zur manuellen Abnahme stoppen.
+Keine neuen Commits/Pushes/Merges/Releases. Nachfolgende Einträge sind historisch.
+
+---
+
+# ScrollText Phase 1C – Schriftgrößenfehler gezielt behoben (25.10.2026)
+
+Echte UI-Reproduktion: nominale 20 pt, tatsächlich weiterhin 18 pt durch Qt-
+FontSizeAdjustment aus HTML-Heading/relativem CSS. PointSize allein genügte nicht.
+Explizite Größenänderung ersetzt jetzt pro markiertem Formatlauf nur Größenwerte;
+Heading-Metadaten werden für betroffene Absätze normalisiert, damit HTML-Reopen
+keine Relativgröße reaktiviert. Farben/Fonts/Stile/Absatzgeometrie bleiben erhalten.
+Größenanzeige verwendet aufgelöste Schrift statt pauschalem 36-pt-Fallback.
+Keine Änderung am nativen Renderer oder Layoutcache nötig; Modul bytegleich
+zum vorigen Phase-1C-Prüfstand. Schatten und SpeedZoom unverändert.
+
+Neuer Tastatur-UI-Test 20/80/150/20 pt bestanden: Editor, tatsächliche Font-
+Auflösung, HTML-Reimport, Tickerbreite/Loop-Periode, native Bilder, Cache gegen
+frischen Producer, gemischte Größen, Undo/XML geprüft. Native Schrifthöhen
+21/77/145 px, Rückkehr zu 20 pt bytegleich. Echter 150-pt-Export mit 100 Frames,
+Frame 50 bytegleich zur nativen Komposition; PCM unverändert. Phase-1C-E2E,
+native ScrollText-/Schatten-/Motion-Prüfungen und acht Exporte bestanden.
+Alte Phase-1A-/1B-/1B.1-/1C-Exporte weiterhin bytegleich. Fehlgeschlagener
+Reproduktionslauf vor dem Fix separat erhalten, kein Erfolg behauptet.
+
+Korrigierter Start: `bash build/scrolltext-phase1c-fontsize/open-review.sh`.
+Bericht/Messwerte: extensions/docs/SCROLLTEXT-FONTSIZE-FIX.md.
+Alten Phase-1C-Prüfbaum als Vergleich erhalten. Keine neuen Funktionen,
+kein Commit/Push/Merge/Release; jetzt zur manuellen Nachprüfung stoppen.
+
+---
+
+# ScrollText Phase 1C – Prüfstand bereit, manuelle Abnahme ausstehend (25.10.2026)
+
+Der abgenommene Commit 51a53d7 wurde auf ausdrücklichen Auftrag nach
+origin/feature/scrolltext gepusht. Neue Phase 1C als lokaler WIP darauf:
+vier Richtungen, horizontaler Rich-Text-Ticker ohne Umbruch, Endlosschleife mit
+Abstand und mehreren sichtbaren Kopien, zwei atomare Presets. Original-HTML
+bleibt bei Moduswechsel bytegleich erhalten. Quellzeit statt Clip-/Animulations-
+zustand; Schattenkernel/-qualität und bisheriger Aufwärtslauf unverändert.
+
+SDK-Build, native Suite 11/11 in 3,89 s und echter UI-/Projekt-/Exportlauf
+bestanden. 96 native Richtung-/Loop-/Tempo-/FPS-Kombinationen, unabhängiges
+Bildoracle, Seeks/Zyklusgrenzen, 100-Millionen-Zyklen-Geometrie, lange Tickerzeile,
+Fonts, Shadow, Cut/Split/XML/Snapshot bestanden. Presets/HTML-Erhalt/Undo und
+Reopen in echter Qt-Anwendung geprüft. 100-Frame-Queue-/Direktexport vollständig
+bytegleich. Acht weitere vollständige Videoexporte, vier Richtungen je Loop
+an/aus bei 25/30/50/60 fps: ausgewählte native Frames bytegleich, PCM identisch.
+Alte Phase-1A-/1B-/1B.1-Projekte mit neuem Renderer exportiert: Video und Audio
+bytegleich, einschließlich aktivem Schatten. Vergleichsvorlauf mit isoliertem
+Seek zum letzten duplizierten Hintergrundframe fehlgeschlagen; Referenzdecoder
+auf kontinuierliche Dekodierung korrigiert, danach bestanden. Kein avformat-Fix.
+
+Start: `bash build/scrolltext-phase1c/open-review.sh`.
+Anleitung/Nachweise/Grenzen: extensions/docs/SCROLLTEXT-PHASE-1C.md.
+SpeedZoom unverändert. Alte Reviewbäume und produktive Installation unberührt.
+Jetzt zur manuellen Abnahme stoppen; keine weiteren Funktionen. Nur der zuvor
+abgenommene Commit ist gepusht; Phase 1C nicht committen/pushen ohne Folgeauftrag.
+Kein automatischer Merge oder Release.
+
+---
+
+# ScrollText Phase 1B / 1B.1 – manuell abgenommen (25.10.2026)
+
+NanoTank hat den aktuellen Stand einschließlich optionalem Textschatten manuell
+abgenommen und den lokalen Commit ausdrücklich beauftragt. Phase-1B-Editor,
+HTML-Import/-Export, Tempo, Projekt-Undo und nativer Schatten werden zusammen
+mit Tests, Berichten und dem ausschließlich dokumentierten Zukunftsbacklog
+auf feature/scrolltext gesichert. Keine weiteren Funktionen beauftragt.
+
+Vorhandene technische Nachweise: SDK-Build, native Suite 10/10, echter UI-/
+Projekt-/Exportlauf; alte Phase-1A-/1B-Projektexporte ohne Schatten bytegleich.
+Für diesen Commitauftrag keine neuen Builds oder Tests erforderlich/ausgeführt.
+Prüfstand: `bash build/scrolltext-phase1b1/open-review.sh`.
+Das Manifest bleibt Nachweis des tatsächlich getesteten WIP auf bac794f;
+ein Commit allein erzeugt kein neues Binary. Build-/Appdaten bleiben ignoriert.
+SpeedZoom unverändert. Kein Push, Merge oder Release. Die folgenden Einträge
+beschreiben den zeitlichen Verlauf vor dieser manuellen Abnahme.
+
+---
+
+# ScrollText Phase 1B.1 – optionaler Textschatten zur manuellen Abnahme (25.10.2026)
+
+Auf ausdrücklichen Auftrag auf dem vorhandenen Phase-1B-WIP ergänzt:
+nativer Konturschatten, standardmäßig aus, Schwarz/75 %, ±X/Y-Versatz,
+Blur einschließlich hartem Radius 0. Eigene Alpha-Abdeckung, endlicher Gauß-Blur,
+premultiplizierte Komposition hinter der unveränderten Textebene. Keine Filter
+oder zusätzlichen Spuren. Optionale MLT-Properties, gemeinsame Defaults,
+Frame-Snapshot und normales Projekt-Undo. Durchlaufzeit berücksichtigt Nachlauf.
+
+SDK-Build und Schatten-E2E bestanden; native Suite 10/10 in 3,38 s.
+Unabhängiges Kontur-/SourceOver-Oracle, Deckkraftgrenzen, signed offsets,
+Preview-Skalierung, Blur, Snapshot/XML/Transparenz bestanden. Echter Qt-Test
+inklusive Farbdialog, Reglern, Undo/Redo, Reopen und Phase-1B-Regression bestanden.
+100-Frame-Queue-/Direktexport mit aktivem Schatten bytegleich, Hintergrund-PCM
+unverändert. Gespeicherte Phase-1A-/1B-Projekte mit neuem Renderer erneut exportiert:
+Video und Audio jeweils bytegleich zu den alten Exporten. Keine manuelle Abnahme.
+
+Start: `bash build/scrolltext-phase1b1/open-review.sh`.
+Anleitung/Nachweise/Grenzen: extensions/docs/SCROLLTEXT-PHASE-1B1.md.
+Alter Phase-1A-/1B-Prüfstand bleibt erhalten, produktive Installation unberührt.
+Bestehenden WIP samt Zukunftsbacklog erhalten. SpeedZoom unverändert.
+Jetzt stoppen zur manuellen Abnahme; keine weiteren Funktionen und kein
+Commit/Push/Merge/Release im Rahmen dieses Auftrags.
+
+---
+
+# ScrollText Phase 1B – Prüfstand bereit, manuelle Abnahme ausstehend (25.10.2026)
+
+Ausdrücklich beauftragte Phase 1B auf feature/scrolltext, Basis bac794f plus WIP.
+QTextEdit-RichText-Eigenschaften mit Fonts/Größe/Bold/Italic/Underline/Farbe,
+Absatzausrichtung/-abstand, Offline-HTML-Import/-Export und Tempo in px/s.
+HTML vollständig im Projekt, Version 1 kompatibel; bestehende Clipgrenzen und
+Tempo unabhängig. Benötigte Durchlaufzeit angezeigt. Gemeinsamer Offline-
+QTextDocument-Typ; Ressourcen blockiert. Projekt-Undo mit UUID-Auflösung,
+atomarem Import und zusammengefassten Tippfolgen; sofortiger Preview-Refresh.
+
+SDK-Build, Phase-1B-E2E und separater Phase-1A-E2E bestanden. Native SDK-CTest
+9/9 in 3,33 s. Fonts/Formatierung, 40/80/160 px/s bei 25/30/50/60 fps,
+Snapshot-/Alpha-/Dauer-/XML-Regression, HTML-Export/Reimport pixelgleich,
+Undo/Redo auch nach Lift/Clip-Rekonstruktion; Quell-HTML vor Reopen gelöscht.
+Echter Menü-Mausklick/Quellmonitor/Eigenschaften/Vorschau und 100-Frame-
+JobQueue-/Direktexport bestanden; Video bytegleich, Hintergrund-PCM unverändert.
+Offscreen-UI/Dummy-Audio; Timeline per Modell, kein automatisierter Drag-and-drop.
+Fehlgeschlagene Vorläufe, GDB-Befunde und Grenzen im Phase-1B-Bericht dokumentiert;
+Test synchronisiert Graphänderungen und verwendet normalen Shotcut-Schließpfad.
+Keine allgemeine Upstream-Audiomix-Reparatur oder manuelle Abnahme behauptet.
+
+Start: `bash build/scrolltext-phase1b/open-review.sh` → Generate → ScrollText.
+Bericht/Anleitung: extensions/docs/SCROLLTEXT-PHASE-1B.md.
+Quell-/Binärhashes im ignorierten Prüfstand verifiziert. Phase-1A-Prüfbaum und
+produktive Installation/Einstellungen unberührt. SpeedZoom unverändert.
+Zukunftsplanung separat in SCROLLTEXT-BACKLOG.md, nichts davon implementiert.
+Jetzt zur manuellen Abnahme stoppen; keine weiteren Funktionen, kein Commit/Push,
+kein Merge oder Release.
+
+---
+
+# ScrollText Phase 1A – vollständige Standarddauer (25.10.2026)
+
+NanoTank bestätigt manuell korrekte HTML-Darstellung und flüssigen Aufwärtslauf.
+Restproblem behoben: neue Quellen verwenden tatsächliche QTextDocument-Höhe,
+Bildhöhe und unveränderte 80 Projektpixel/s statt fester 30 Sekunden.
+Out wird auf den ersten vollständig transparenten Frame aufgerundet, Länge ist
+Out + 1. Gespeicherte Clipgrenzen bleiben erhalten; neue Quelle zum Prüfen anlegen.
+
+SDK-Build und `python3 extensions/tests/scrolltext_e2e.py --application` bestanden.
+Neue native Dauer-/Alpha-Prüfung für HD, 4K, schmales Format und 30000/1001 fps:
+Schluss sichtbar vor Abschluss, Ende transparent, nach Verlängerung weiterhin
+transparent, mittleres Bild und XML-Roundtrip bytegleich. 4K-Beispiel nun
+805 Frames bei 25 fps (32,20 s); Tests rendern Stichproben in 320×180.
+Bestehender Menü-/Quellmonitor-/Timeline-/Exporttest ebenfalls bestanden,
+100 Frames Queue/Direkt bytegleich, Hintergrund-PCM unverändert.
+Prüfstand und Hashmanifest aktualisiert. Start wie bisher mit
+`bash build/scrolltext-phase1a/open-review.sh` → Generate → ScrollText → Öffnen.
+Details: extensions/docs/SCROLLTEXT-PHASE-1A.md, Abschnitt Standarddauer.
+Keine Phase 1B, SpeedZoom unverändert, kein Merge/Release/Push.
+
+---
+
+# ScrollText Phase 1A – Generate-Menü korrigiert (25.10.2026)
+
+Die bisherige Integration erreichte nur den älteren OpenOtherDialog; im separat
+aufgebauten Generate-Menü fehlte ScrollText. Serviceabhängige Aktion ergänzt,
+inklusive Generate-Werkzeugleistenmenü und normalem Generator-/Quellmonitorpfad.
+Launcher zeigte bereits auf den isolierten Build. SDK-Binary und Prüfstand jetzt
+aktualisiert; Launcher/Hashmanifest werden vom E2E-Treiber gepflegt.
+
+SDK-Build und `python3 extensions/tests/scrolltext_e2e.py --application` bestanden:
+echter Qt-Menü-Mausklick, sichtbare/aktive Aktion, Dialog-Öffnen per Maus,
+nativer Quellmonitor-Producer, obere Videospur, Split/Trim/Save/Reopen/Vorschau,
+100-Frame-Queue-/Direktexport bytegleich und Hintergrund-PCM unverändert.
+UI offscreen; Timeline per Modell, kein automatisierter Drag-and-drop-Nachweis.
+Erster Lauf mit alten Testdaten ohne Marker fehlgeschlagen; frische Testdaten
+pro Lauf eingeführt, vollständiger Folgelauf bestanden. Keine manuelle Abnahme.
+
+Start: `bash build/scrolltext-phase1a/open-review.sh`, dann
+Generate → ScrollText → Öffnen; Quellclip auf V2 ziehen.
+Details: extensions/docs/SCROLLTEXT-PHASE-1A.md (Korrekturabschnitt).
+SpeedZoom unverändert. Keine Phase 1B, kein Merge, kein Release, kein Push.
+
+---
+
+# ScrollText – Phase 1A End-to-End bestanden (25.10.2026)
+
+Phase 0 durch NanoTank akzeptiert; minimale native Integration ausdrücklich
+freigegeben und umgesetzt, ausschließlich feature/scrolltext. Eigener Producer
+nanotank_scrolltext mit Qt-Renderworker, transparentem HTML-Beispielabspann,
+Öffnen Andere/eigenen Eigenschaften, absoluter Quellzeit und normalem Projektformat.
+SpeedZoom-Quellen/-Referenz unverändert; lokale native Regression 9/9 bestanden.
+Gebündeltes Qt 6.10.3 / MLT 7.41: echter Shotcut-Dialog, zwei Videospuren,
+Split/Trim, Save/Reopen, Vorschauframes, normaler EncodeJob und Headless-Export
+bestanden. 100 Frames 320×180/25 fps; Queue-/Direktvideo und Hintergrund-PCM
+bytegleich. Keine vollständige Matrix oder AppImage, keine manuelle Benutzerabnahme.
+
+Bericht/Bedienung/Grenzen: extensions/docs/SCROLLTEXT-PHASE-1A.md.
+Prüfstand: bash build/scrolltext-phase1a/open-review.sh
+Prüfbasis a46a595 plus damaliger Phase-1A-WIP, Hashmanifest im Prüfverzeichnis.
+Phase-1A-Quellen, Tests und Dokumentation werden auf ausdrücklichen Auftrag
+lokal gemeinsam committiert. Keine produktive Installation, kein Push/Merge/Release. Jetzt stoppen;
+Phase 1B erst nach neuer Freigabe. Folgende Phase-0-/SpeedZoom-Einträge historisch.
+
+Sitzungsabschluss: Fortsetzungshinweise inklusive WIP-/Artefaktstatus und
+Manifestpflege stehen im Abschnitt „Sitzungsabschluss und sichere Wiederaufnahme“
+von extensions/docs/SESSION-HANDOFF.md. Dieser Dokumentationsauftrag ist keine
+Freigabe für Phase 1B; keine neuen Tests/Builds. Der nachfolgende ausdrückliche
+Commitauftrag sichert den zusammengehörigen Phase-1A-Stand lokal.
+
+---
+
+# ScrollText – ausschließlich Phase 0 abgeschlossen (25.10.2026)
+
+PR #3 ist inzwischen gemergt; origin/main steht auf 8c5c25239167e37319999eada39d548ee858c9a4.
+Eigener Branch feature/scrolltext ab diesem Stand; lokales main unverändert.
+SpeedZoom nicht verändert. Vollständige neue ScrollText-Spezifikation gelesen,
+nur Architektur geprüft und kleiner isolierter Qt-Rendernachweis ausgeführt.
+Entscheidung und offene Nachweise: extensions/docs/SCROLLTEXT-ARCHITECTURE.md.
+Eigener MLT-Producer mit QTextDocument bevorzugt; keine vollständige Integration.
+Stopp nach Phase 0, weitere Umsetzung erst nach ausdrücklicher Freigabe.
+Phase-0-Dokumentation wird auf ausdrücklichen Auftrag lokal gesichert.
+Keine Implementierung, keine weiteren Builds/Tests, kein Push, Merge oder Release.
+Die darunterstehenden SpeedZoom-Mergevorbereitungen sind historisch.
+
+# RIFE Phase 3 – Funktionalität abgenommen (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat Phase 3 mit echtem Videomaterial manuell geprüft und für den
+getesteten Workflow ausdrücklich freigegeben. Bestätigt wurden RIFE-Interpolation,
+sauberes Abbremsen und Beschleunigen, Tonhöhenkorrektur sowie automatische
+SpeedRamp und Clipverlängerung. Diese Benutzerabnahme erweitert die dokumentierten
+automatisierten Testergebnisse nicht auf ungeprüfte Workflows.
+
+Die abgeschlossene Implementierung einschließlich zentraler Cleanup-Verwaltung
+ist bereits mit `086b662` auf `feature/rife-interpolator` committet und gepusht.
+Die abschließende Dokumentation der konkreten Benutzerabnahme wird auf demselben
+Branch ergänzt. Bekannte Einschränkungen bleiben dokumentiert und unverändert.
+Der Branch umfasst die zusammengehörige RIFE-Pipeline, automatische SpeedRamp,
+begrenzte Quellanalyse, Framerate-Korrektur und zuvor geprüfte zentrale
+Testartefaktverwaltung. Keine weitere Funktions- oder Performancearbeit.
+Prüfergebnisse: [RIFE-FRAMERATE-FIX.md](extensions/docs/RIFE-FRAMERATE-FIX.md).
+Lokale Reviewdateien bleiben erhalten; diese Freigabe löst keine Bereinigung aus.
+Merge nach `main` und Release sind nicht freigegeben.
+
+---
+
+# RIFE Phase 3 – Quellframerate unabhängig vom Projekt (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Ursache bestätigt: CLI verlangte ganzzahlige Quellframe-Indizes für gültige
+Projekt-Schnittpunkte. Jetzt Originalfolge mit Randkontext gleichmäßig per RIFE
+interpolieren und nur bei rasterfremden Grenzen das dichte Ergebnis exakt auf den
+gewählten Zeitraum abtasten; samplegenaues PCM automatisch für diesen Fall.
+Bisherige quellframe-genaue CFR-/Audiocopy-Verarbeitung erhalten. Lokale PTS-Prüfung,
+begrenzte Analyse/Extraktion, Fortschritt, Abbruch und Cacheintegrität erhalten.
+Echte VFR weiterhin mit klarer Fehlermeldung abgewiesen.
+
+Echte lange Original-MKV erfolgreich über isolierte Shotcut-GUI verarbeitet:
+31,560–34,720s,25-fps-Projekt,30000/1001-fps-Quelle,8×,Phasen20/25.
+758 RIFE-Bilder/3,16s, automatische475-Frame-Rampe/19s,1→0,125→1,
+Undo/Redo und beide Pitchmodi bestanden. Beide Exporte475 progressive Frames,
+je912000 Audiosamples/Kanal mit kontinuierlichen PTS. 13 unabhängige Bildreferenzen
+exakt, gesamte gewählte Quellzeit abgedeckt, keine benachbarten Doppelbilder.
+Gespeichertes Projekt separat geöffnet und Wiedergabe vorangeschritten.
+Originalanalyse142 Frame-Datensätze/0,308s; Vorbereitungsabbruch0,214s.
+Zusätzlich sechs übliche Quellframeraten mit echtem RIFE und kurzer echter25-fps-
+GUI-Regression bestanden. Keine Wiederholung der gesamten bisherigen Testmatrix.
+
+Manuelle Abnahme: `bash build/rife-framerate-review/open-review.sh` öffnet das
+fertige Projekt. Original-GUI-Lauf `test-work/rife/gui-g4l6a8do/` ausdrücklich
+bis zur Abnahme geschützt; automatische Erfolge zentral bereinigt.
+[Ursache, exakte Ergebnisse, Berichte und Grenzen](extensions/docs/RIFE-FRAMERATE-FIX.md).
+Sicht-/Hörabnahme durch NanoTank offen. Produktive Installation, persönliche
+Quelldateien, SpeedZoom und Fließtext unverändert. Branch/WIP erhalten;
+kein Commit, Push, Merge oder Release. Frühere Prüfstände folgen historisch.
+
+---
+
+# RIFE Bugfix – Voranalyse auf Quellausschnitt begrenzt (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Gesamte-Quelle-Frameprobe und implizites `-count_frames` aus Metadatenabfragen
+entfernt. Begrenzte lokale PTS-Prüfung mit `-read_intervals`, direktes Seeking und
+zeit-/framebegrenzte PNG-Extraktion. Präzise Nicht-Keyframe-Schnitte, MKV-Tickrundung,
+Container-/Videobeginn und Endkontext geprüft; begrenzte Nachlese bei B-Frame-Pufferung; lokale VFR-Abweichungen abgewiesen.
+Metadaten-/PTS-/Extraktionsphasen mit Heartbeats; vorhandene vollständige SHA256-
+Integritätslesung getrennt mit MiB-Fortschritt sichtbar. Keine Cache-/Timeline-/
+SpeedRamp-/GPU-Neuentwicklung, keine anderen Erweiterungen verändert.
+
+Gezielter Test `extensions/tests/rife_range.py` bestanden: 120s/3600s MKV, gleicher
+4s-Bereich jeweils148 Frame-Datensätze und ca.0,06s Voranalyse; auch spätes Seeking.
+PNG-Frameindex-Orakel, EOF, 29,97fps, +5s Offset, VFR-Ablehnung; echte8×-RIFE-Verarbeitung
+liefert800 Frames/200fps/4s mit unveränderten Audiopaketen. Analyse-Abbruch0,264s
+inklusive Kindprozess-/Temp-Cleanup. Keine umfassenden Regressionen ausgeführt.
+Belege `test-work/reports/09cb8d19ea06499d91cf5e9cbca420e9/`, erfolgreiche Medien
+automatisch bereinigt. Kleine Diagnosen erhalten. Alte manuelle Prüfläufe geschützt.
+
+Separater aktualisierter GUI-Start: `bash build/rife-range-fix-review/open-review.sh`.
+Bestehendes Testbundle/aktive Benutzerprozesse unverändert, produktive Installation
+und persönliche Videos unberührt. Persönliche lange MKV mangels Pfad nicht getestet.
+[Ursache, genaue Messgrenzen, Tests und Anleitung](extensions/docs/RIFE-RANGE-ANALYSIS-FIX.md).
+Branch feature/rife-interpolator erhalten, kein Push/Merge/Release.
+
+---
+
+# NanoTank RIFE Phase 3 – automatische vollständige SpeedRamp (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Bestehender RIFE-Dialog erweitert: Zeitlupe2/4/8/16×, unabhängige Brems-/
+Beschleunigungsframes und Tonhöhenkorrektur. Gleichmäßige kanonische RIFE-CLI und
+unveränderter Cache; anschließend native editierbare Speed-Forward-Keyframes.
+Der ausgewählte Quellausschnitt wird mit einem normalen Overwrite-Undo-Schritt
+ersetzt und vollständig verlängert, ohne andere Clips zu verschieben. Freier
+Spurraum, Sperre, Projekt/Profil und unverändertes Ziel vor/nach dem Job geprüft.
+Bestehende Benutzerfilter/-links werden sicher abgewiesen, keine stillen Verluste.
+Keine Änderungen an Timeline-/Filter-Grundklassen, SpeedZoom oder ScrollText.
+
+Abnahmefall: 100 Quellframes / vier Sekunden bei25fps, Faktor8, Phasen20/25:
+643 Ausgabe-Frames /25,72s, vier native sinusförmige Keyframes. Gesamte Quellzeit
+abgedeckt, erster/letzter Originalframe und zusätzliche RIFE-Frames nachgewiesen.
+Beide Audio-Modi haben identische Videobilder, unterschiedliche Audiosamples und
+je1234560 Samples bei48kHz. FFV1-Metadaten im Testpfad verlustfrei progressiv korrigiert;
+alle643 Frames beider Varianten geprüft. Einzelnes identisches Nachbarbildpaar
+bei Ausgabeindex134/135 dokumentiert, keine aufwendige Korrektur.
+
+Tatsächlich bestanden: echter neuer 8×-GUI-Durchlauf und Cache-Wiederverwendung,
+Undo/Redo beider Pitchvarianten, Kollisions-/Sperr-/Fehler-/Abbruch-/Zieländerungsfälle,
+14 unabhängige native200-fps-Bildreferenzen und acht bestehende native Regressionstests.
+Frischer GUI-Lauf `test-work/reports/49731e9ec6b849a7bcb25eee6857bd73/` nach Erfolg
+zentral aufgeräumt (1126891520 belegte Bytes). Diagnostizierte Fehlversuche nach
+vollständiger Dateiliste/Archivierung zentral entfernt; manuelle Abnahmen geschützt.
+
+[Architektur, genaue Testbilanz, Grenzen und manuelle Anleitung](extensions/docs/RIFE-PHASE-3.md).
+Isolierter Start: `bash build/rife-phase3-review/open-review.sh`.
+Produktive Installation, vorhandene Benutzerprojekte und persönliche Videos unverändert.
+Primärer manueller Prüflauf: `test-work/rife/gui-qcm31skj/`, technischer Bericht
+`test-work/reports/6ff6d48c471c42ffb9e394a92ff4adbb/`. Finaler GUI-Abbruch-Race-Test
+`413883b1276f422a9ec1c55f460b6a17` bestanden und automatisch bereinigt; seine Chains
+stimmen mit den auditierten Exportparametern überein. Launcher/Mediaverweise geprüft.
+Acht diagnostizierte Fehlversuche nach Archivierung beseitigt: 7701053440 belegte
+Bytes frei; erfolgreiche manuelle Abnahmen nicht freigegeben.
+Manuelle Sicht-/Hörabnahme bleibt offen. Branch feature/rife-interpolator erhalten;
+kein Commit, Push, Merge oder Release. Frühere Phasenberichte folgen historisch.
+
+---
+
+# Projektweite Testbereinigung und gemeinsame Ablage (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Vollständiger Dry-Run der Entwicklungsablagen einschließlich SpeedZoom, ScrollText,
+RIFE und alten Builds gespeichert unter `test-work/reports/initial-cleanup-20261025/`:
+komprimierte vollständige Dateiliste, Größen nach Verzeichnis/Dateityp, Besitzer,
+Git-Zugehörigkeit, exakter Löschplan und zurückgestellte Vorschläge. Danach nur
+5932 verifizierte RIFE-Zwischen-PNGs per Einzelliste entfernt. 3308724224 belegte
+Bytes frei (3,08 GiB), unmittelbarer Dateisystemzuwachs 3308646400 Bytes.
+Hardlinks berücksichtigt, keine Ordner-Pauschallöschung. Quellbild-Anker, fertige
+RIFE-MOVs, manuelle Prüfstände, SDKs, Referenz-/Buildstände und Git-Dateien erhalten.
+Unklare SpeedZoom-/ScrollText-/Altbuild-Kandidaten nur Vorschläge, keine Freigabe fingiert.
+
+Zentrale `Workspace`-/Registry-/Kernel-Lease-Verwaltung unter `extensions/tests/`:
+`test-work/{speedzoom,scrolltext,rife,...}` von Git ignoriert, nur registrierte Testdaten.
+Erfolg löscht eigene Arbeitsdaten, kleine Berichte bleiben; Fehler hält Diagnose,
+manuelle Abnahme hält Dateien bis Freigabe. Aktive/ersetzte/fremde/verlinkte oder
+getrackte Bestände werden geschützt. Prozessgruppen über Sessions kontrolliert;
+exklusive Kernel-Dateileases schützen auch geöffnete/gemappte Dateien ohne Root.
+SIGKILL-Reste bewusst nicht unklar automatisch entfernen. AGENTS.md dauerhaft ergänzt.
+
+Umgestellt und tatsächlich geprüft: RIFE-Worker, vollständiger RIFE-GUI-Test,
+SpeedZoom-Anwendung/JobQueue sowie 23er-Render-/Reviewablauf. RIFE-GUI-Arbeitsdaten
+nach neuem Regressionstest automatisch entfernt: 242 Dateien/542859264 Byte,
+manueller Phase-2-Prüfstand unter `build/rife-phase2-review/` bleibt geschützt.
+14/14 Cleanup-Schutztests; SpeedZoom 23/23 mit maximalem Kanalfehler 0 und identischem Ton.
+Reviewmodus bleibt explizit geschützt, kein Remote-CI-Erfolg behauptet.
+Historische Benchmark-/Studien- und ScrollText-Referenzabläufe werden schrittweise
+nach gemeinsamer Abhängigkeitsprüfung migriert, nicht blind umgebogen.
+
+[Bereinigungsbilanz, Sicherheitsnachweise, Freigabe und Migrationsstand](extensions/docs/TEST-CLEANUP.md).
+[RIFE-GUI-Anleitung](extensions/docs/RIFE-PHASE-2.md) bleibt gültig.
+Persönliche Videoablagen, andere Projekte und produktive Installation unberührt.
+Bestehender Branch feature/rife-interpolator/WIP erhalten; kein Commit/Push/Merge/Release.
+Die nachfolgenden Einträge sind frühere Prüfstände.
+
+---
+
+# RIFE Phase 2 – GUI-Prüfstand zur manuellen Abnahme (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Werkzeuge → NanoTank RIFE Interpolator: ausgewählter Timeline-Clip mit tatsächlichem
+Quell-In/Out, Faktoren 2/4/8/16, nicht modaler Dialog, persistentes Ergebnisverzeichnis,
+Fortschritt/Abbruch und automatische Wiedergabelistenaufnahme mit Undo. Dieselbe
+eingebettete Phase-1-CLI, keine zweite Interpolation oder eigener Zeitfilter.
+Hashbasierte Wiederverwendung; Timeline unverändert. Produktionsinstallation unberührt.
+
+Finaler echter GUI-Test bestanden: `build/rife-gui-0ohlf5ui/gui-passed.json`.
+Quelle Test.mp4 1440×1080/25 fps, Auswahl Frames 125–224 = 5–9 s, Ergebnis
+800 progressive Intra-Frames/200 fps/4 s; Original-AAC-Pakete gleich, Audio 4,003 s.
+Importdauer100 Projektframes, Wiederverwendung ohne Neuberechnung, Fehler und
+Abbruch samt Bereinigung bestanden; beide Timeline-Clips unverändert. Timer5774.
+Speed-Forward-Metadaten vorhanden, danach echter Vollrampenexport dieses GUI-Ergebnisses
+mit beiden Audio-Modi erfolgreich: `build/rife-phase2-ramp/` (134 Frames/5,36 s).
+Faktoren2/4/16, Cacheintegrität und Aufräumen separat geprüft; SDK/nativ8/8 bestanden.
+
+Manueller Start: `bash build/rife-phase2-review/open-review.sh`.
+[Anleitung, Nachweise und Grenzen](extensions/docs/RIFE-PHASE-2.md).
+Der Prüfstand samt Ergebnissen bleibt bis zur manuellen Sicht-/Hörabnahme erhalten.
+Die neue projektweite Cleanup-Aufgabe darf diesen Prüfstand nicht automatisch löschen.
+Bestehender Branch/WIP, SpeedZoom und ScrollText unverändert; kein Commit/Push/Merge/Release.
+Folgende Einträge sind historisch.
+
+---
+
+# RIFE – progressive FFV1-Korrektur und vollständiger Rampentest (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Externe Phase-1B-Prüfung bestätigt Kurve/Bilder/Audio-Modi, findet aber falsche
+Interlaced-Flags. Reproduziert: timeremap übernimmt progressive Frame-Property
+nicht; FFV1 interpretiert fehlend als interlaced, auch bei progressivem Profil.
+CLI-Exportpfad korrigiert jetzt per verlustfreiem FFV1/setfield=prog und expliziter
+Field Order, Audio kopiert. Alle Framehashes/Audio-Pakete vor/nach gleich.
+Keine installierte MLT-Binary geändert; direkter GUI-/MLT-Export außerhalb dieses
+CLI-Pfads kann den unveränderten Laufzeitfehler weiterhin zeigen.
+
+Beide kurzen Varianten: 100/100 Frames progressiv, auch Bilder/Audio zu bisherigen
+Exporten gleich. Neuer vollständiger Rampentest über alle vier Quellsekunden:
+beide Varianten 134 Frames/25 fps/5,36 s, je 257280 Audiosamples/Kanal,
+Field Order progressive und 0/134 Interlaced-Flags. Rechnerisch 5,33 s,
+auf Frameperiode aufgerundet. Neun native Bildreferenzen einschließlich
+Quellframe 798 am Ende exakt getroffen; Quellende zeitlich abgedeckt.
+Ein bekanntes Doppelbild: Frame 55 = 54, unverändert und dokumentiert.
+
+Dateien: `build/rife-progressive-full/ramp-pitch{0,1}.mkv`.
+Kurzer Vergleich: `build/rife-progressive-short/`.
+Aktualisierter synthetischer Verifier vollständig bestanden, alle Field-Flags
+ebenfalls geprüft. OpenCV fehlt lokal; kein eigener OpenCV-Test behauptet.
+[Ursache, Nachweise, Grenzen und Aufruf](extensions/docs/RIFE-PROGRESSIVE-EXPORT.md).
+Bestehender Branch/WIP, produktive Installation und andere Erweiterungen erhalten.
+Kein Commit/Push/Merge/Release. Die nachfolgenden Prüfstände sind historisch.
+
+---
+
+# RIFE Phase 1B – echter Clip technisch bestanden (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Ausdrücklich gewählte aktualisierte `Test.mp4`: 1920×1080/25 fps/AAC-Stereo,
+Quellbereich 5–9 s. Echte RIFE-Interpolation mit vorhandenem rife-v2.3, GPU 0
+(RTX 4070 außerhalb der Sandbox), festen Threads; keine Optimierung.
+101 Bilder inklusive Endkontext → 202/404/808 → genau 800 Ausgabe/200 fps/4 s.
+Alle Originalanker exakt; 3/3 echte Zwischenbildstichproben; keine erzwungenen
+Endkopien. Audio-Pakete identisch, AAC-Dauer paketbedingt 4,002 s.
+
+Echte Shotcut-26.9.27-MLT-Exporte: normal und Rampe mit/ohne Pitch,
+je 100 Frames/25 fps/4 s und 192000 Stereosamples pro Kanal. Gewünschte
+Ausgabezeitachsenpositionen 6–8,5 s im Testauszug lokal 1–3,52 s (20 ms Rundung).
+Acht unabhängige MLT-Bildreferenzen treffen die erwarteten 200-fps-Quellindizes
+exakt, einschließlich zusätzlicher RIFE-Frames. Beide Pitch-Videos bytegleich.
+Erste/letzte Encodesamples per Seek gegen kontinuierliches Dekodieren geprüft.
+
+Dateien: `build/rife-phase1b-real/`, isolierter Start:
+`bash build/rife-phase1b-real/open-review.sh`.
+[Realer Test, Dateien, Zeitbezug und Grenzen](extensions/docs/RIFE-PHASE-1B-REAL.md).
+Rampenexport ist ein viersekündiger Ausgabetest, kein vollständiger Export aller
+Quellsekunden nach Zeitdehnung. Zwei Einzelbilder angesehen; laufende Sicht-/
+Hörprüfung, GUI-/JobQueue-/Lip-Sync-Abnahme offen. AAC-Decoderwarnung dokumentiert.
+Quelle vor/nach Verarbeitung hashgleich. RifeShell/Binary unverändert.
+Bestehenden WIP und Branch erhalten, keine produktive Installation oder anderen
+Erweiterungen geändert. Kein Commit/Push/Merge/Release. Folgendes historisch.
+
+---
+
+# RIFE Phase 1B – eigener Clip per CLI vorbereitet (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Weiter auf `feature/rife-interpolator`, bestehenden Phase-1-WIP vollständig erhalten.
+`review.py --input DATEI --start SEKUNDEN --work-dir NEUER_PRÜFBAUM` führt vier
+Sekunden/8×/200 fps, Originalton-Paketprüfung und echte Shotcut-26.9.27-MLT-Exporte
+mit 1→0,125→1 samt Pitch an/aus aus. Kein neuer Zeitfilter oder GUI.
+Optionales nächstes Quellbild als Endkontext vermeidet sieben pauschale Endkopien;
+bei tatsächlichem EOF bleibt die begründete Haltestrategie erhalten.
+
+Neuer vollständiger synthetischer Kontrolllauf bestanden: versetzter Start,
+202/404/808 RIFE-Bilder → 800 Ausgabe/4 s/200 fps, 100 Originalanker exakt,
+3/3 Zwischenbildstichproben echt verschieden, keine Endkopien im Kontextfall,
+Audio-Pakete identisch; paketbedingt Audio 4,003 s wie unveränderte Referenz.
+Drei echte MLT-Exporte je 100 Frames/25 fps/4 s und 192000 Audiosamples;
+beide Rampenvideos trotz Pitch-Wechsel bytegleich. EOF-Fall separat bestanden.
+Erster Lauf erkannte Audioverlust durch Muxer-Framebegrenzung; Eingabesequenz
+statt Muxer begrenzt, vollständiger neuer Lauf danach bestanden.
+
+Artefakte: `build/rife-phase1b-check/final/`, ausschließlich synthetischer
+Funktionstest. Reale Quelldatei/Startzeit weiterhin nicht benannt; keine
+Realmedien-/Sicht-/Hörabnahme behauptet. [Aufruf, Tests und Grenzen](extensions/docs/RIFE-PHASE-1B.md).
+RifeShell/Binary, produktive Installation und andere Erweiterungen unverändert.
+Kein Commit/Push/Merge/Release. Nachfolgende Einträge sind frühere Nachweise.
+
+---
+
+# RIFE Interpolator Phase 1 – technischer Exportnachweis (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Neuer eigenständiger CLI-Prototyp auf `feature/rife-interpolator`, Basis vorhandenes
+`origin/main` bei `8c5c252`. ScrollText-Branch `a88e394` erhalten, lokale main-/master-
+Branches unverändert. Lokale RIFE-Binary/Modell wiederverwendet, RifeShell unverändert.
+Keine neue GUI/Timeline-Automatik, keine Änderungen an bestehenden Erweiterungen.
+
+Synthetischer 4-s-/25-fps-/1-kHz-Test: 8× → 800 Frames/200 fps, Video und kopiertes
+PCM exakt 4 s, Ton bytegleich, all-intra ProRes HQ. Echte Exporte mit separat
+entpackter Shotcut-26.9.27-Laufzeit: 25 fps/0,125× → 800 Frames/32 s,
+792 unterschiedliche Bilder; Rampe 1→0,125→1 mit/ohne Pitch geprüft.
+Konstante Tonhöhe ohne Pitch ca. 125 Hz, mit Pitch 1000 Hz. Kleine bestehende
+MLT-Rundungsgrenze: maximal 5 ms, ein zusätzliches Doppelbild. Kein perfekter
+Frame-für-Frame-Durchlauf behauptet. Faktoren 2/4/16 an kurzem versetztem Ausschnitt
+und sechs Eingabe-/Überschreibschutzfälle ebenfalls bestanden.
+
+Prüfdatei: `build/rife-phase1/diagnostic-200fps.mov`.
+Finale Exporte/Messwerte: `build/rife-phase1/mlt-final/`.
+Isolierter manueller Start: `bash build/rife-phase1/open-review.sh`.
+[Testbericht, Grenzen und Abnahme](extensions/docs/RIFE-PHASE-1.md),
+[CLI-Bedienung](extensions/prototypes/rife/README.md).
+Realer Quellclip nicht benannt; GUI-/JobQueue-/Sicht-/Hörabnahme offen.
+Produktive Installation/Einstellungen unverändert. Kein Commit/Push/Merge/Release.
+Die nachfolgenden Einträge sind historische Stände.
+
+---
+
 # SpeedZoom P2 – Benutzerabnahme abgeschlossen, PR #3 zur Merge-Prüfung (24.10.2026)
 
 NanoTank hat die konkrete Review-AppImage mit eigenen Clips erfolgreich geprüft:

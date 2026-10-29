@@ -1,3 +1,257 @@
+# Abgenommener Integrationsstand wird getrennt versioniert (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Keine Architektur- oder Rendereränderung in der Commitphase. Technische und visuelle
+Abnahme durch NanoTank liegt vor. Die freigegebenen Gruppen trennen Speicher-Tests,
+RIFE-Hinweis, atomaren MLT-Patch/Bauweg, SpeedZoom, ScrollText, Regressionen und Doku.
+Patch, gepinnter Builder, SDK-, Repository- und Paketprüfung sind gemeinsam in G3;
+alle benötigten Patch-/Rezeptdateien sind damit versioniert. Externe gepinnte
+SDK-/Quellarchive werden weiterhin über das bestehende Lockfile bezogen.
+Lokale Reviewtests und ihre ignorierten Fixture-Voraussetzungen bleiben dokumentiert;
+keine vollständige GPU-/Desktop-CI-Abdeckung oder Bitreproduzierbarkeit behauptet.
+[Commitphase und Mergevorprüfung](INTEGRATION-MERGE-PLAN.md). Ältere Stände folgen.
+
+---
+
+# Gemeinsame AppImage: Integration qualifiziert (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Keine neue Produktarchitektur. Bestehende SDK-/Installations-/Paketpipeline enthält
+verifiziertes Core-Overlay, natives SpeedZoom-/ScrollText-Modul und RIFE-UI/Worker.
+Neuer frischer Core-Bau und negative Manifest-/Modulprüfungen bestätigen die Patchbindung;
+kein bitidentischer Neubau unter verschiedenen absoluten Buildpfaden behauptet.
+Gemeinsamer Test benutzt echte native Rampen, teilweise darin eingebettete SpeedZoom-
+Übergänge, transparenten vertikalen HTML-Text und mehrere Audiospuren.
+Nur QA-Testhooks/Treiber ergänzt. Native11/11, Paketframe204/205, Seeking, Desktop-
+Legacy-Ausgabe und alle angeforderten Ausgaberastern technisch bestanden.
+[Artefaktidentifikation, Plattform-/Backendgrenzen und Belege](INTEGRATION-ACCEPTANCE.md).
+Vorherige Architekturstände folgen unverändert.
+
+---
+
+# ScrollText: begrenzte HTML-Importoptimierung (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Renderer/Quellzeit/Loop/Schatten bleiben unverändert. Neuer Importhelfer ergänzt
+HTML-Semantik, explizite Kodierungsprüfung und diagnostische Qt-Selektorproben.
+Öffentliche QTextDocument-APIs erhalten absolute Zeichenabstände über temporär
+markierte Textläufe beim Export; ohne solche Läufe bleibt toHtml() unverändert.
+scrolltext.import.original und scrolltext.import.bytes ergänzen den bestehenden
+undo-fähigen State; der Renderer benutzt weiterhin ausschließlich scrolltext.html.
+Projekt hält die Originalvorlage ohne Ressourcenladen. Keine Browserengine und
+keine neue Positionierungs-/Timeline-Architektur. RIFE/SpeedZoom/Core-Patch erhalten.
+[Entscheidungen, Belege und Diagnosegrenzen](SCROLLTEXT-HTML-OPTIMIZATION.md).
+Historische Architekturstände folgen.
+
+---
+
+# SpeedZoom: optionale Zwei-Quellen-Mischung (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+`warp_blend_frames` ergänzt den bestehenden Übergangszustand, Default 0, UI 0–20.
+Nur innerhalb des Blendfensters besitzt der verzögerte Bildcallback zusätzlich
+eine Referenz auf den Partnerframe. Beide aktuellen Quellen durchlaufen separat
+den unveränderten Warp-Kernel, mit am Wechselmaximum begrenzter Gegenphase.
+Smoothstep-Gewichte und premultiplizierte Alpha-Mischung, keine Zeitumrechnung.
+Bei 0 und außerhalb des Fensters bleibt der bisherige Ein-Quellen-Callback aktiv.
+Kurze Fenster werden unter Erhalt reiner Endframes verkürzt. Bestehende
+Undo-/Projekt-/Exportarchitektur bleibt erhalten; keine RIFE-/Core-Änderung.
+[Details, Regressionen und Grenzen](SPEEDZOOM-BLEND.md). Frühere Abschnitte folgen.
+
+---
+
+# Numerischer MLT-Core-Patch im SDK-Paketbau (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Ein versionierter Patch auf gepinnter MLT7.41-Quelle verbessert timeremap-
+speed_map-Integration und gemeinsame Frameindexauswahl, ohne neue Services,
+Projektproperties oder RIFE-/Timeline-Architektur. Framezeit wird kompensiert in
+Projektframes integriert und mit rationalen Profilraten samt getrenntem Rest
+klassifiziert. Pro-Frame-Snapshot enthält den einmal bestimmten Quellframeindex.
+Die vier Frameverbraucher verwenden denselben Index; Domainänderungen setzen
+die Integration zurück. Strikte FP-Optionen nur für link_timeremap.c.
+
+mlt_overlay.py baut im gepinnten SDK einen eigenen verifizierten Core-Modulcache;
+das offizielle Framework und der gemeinsame Runtimebestand bleiben unverändert.
+sdk-build.sh nutzt das Overlay im lokalen Repository/Installationsbaum, der
+Paketbau prüft Modul-/Quell-/Patch-/Rezeptfingerabdrücke und protokolliert sie.
+Nur Linux x86_64 mit64 Long-double-Mantissenbits qualifiziert.
+[Begründung, konkrete Tests und Auswirkungen](RIFE-QUALITY-PHASE-2.md).
+Die folgenden Abschnitte dokumentieren die bisherigen Architekturstände.
+
+---
+
+# Gemeinsame ShotcutNanoTank-Integration (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+SpeedZoom, Fließtext Phase1C und RIFE SpeedRamp Phase3 einschließlich Cleanup
+sind gemeinsam integriert. Freigegebene Renderer/Parameter/Bedienung bleiben
+unverändert. Separate SDK-/Installations-/Paketpfade und ein gemeinsamer Qt-Test
+prüfen das Zusammenwirken mit Undo/Redo, Save/Reopen, Videoexport und Audio.
+[Prüfbelege, Paketstart und bekannte Einschränkungen](NANOTANK-INTEGRATION.md).
+Die folgenden Abschnitte dokumentieren die bisherigen Einzelstände.
+
+---
+
+# Produktentscheidung zum Phase-1C-Abschluss
+
+Phase 1C einschließlich Schriftgrößen- und Längenfix von NanoTank manuell
+abgenommen. Keine eigene Positionssteuerung; der vorhandene Filter „Größe,
+Position & Drehen“ ist praktisch als ausreichend bestätigt. Freiformmasken und
+Objektverdeckungen zunächst ebenfalls über vorhandene Shotcut-Filter. Der frühere
+Zukunftsbacklog bleibt historische Planung, keine Implementierungsfreigabe.
+[Entscheidung und gezielte Rücknahme](SCROLLTEXT-POSITION.md).
+[Phase-1C-Abschluss](SCROLLTEXT-PHASE-1C.md). Folgende Architekturstände bleiben erhalten.
+
+---
+
+# ScrollText Phase 1C: Layout und Bewegung getrennt
+
+Original-HTML bleibt unverändert; horizontale Richtungen erzeugen eine abgeleitete
+einzeilige QTextDocument-Kopie aus formatierten Fragmenten. Gemeinsamer Zustands-/
+Frame-Snapshot erweitert um Richtung, Loop und Gap. Absolute Quellzeit, direkte
+Zyklus-/Restphasenberechnung, nur sichtbare Kopien mit Schattenbounds. Keine
+akkumulierte Animation und kein Zurücksetzen bei Trim/Split. Bisheriger vertikaler
+Pfad und Schattenkernel unverändert. Details und geprüfte Grenzen:
+[SCROLLTEXT-PHASE-1C.md](SCROLLTEXT-PHASE-1C.md). Masken/Perspektive bleiben
+Zukunftsplanung; SpeedZoom unverändert.
+
+---
+
+# ScrollText Phase 1B.1: native Schattenebene
+
+Optionale `scrolltext.shadow.*`-Werte erweitern den vorhandenen Zustands-/
+Frame-Snapshot. Fehlendes enabled bedeutet aus, der alte Renderpfad bleibt
+bytegleich. Native QTextDocument-Alpha-Abdeckung, endlicher separierbarer
+Gauß-Blur und farbige Schattenebene vor SourceOver der originalen Schrift.
+Projektpixel-Versatz/-Radius werden mit der Ausgabeauflösung skaliert.
+Kein externer Filter und kein zusätzlicher Producer. Details:
+[SCROLLTEXT-PHASE-1B1.md](SCROLLTEXT-PHASE-1B1.md). Masken/Occlusion/Perspektive
+bleiben Zukunftsplanung, SpeedZoom bleibt unverändert.
+
+---
+
+# ScrollText Phase 1B: editierbarer Clipzustand
+
+Aktuelle ScrollText-UI verwendet QTextEdit/QTextCursor mit derselben
+QTextDocument-Semantik wie Shotcuts QML-RichText-Kern. Das QML-Filter-VUI bleibt
+filtergebunden; das eigene Widgets-Eigenschaftenpanel wird direkt im gemeinsamen
+Shotcut-Target gebaut. Gemeinsamer Offline-Dokumenttyp für Import/Editor/Renderer,
+HTML und Tempo als Zustand, atomare Service-Lock-Updates und UUID-basierte
+Projekt-Undo-Kommandos. Bestehende Frame-Snapshots und Quellzeit unverändert.
+
+Umfang, Implementierungsentscheidung und tatsächlich geprüfte Grenzen:
+[SCROLLTEXT-PHASE-1B.md](SCROLLTEXT-PHASE-1B.md). SpeedZoom unverändert.
+Spätere unabhängige Masken-/Occlusion-/Perspektivkomponenten sind nur im
+[ScrollText-Backlog](SCROLLTEXT-BACKLOG.md) geplant und nicht implementiert.
+
+# RIFE: exakte Projektgrenzen auf anderem Quellraster (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Die rationale Timeline-Zeit bleibt maßgeblich. Die CLI deckt sie durch lokal
+PTS-verifizierte CFR-Originalframes plus Randkontext ab; RIFE verdoppelt weiterhin
+gleichmäßig. Bei rasterfremden Grenzen wird ausschließlich die dichte Bildfolge
+um den Schnittversatz verschoben und auf `ceil(Dauer * Quell-fps * Faktor)`
+Bilder bei `Bildzahl / Dauer` fps abgetastet. Der ausgewählte Zeitraum bleibt
+exakt erhalten. Der Worker wählt dann PCM mit unabhängigem Samplevergleich;
+quellframe-genaue Schnitte behalten bisherigen CFR-/Audiocopy-Pfad.
+Keine Änderung an nativer Rampenplanung, Timeline-Undo, Oberfläche oder Cache-
+Lebenszyklus. Metadaten-/Bereichsanalyse und Prozessgruppenabbruch bleiben erhalten.
+VFR wird im benötigten Bereich weiterhin abgewiesen.
+[Entscheidung, Original-MKV-/GUI-Nachweise und Grenzen](RIFE-FRAMERATE-FIX.md).
+Die nachfolgenden Abschnitte beschreiben frühere Prüfstände.
+
+---
+
+# RIFE Phase 3: nativer Zeitfilter und Timeline-Undo (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Aktueller RIFE-Quellzugriff: reine Metadaten ohne implizite Framezählung,
+`ffprobe -read_intervals` und direktes zeit-/framebegrenztes FFmpeg-Seeking.
+Absolute Präsentationszeitstempel, Containerbeginn und MKV-Tickrundung werden
+vor/nach PNG-Extraktion abgeglichen; VFR im benötigten Bereich wird abgewiesen.
+Der Worker meldet Phasen/Heartbeats und den weiterhin vollständigen Cache-Hash
+mit Bytefortschritt. [Gezielter Fix und Nachweise](RIFE-RANGE-ANALYSIS-FIX.md).
+
+Der vorhandene Qt-Dialog und CLI-Worker bleiben die einzige Interpolationspipeline.
+`extensions/rife/rampplan.h` plant vier sinusförmige native `speed_map`-Keyframes
+und eine vollständige ganzzahlige Ausgabelänge durch MLT-Animationsevaluation.
+Der resultierende ProRes-Quellbereich bleibt unverändert vier Sekunden lang;
+MLTs `timeremap` verarbeitet Bild und Originalton mit optionaler Tonhöhenkorrektur.
+Ein vorhandenes `Timeline::OverwriteCommand` ersetzt/verlängert den Zielclip als
+einen Undo-Schritt. Andere belegte Bereiche dürfen nicht überschrieben werden;
+keine Ripple-Operation und keine Änderung an Timeline-/Filter-Grundklassen.
+
+Projekt/Profil, ursprüngliche Spur/Quellkennung/Position/In/Out und relevante
+Quelloptionen werden vor/nach dem Hintergrundjob geprüft. Flüchtige Decoder-
+Metadaten sind davon ausgenommen. Vorhandene Benutzerfilter/-links werden abgewiesen.
+Spätere native Keyframe-Edits starten keinen Worker; eine erneute Längenplanung
+findet erst über einen neuen Berechnen-Vorgang auf dem Originalausschnitt statt.
+Rampen-/Pitchparameter ändern den RIFE-Cachekey nicht. Undo löscht Benutzerergebnisse nicht.
+
+[Bedienung, Rahmenbedingungen und Testnachweise](RIFE-PHASE-3.md).
+Die folgenden Phase-2-/Prototypabschnitte beschreiben frühere Implementierungsstände.
+
+---
+
+# RIFE Interpolator: Offline-Vorverarbeitung (25.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Projektweite Testartefakte werden schrittweise auf `extensions/tests/workspace.py`
+und `test-work/<component>/` umgestellt. Registry/Token/Inode/UID, aktive Locks,
+Prozess-Startzeiten, Git-/Symlink-Grenzen und exklusive Dateileases begrenzen
+Bereinigung auf eindeutig eigene, nicht benutzte Testdaten. Erfolg räumt auf;
+Diagnose und ausdrücklich manuelle Reviewläufe bleiben geschützt. SDKs und
+persistente Benutzer-RIFE-Dateien werden nicht adoptiert. [Regeln und Nachweise](TEST-CLEANUP.md).
+
+RIFE Phase 2: Qt-Dialog unter `extensions/rife/`, QAction in MainWindow,
+asynchroner QProcess-Adapter für die bestehende eingebettete CLI. Exakte rationale
+In-/Dauer aus Timeline-ClipInfo und Projektprofil, originale Quelldatei; keine
+Timeline-Mutation. Hashcache und atomare persistente Veröffentlichung, undobarer
+Playlist-Import, Projektidentitätsprüfung und Prozessgruppenabbruch. UI nicht modal.
+[Bedienung und vollständige Testnachweise](RIFE-PHASE-2.md). Prüfstand bis Abnahme schützen.
+
+FFV1-Export: gemeinsamer Helfer korrigiert die fehlende progressive Frame-Property
+des gepinnten timeremap im CLI-Ausgabepfad per verlustfreier FFV1-Neukodierung mit
+`setfield=prog`, expliziter Field Order und Audio-Streamcopy. Vollständige Bildhash-/
+Audio-Paket-/Field-Flag-Prüfung. Keine Deinterlace-Operation oder MLT-Binaryänderung.
+`--full-source` berechnet nur die Testprojektlänge bis zum Quellende; MLT bleibt
+alleiniger Zeitrenderer. [Nachweise und Grenzen](RIFE-PROGRESSIVE-EXPORT.md).
+
+Phase 1B ergänzt `review.py` als Orchestrierung des bestehenden Prototyps:
+Dateipfad/Startzeit, vier Sekunden/8×, Audio-Paketvergleich, generische echte
+MLT-Rampenexporte mit Originalauflösung und isolierter Launcher. Optionaler nächster
+Quellframe als Endkontext; die Eingabebildsequenz wird vor dem Muxen auf exakt N×F
+Samples begrenzt, damit keine Video-Framegrenze das Audio vorzeitig beendet.
+Kein eigener Zeitfilter. [Nachweise und Realmedienstatus](RIFE-PHASE-1B.md).
+
+Phase 1 ist ein eigenständiger Python-CLI unter `extensions/prototypes/rife/`.
+Bestehende lokale RIFE-ncnn-Binary, rekursive konstante Verdopplung aller Frames,
+Originalbilder explizit erhalten, letzter Frame ohne Extrapolation gehalten.
+N×F Samples bei F-facher nomineller Framerate, Dauer N/fps bleibt konstant.
+All-intra ProRes HQ/MOV, PNG/RGB8 als RIFE-Eingabe; keine HDR-Erhaltgarantie.
+Audio wird kopiert oder ausdrücklich samplegenau nach PCM dekodiert, nie hier
+zeitgestreckt. Kein neues MLT-Modul und keine Änderungen am Shotcut-Core.
+
+Speed Ramping ausschließlich durch Shotcuts bestehenden Link `timeremap`,
+`speed_map`, Metadatenkennung `speedForward`. Separater Verifier exportiert mit
+der unveränderten entpackten 26.9.27-Laufzeit, gleicher Farbraumpipeline und
+200-fps-Bildoracle. Explizite Chain-Länge für einen vollständigen 32-s-Slow-Test.
+Kein Produktionsinstallationszugriff, keine JobQueue-/GUI-Abnahme behauptet.
+[Testnachweise und bekannte Rundungsgrenze](RIFE-PHASE-1.md).
+Die folgenden Architekturentscheidungen bleiben historische Referenz.
+
+---
+
 # Aktuelle technische Grenze: Funktionalität vor Performance (24.10.2026)
 
 Zwei kleine pixelidentische Optimierungen sind abgeschlossen. warp_job hält
@@ -369,3 +623,15 @@ Zielwirkung. Kein Produktions-/Projektpfad wurde für die Studie geändert.
 Erst nach visueller Freigabe durch NanoTank wird ein expliziter versionierter
 Stil integriert; fehlende Stil-Property muss die bestehende Semantik erhalten.
 Keine neue globale Default-Änderung, keine P3-Überblendung.
+
+## Phase 1C: Quellkapazität und Clipauswahl
+
+`nanotank_scrolltext` trennt die endliche virtuelle Generator-Kapazität
+(vier Stunden wie Shotcuts normale Generatoren) von der anfänglichen In-/Out-
+Auswahl. Alte kurze XML-Längen werden ohne Änderung der Clipauswahl erweitert;
+Parent-`ignore_points=1` erhält absolute Seeks jenseits des initialen Out. Cuts
+behalten ihre normalen Grenzen. Keine Vorberechnung der virtuellen Quelle,
+keine Wellenformanalyse für den stummen Producer. Scrollbewegung, Schatten und
+ursprüngliche Dauerberechnung unverändert. Echter15→120-Sekunden-Kanten-/Undo-/
+Reopen-Test und vollständiger Export bestanden; Details:
+[SCROLLTEXT-LENGTH-FIX.md](SCROLLTEXT-LENGTH-FIX.md).

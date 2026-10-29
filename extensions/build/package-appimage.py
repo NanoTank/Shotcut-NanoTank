@@ -66,15 +66,18 @@ manifest={'repository':'NanoTank/shotcut','commit':commit,'dirty':dirty,'source_
 (bundle/'nanotank-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 # Keep the runtime's original provenance, and add the actual fork source revision.
 with (bundle/'versions').open('a') as f:f.write(f'NanoTank/shotcut {commit} dirty={dirty}\n')
-toolroot=root/'.local-sdk/appimagetool'
+lock=json.loads((root/'extensions/build/appimage.lock.json').read_text())
+tool_asset=next(asset for asset in lock['assets'] if asset['file']==lock['appimagetool_asset'])
+# Never reuse an extraction from a different, previously verified tool image.
+toolroot=root/'.local-sdk/appimagetool'/tool_asset['sha256']
 tool=toolroot/'squashfs-root/AppRun'
 if not tool.exists():
     toolroot.mkdir(parents=True,exist_ok=True)
-    image=root/'.local-sdk/downloads/appimagetool.AppImage';image.chmod(0o755)
+    image=root/'.local-sdk/downloads'/lock['appimagetool_asset'];image.chmod(0o755)
     run([str(image),'--appimage-extract'],cwd=toolroot,check=True,stdout=subprocess.DEVNULL)
 env=dict(os.environ,ARCH='x86_64',SOURCE_DATE_EPOCH=subprocess.check_output(
     ['git','show','-s','--format=%ct','HEAD'],cwd=root,text=True).strip())
-run([str(tool),'-n','--runtime-file',str(root/'.local-sdk/downloads/runtime-x86_64'),
+run([str(tool),'-n','--runtime-file',str(root/'.local-sdk/downloads'/lock['appimage_runtime_asset']),
     '--mksquashfs-opt','-processors','--mksquashfs-opt','4',str(appdir),str(output)],check=True,env=env)
 sha=hashlib.sha256(output.read_bytes()).hexdigest()
 (output.with_suffix('.AppImage.sha256')).write_text(f'{sha}  {output.name}\n')

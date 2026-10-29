@@ -234,7 +234,7 @@ void OpenOtherDialog::on_treeWidget_currentItemChanged(QTreeWidgetItem *current,
                     m_current = w->findChild<ScrollTextProducerWidget *>();
                 } else
 #endif
-                if (w == ui->networkTab) {
+                    if (w == ui->networkTab) {
                     m_current = ui->networkWidget;
                     m_addTimelineButton->setVisible(false);
                 } else if (w == ui->decklinkTab) {

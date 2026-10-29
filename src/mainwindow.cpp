@@ -2779,7 +2779,9 @@ void MainWindow::setupActions()
     action = tools->addAction(tr("NanoTank RIFE Interpolator…"));
     action->setObjectName("nanotankRifeAction");
     Actions.add("nanotankRifeAction", action, tr("Werkzeuge"));
-    connect(action, &QAction::triggered, this, [this]() { Extensions::RifeDialog::openForSelection(this); });
+    connect(action, &QAction::triggered, this, [this]() {
+        Extensions::RifeDialog::openForSelection(this);
+    });
 #endif
 
     // Setup these actions as separators

@@ -30,8 +30,8 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #ifdef SHOTCUT_OWN_EXTENSIONS
-#include "extensions/mlt/speedzoom/warp_v2.h"
 #include "extensions/mlt/speedzoom/speedzoom_blend.h"
+#include "extensions/mlt/speedzoom/warp_v2.h"
 #include <QSpinBox>
 #endif
 #include <QFileDialog>
@@ -92,12 +92,13 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
     m_warpBlend->setSuffix(tr(" Frames"));
     m_warpBlend->setKeyboardTracking(false);
     m_warpBlend->setToolTip(tr("0 erhält den harten Wechsel. Die Überblendung liegt um den "
-                              "Wechselpunkt und wird bei kurzen Übergängen oder randnahem "
-                              "Wechselpunkt automatisch verkürzt."));
+                               "Wechselpunkt und wird bei kurzen Übergängen oder randnahem "
+                               "Wechselpunkt automatisch verkürzt."));
     warpForm->addRow(tr("Überblendung"), m_warpBlend);
     connect(m_warpBlend, &QSpinBox::valueChanged, this, [this](int value) {
         auto state = Extensions::readState(m_producer);
-        if (state.service != "speedzoom_transition") return;
+        if (state.service != "speedzoom_transition")
+            return;
         state.properties[SPEEDZOOM_BLEND_PROPERTY] = QString::number(value);
         state.properties["warp_preset"] = "custom";
         emit videoTransitionRequested(state);
@@ -540,7 +541,8 @@ void LumaMixTransition::refreshVideoTransition()
     ui->speedZoomPanel->setVisible(speed);
     if (speed) {
         ui->lumaCombo->setCurrentRow(m_speedZoomIndex);
-        const QSignalBlocker presetBlock(m_warpPreset), edgeBlock(m_warpEdge), blendBlock(m_warpBlend);
+        const QSignalBlocker presetBlock(m_warpPreset), edgeBlock(m_warpEdge),
+            blendBlock(m_warpBlend);
         m_warpBlend->setValue(state.properties.value(SPEEDZOOM_BLEND_PROPERTY, "0").toInt());
         m_warpMigration->setVisible(state.properties.contains("warp_migration"));
         const int preset = QStringList{"gentle", "reference", "extreme"}.indexOf(

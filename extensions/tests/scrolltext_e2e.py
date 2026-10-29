@@ -13,13 +13,15 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from workspace import Workspace
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
-parser.add_argument('--build', type=Path, default=ROOT / 'build/sdk')
+parser.add_argument('--build', type=Path, default=ROOT / 'build/integration-sdk')
 parser.add_argument('--runtime', type=Path, default=ROOT / '.local-sdk/runtime/Shotcut.app')
-parser.add_argument('--output', type=Path, default=ROOT / 'build/scrolltext-phase1a')
+parser.add_argument('--output', type=Path, help='Explicit legacy/manual path; otherwise use central automatic cleanup')
+parser.add_argument('--keep-for-review',action='store_true')
 parser.add_argument('--application', action='store_true')
 parser.add_argument('--phase1b', action='store_true')
 parser.add_argument('--shadow', action='store_true')
@@ -36,7 +38,8 @@ if args.motion:
     args.shadow = True
 if args.shadow:
     args.phase1b = True
-work = args.output.resolve()
+workspace = Workspace('scrolltext','e2e',manual=args.keep_for_review) if args.output is None else None
+work = args.output.resolve() if args.output else workspace.path
 work.mkdir(parents=True, exist_ok=True)
 (work / "results.json").unlink(missing_ok=True)
 build = args.build.resolve()
@@ -72,7 +75,7 @@ for name in ('LD_LIBRARY_PATH', 'QT_PLUGIN_PATH', 'QML2_IMPORT_PATH'):
 
 def run(command, log, environment=env, timeout=60):
     with (work / log).open('wb') as stream:
-        subprocess.run([str(x) for x in command], env=environment, stdout=stream,
+        (workspace.run if workspace else subprocess.run)([str(x) for x in command], env=environment, stdout=stream,
                        stderr=subprocess.STDOUT, check=True, timeout=timeout, cwd=ROOT)
 
 background = work / 'background.mkv'
@@ -268,3 +271,7 @@ manifest = dict(base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD']
                 launcher_sha256=sha(work / 'open-review.sh'))
 assert sha(build / 'src/shotcut') == manifest['binaries']['bin/shotcut']
 (work / 'build-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+
+if workspace:
+    workspace.success()
+    print('Cleanup reports:',workspace.report_path)

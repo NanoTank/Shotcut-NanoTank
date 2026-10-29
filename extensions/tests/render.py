@@ -12,7 +12,7 @@ parser.add_argument('--smoke-size',help='One five-frame extreme export, e.g. 192
 parser.add_argument('--review',action='store_true',help='Generate checked review media and hold until approval')
 args=parser.parse_args()
 bundle=args.bundle.resolve() if args.bundle else None
-build=(args.build or ROOT/('build/sdk' if bundle else 'build/local')).resolve()
+build=(args.build or ROOT/('build/integration-sdk' if bundle else 'build/local')).resolve()
 if args.review and args.smoke_size:parser.error('--review needs the complete export matrix')
 workspace=Workspace('speedzoom','render-smoke' if args.smoke_size else 'render',manual=args.review)
 work=workspace.path

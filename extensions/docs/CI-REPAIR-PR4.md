@@ -65,6 +65,50 @@ Versionsnummer und keine Behauptung bitidentischer Pakete über andere Buildpfad
 
 ## Validierung
 
-Frischer vollständiger Download-/SDK-/Paketbau und die bestehenden Regressionen
-werden vor dem Push ausgeführt. Tatsächliche Ergebnisse folgen nach Durchführung;
-GitHub-CI wird nach dem Push separat geprüft. Keine Merge-/Releasefreigabe.
+Der Stand `75e89f140a93d54c8d247895e922301cb1a08faf` wurde aus einem frischen
+versionierten Quellexport gebaut: kein Downloadcache, kein extrahiertes SDK,
+kein MLT-Overlaycache, keine kompilierten Projektdateien übernommen. Nur das
+bereits per Digest fixierte SDK-Containerimage wurde wiederverwendet. Die Lesezugriffe
+auf Git-Metadaten bezogen sich explizit auf denselben sauberen Commit; keine neue
+oder umgeschriebene Historie im isolierten Quellbaum.
+
+Tatsächlich bestanden:
+- Alle vier Downloads mit vollständiger Hashprüfung; separate Offline-Nachprüfung.
+- Negative Probe: beschädigte Runtime wird vor Verarbeitung abgewiesen.
+- Vollständiger frischer SDK-/AppImage-Bau und Extraktion mit der neuen Runtime.
+- Native Suite im SDK **11/11**, anschließend **11/11** gegen privaten Overlaypfad.
+- Paketprüfung des echten AppImage: **643 Frames**, 134/135 → **204/205**,
+  Audio mit und ohne Pitchkorrektur identisch zur bisherigen Referenz.
+- **23** bewegte Video-/Audioexporte bei 25/30/50/60 fps: maximaler
+  Kanalfehler **0** gegen den eingefrorenen Warp-Oracle, Audio identisch.
+- Reale Qt-/Timeline-/JobQueue-Regression, ScrollText-HTML-/Bewegungs-/GUI-Tests,
+  Vergleich mit dem vorhandenen Phase-1C-Projekt.
+- Zusätzlicher nativer HTML-Test gegen das frische Paketmodul.
+- SpeedZoom: **1391** native Blend-Prüfframes sowie GUI, Undo/Redo,
+  Speichern/Laden, JobQueue und referenzgleiche Vorschau bei 0 Frames.
+- Gemeinsames Projekt aller drei Erweiterungen mit vorhandenem synthetischem
+  RIFE-Ergebnis sowie Undo/Redo und Speichern/Laden.
+- Je ein fünf Frames langer HD- und 4K-Smoke-Export, Oraclefehler 0,
+  Audio unverändert. Keine erneute vollständige HD-/4K-Masterexportserie und
+  keine neue native 4K-RIFE-Inferenz behauptet.
+
+Der frische MLT-Core hat weiterhin den abgenommenen SHA-256
+`93f08f958ffcad843af91d315b89a36c632c102dd94c33158e8c8278c6e8f988`.
+Weder Rendererquellen noch MLT-Patch wurden geändert.
+
+Lokales Paket: `out/ci-repair/Shotcut-NanoTank-75e89f14-x86_64.AppImage`,
+Manifest `dirty=false`, SHA-256
+`14a5912f545aec8c777449447b7840149e53ddd56401862bb5144fdda213cc66`.
+Zentrale Prüfnachweise:
+- `test-work/reports/49096087876a49138cb513b9bb78845c/fresh-build.json`
+- `test-work/reports/8f456c57ec3643378a9fbe8f34d97e7f/` (nativer HTML-Test)
+
+Automatische frische Build-/Testarbeitsverzeichnisse wurden nach Erfolg entfernt;
+Paket und zentrale Diagnosen bleiben erhalten. Der bestehende Workflow-Reviewtreiber
+hat zusätzlich Vergleichsbilder unter `test-work/speedzoom/render-3myex4n4/review/`
+erhalten. Diese sind keine neuen Renderanforderungen und werden nicht committed.
+Vorhandene Reviewbestände/Quellmedien bleiben unverändert.
+
+GitHub-CI wird nach dem Push separat geprüft; dieser Ergebnisnachtrag verändert
+nur Dokumentation. Bekannte Legacy-Videoausgabe-/HTML-/RIFE- und lokale
+Fixture-Einschränkungen bleiben bestehen. Keine Merge-/Releasefreigabe.

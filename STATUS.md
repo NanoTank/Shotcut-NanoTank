@@ -1,3 +1,22 @@
+# PR #4: CI-Reparatur und frischer AppImage-Bau (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+clang-format-14 korrigiert ausschließlich die drei gemeldeten Integrationsdateien;
+vollständige Prüfung aller 395 ausgewählten src-Dateien bestanden. Die zwei
+continuous-Packwerkzeuge sind durch feste offizielle Releases samt SHA-256,
+Quellcommit und Asset-ID ersetzt. Hashprüfung unverändert verpflichtend;
+extrahierter Werkzeugcache an Image-Hash gebunden.
+Frischer Download-/SDK-/Paketbau aus sauberem Commit 75e89f1 bestanden, ebenso
+native11/11, Paket-Core204/205, Referenzexporte bei25/30/50/60fps (Oraclefehler0),
+GUI-/Undo-/Speicher-/HTML-/Mehrspurtests sowie HD-/4K-Smokes. Renderer und
+MLT-Patch unverändert. Neue Commits/Push für PR#4 ausdrücklich freigegeben;
+GitHub-Checks nach Push separat auswerten. Kein Merge oder Release.
+[Herkunft, Hashes, Kompatibilität, Prüfbelege und verbleibende Risiken](extensions/docs/CI-REPAIR-PR4.md).
+Frühere Statusabschnitte bleiben als datierte Historie erhalten.
+
+---
+
 # Commitphase G1–G7 und Mergevorprüfung (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

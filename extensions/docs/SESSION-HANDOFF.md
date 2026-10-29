@@ -1,3 +1,18 @@
+# PR #4: CI-Reparatur (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Neue Freigabe umfasst CI-Korrekturen, neue Commits und normalen Push auf denselben
+Integrationsbranch. Kein Merge, Rebase, Squash, Release oder Branchlöschen.
+8a3f83f formatiert ausschließlich drei Dateien mit clang-format14.0.6;
+75e89f1 pinnt appimagetool1.9.1 und Runtime20251108 samt geprüfter Provenienz.
+Frischer Download-/SDK-/Paketbau und native/GUI-/Oracle-/Paketregression bestanden;
+dieser Nachtrag dokumentiert die tatsächlich ausgeführten Prüfungen.
+GitHub-CI nach Push separat prüfen, bisherige 19 Commits bleiben unverändert.
+[CI-Reparatur und Nachweise](CI-REPAIR-PR4.md). Produktive Installation unverändert.
+
+---
+
 # Commitphase: G1–G7 freigegeben, Push/Merge untersagt (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

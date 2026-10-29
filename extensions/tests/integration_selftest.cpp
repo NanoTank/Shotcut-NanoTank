@@ -15,6 +15,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -49,6 +50,7 @@ void integrationSelfTest(MainWindow *window)
             const auto work = qEnvironmentVariable("NANOTANK_INTEGRATION_WORK");
             const auto source = qEnvironmentVariable("NANOTANK_INTEGRATION_SOURCE");
             const auto playback = qEnvironmentVariable("NANOTANK_PLAYBACK_PROJECT");
+            const bool acceptance = qEnvironmentVariableIsSet("NANOTANK_INTEGRATION_ACCEPTANCE");
             if (!playback.isEmpty()) {
                 check(window->open(playback, nullptr, false, true), "playback project");
                 auto video = qobject_cast<Mlt::VideoWidget *>(MLT.videoWidget());
@@ -61,6 +63,7 @@ void integrationSelfTest(MainWindow *window)
                     const int position = MLT.producer()->position(); MLT.pause();
                     video->grabFramebuffer().save(work + "/video.png");
                     window->grab().save(work + "/window.png");
+                    if (acceptance) check(window->saveXML(work + "/reopened.mlt"), "acceptance save after playback");
                     QFile out(work + "/playback.json");
                     if (out.open(QIODevice::WriteOnly)) {
                         out.write(QJsonDocument(QJsonObject{{"legacy",video->oldVideoOutput()},
@@ -96,6 +99,11 @@ void integrationSelfTest(MainWindow *window)
                 window->undoStack()->undo(); window->undoStack()->redo();
             }
             auto end = zoom->findChild<QDoubleSpinBox *>("warp_a_end");
+            if (acceptance) {
+                auto blend = zoom->findChild<QSpinBox *>("warp_blend_frames");
+                check(blend && blend->value() == 0, "packaged blend control/default");
+                blend->setValue(5);
+            }
             end->setValue(4.25);
             QMetaObject::invokeMethod(end, "editingFinished", Qt::DirectConnection);
             auto mixParent = model->getClipInfo(base, 1)->producer->parent();
@@ -116,6 +124,11 @@ void integrationSelfTest(MainWindow *window)
             auto editor = qobject_cast<ScrollTextProducerWidget *>(window->loadProducerWidget(textInfo->producer));
             check(editor, "ScrollText editor");
             editor->findChild<QTextEdit *>("scrolltextEditor")->setHtml("<p style='font-size:20pt;color:white'><b>NanoTank Integration</b> – RIFE / SpeedZoom / Fließtext</p>");
+            if (acceptance) {
+                QString error;
+                check(editor->importFile(work + "/credits.html", &error), "combined formatted HTML import");
+                check(!QString::fromUtf8(model->getClipInfo(upper,0)->producer->parent().get("scrolltext.import.original")).isEmpty(), "combined original HTML retained");
+            }
             editor->findChild<QPushButton *>("scrolltextTickerPreset")->click();
             window->undoStack()->undo(); window->undoStack()->redo();
             editor->findChild<QCheckBox *>("scrolltextShadowEnabled")->click();
@@ -126,6 +139,7 @@ void integrationSelfTest(MainWindow *window)
             check(QString(textParent.get("scrolltext.direction")) == "up", "credits preset");
             window->undoStack()->undo();
             check(QString(textParent.get("scrolltext.direction")) == "left", "ticker undo");
+            if (acceptance) editor->findChild<QPushButton *>("scrolltextCreditsPreset")->click();
             check(window->saveXML(work + "/input.mlt"), "save mixed input fixture");
             window->undoStack()->setClean(); window->setWindowModified(false);
             check(window->open(work + "/input.mlt", nullptr, false, true), "activate shared timeline player");
@@ -154,7 +168,8 @@ void integrationSelfTest(MainWindow *window)
                     if (it.key().startsWith("warp_") || it.key()=="switch_point" || it.key()=="speedzoom_version")
                         check(actualZoom.properties.value(it.key()) == it.value(), "RIFE preserves SpeedZoom parameters");
                 auto p = model->getClipInfo(upper, 0)->producer->parent();
-                check(QString::fromUtf8(p.get("scrolltext.html")) == html && QString(p.get("scrolltext.direction")) == "left", "RIFE preserves text");
+                check(QString::fromUtf8(p.get("scrolltext.html")) == html
+                      && QString(p.get("scrolltext.direction")) == (acceptance ? "up" : "left"), "RIFE preserves text");
             };
             QObject::connect(dialog, &Extensions::RifeDialog::completed, window, [=](const QString &result, bool reused) {
                 try {
@@ -175,6 +190,30 @@ void integrationSelfTest(MainWindow *window)
                     window->undoStack()->undo();
                     check(model->getClipInfo(lower,target)->frame_count == 50, "RIFE undo"); verifyOthers();
                     window->undoStack()->redo(); verifyOthers();
+                    if (acceptance) {
+                        // Real existing editor commands interleaved with the
+                        // RIFE replacement, then undone/redone across all three.
+                        dock->setSelection({QPoint(1, lower)});
+                        auto z = qobject_cast<LumaMixTransition *>(window->loadProducerWidget(model->getClipInfo(lower,1)->producer));
+                        z->findChild<QSpinBox *>("warp_blend_frames")->setValue(8);
+                        auto edited = model->getClipInfo(lower,1)->producer->parent();
+                        check(Extensions::readState(edited).properties.value("warp_blend_frames").toInt() == 8,
+                              "selected transition receives blend edit");
+                        dock->setSelection({QPoint(0, upper)});
+                        auto t = qobject_cast<ScrollTextProducerWidget *>(window->loadProducerWidget(model->getClipInfo(upper,0)->producer));
+                        t->findChild<QDoubleSpinBox *>("scrolltextSpeed")->setValue(123);
+                        window->undoStack()->undo(); window->undoStack()->undo();
+                        verifyOthers();
+                        window->undoStack()->undo();
+                        check(model->getClipInfo(lower,target)->frame_count == 50, "cross-extension RIFE undo");
+                        window->undoStack()->redo(); window->undoStack()->redo(); window->undoStack()->redo();
+                        check(model->getClipInfo(upper,0)->producer->parent().get_double("scrolltext.speed") == 123,
+                              "cross-extension ScrollText redo");
+                        auto p = model->getClipInfo(lower,1)->producer->parent();
+                        check(Extensions::readState(p).properties.value("warp_blend_frames").toInt() == 8,
+                              "cross-extension blend redo");
+                        window->undoStack()->undo(); window->undoStack()->undo(); verifyOthers();
+                    }
                     check(window->saveXML(work + "/combined.mlt"), "save shared project");
                     dialog->close();
                     window->undoStack()->setClean(); window->setWindowModified(false);
@@ -186,7 +225,7 @@ void integrationSelfTest(MainWindow *window)
                     model->setTrackHidden(upper, false);
                     window->grab().save(work + "/combined.png");
                     QFile report(work + "/combined.json"); check(report.open(QIODevice::WriteOnly), "report");
-                    report.write(QJsonDocument(QJsonObject{{"speedzoom",true},{"scrolltext",true},{"rife",true},{"undo_redo",true},{"save_reopen",true},{"rife_reused",reused},{"result",resultPath},{"frames",total}}).toJson());
+                    report.write(QJsonDocument(QJsonObject{{"speedzoom",true},{"scrolltext",true},{"rife",true},{"undo_redo",true},{"save_reopen",true},{"acceptance",acceptance},{"rife_reused",reused},{"result",resultPath},{"frames",total}}).toJson());
                     report.close();
                     window->undoStack()->setClean(); window->setWindowModified(false);
                     QTimer::singleShot(0, window, [window]() { window->close(); });

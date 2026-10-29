@@ -28,6 +28,7 @@ parser.add_argument('--shadow', action='store_true')
 parser.add_argument('--motion', action='store_true')
 parser.add_argument('--font-size', action='store_true')
 parser.add_argument('--timeline-length', action='store_true')
+parser.add_argument('--html-optimization', action='store_true')
 parser.add_argument('--compare-review', type=Path, action='append', default=[])
 args = parser.parse_args()
 if args.timeline_length:
@@ -99,6 +100,8 @@ if args.application:
         template = work / 'import.html'
         shutil.copy2(ROOT / 'extensions/tests/scrolltext-formatted.html', template)
         appenv.update(SCROLLTEXT_SELFTEST_PHASE1B='1', SCROLLTEXT_SELFTEST_HTML=str(template))
+    if args.html_optimization:
+        appenv['SCROLLTEXT_SELFTEST_HTML_OPTIMIZATION'] = '1'
     if args.shadow:
         appenv['SCROLLTEXT_SELFTEST_SHADOW'] = '1'
     if args.motion:
@@ -244,7 +247,7 @@ review = work / 'review-appdata'
 review.mkdir(exist_ok=True)
 if not (review / 'shotcut.ini').exists():
     (review / 'shotcut.ini').write_text('[player]\noldVideoOutput=true\ngpu=false\n', encoding='utf-8')
-launcher = ['#!/bin/sh', 'set -eu', 'unset SCROLLTEXT_SELFTEST SPEEDZOOM_SELFTEST SCROLLTEXT_SELFTEST_PHASE1B SCROLLTEXT_SELFTEST_SHADOW SCROLLTEXT_SELFTEST_MOTION SCROLLTEXT_SELFTEST_FONT_SIZE SCROLLTEXT_SELFTEST_LENGTH SHOTCUT_WATCHDOG']
+launcher = ['#!/bin/sh', 'set -eu', 'unset SCROLLTEXT_SELFTEST SPEEDZOOM_SELFTEST SCROLLTEXT_SELFTEST_PHASE1B SCROLLTEXT_SELFTEST_SHADOW SCROLLTEXT_SELFTEST_MOTION SCROLLTEXT_SELFTEST_FONT_SIZE SCROLLTEXT_SELFTEST_LENGTH SCROLLTEXT_SELFTEST_HTML_OPTIMIZATION SHOTCUT_WATCHDOG']
 for key, value in env.items():
     if key in ('LD_LIBRARY_PATH', 'QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'MLT_REPOSITORY',
                'MLT_DATA', 'MLT_PROFILES_PATH', 'FREI0R_PATH', 'LADSPA_PATH'):

@@ -153,6 +153,11 @@ void rifeSelfTest(MainWindow *window)
             clickRife(menu, menu->actionGeometry(action).center());
             auto dialog = window->findChild<Extensions::RifeDialog *>();
             requireRife(dialog && dialog->isVisible(), "menu dialog");
+            auto durationHint = dialog->findChild<QLabel *>("rifeDurationHint");
+            requireRife(durationHint && durationHint->isVisible() && durationHint->wordWrap()
+                            && durationHint->text().contains("Keyframe-Editor")
+                            && durationHint->text().contains("Originalausschnitt"),
+                        "persistent duration-editing guidance");
             auto factor = dialog->findChild<QComboBox *>("rifeFactor");
             auto pitch = dialog->findChild<QCheckBox *>("rifePitch");
             auto status = dialog->findChild<QLabel *>("rifeStatus");
@@ -211,6 +216,23 @@ void rifeSelfTest(MainWindow *window)
                     requireRife(QString(link->get("speed_map"))
                                     == selectedPlan.map,
                                 "editable four native keys");
+                    // Exercise the same setter as the normal speed editor. It
+                    // changes source coverage, not the playlist cut or neighbors.
+                    // No undo tracking is started on this diagnostic wrapper;
+                    // restore its value before the existing timeline undo tests.
+                    const double previous = editor.getDouble("speed_map", 19);
+                    editor.set("speed_map", previous / 2, 19);
+                    requireRife(editor.getDouble("speed_map", 19) == previous / 2,
+                                "later keyframe value really changed");
+                    auto edited = model->getClipInfo(track, 0);
+                    auto neighbor = model->getClipInfo(other, 1);
+                    requireRife(editor.duration() == selectedPlan.frames
+                                    && edited->frame_count == selectedPlan.frames
+                                    && neighbor->start == 100 && neighbor->frame_count == 25,
+                                "keyframe edit keeps clip duration and other track intact");
+                    editor.set("speed_map", previous, 19);
+                    requireRife(QString(link->get("speed_map")) == selectedPlan.map,
+                                "restore exact original curve before export and undo tests");
                 }
                 requireRife(found, "native Speed Forward link");
             };
@@ -324,6 +346,8 @@ void rifeSelfTest(MainWindow *window)
                                            {"locked_and_changed_target", true},
                                            {"actual_project_player", MLT.isMultitrack()},
                                            {"late_cancel_commit_guard", true}};
+                        report.insert("keyframe_edit_keeps_duration", true);
+                        report.insert("duration_guidance_visible", true);
                         QFile out(work + "/gui-passed.json");
                         requireRife(out.open(QIODevice::WriteOnly), "report");
                         out.write(QJsonDocument(report).toJson());
@@ -331,7 +355,27 @@ void rifeSelfTest(MainWindow *window)
                         window->undoStack()->setClean();
                         window->setWindowModified(false);
                         dialog->close();
-                        QTimer::singleShot(0, window, [window]() { window->close(); });
+                        QTimer::singleShot(0, window, [window, work, ramped]() {
+                            try {
+                                requireRife(window->open(work + "/project.mlt", nullptr, false, true),
+                                            "reopen saved ramp project in actual UI");
+                                ramped(true);
+                                QFile file(work + "/gui-passed.json");
+                                requireRife(file.open(QIODevice::ReadOnly), "read report for reopen audit");
+                                auto report = QJsonDocument::fromJson(file.readAll()).object();
+                                file.close();
+                                report.insert("project_reopened", true);
+                                requireRife(file.open(QIODevice::WriteOnly), "record reopen audit");
+                                file.write(QJsonDocument(report).toJson());
+                                file.close();
+                                window->undoStack()->setClean();
+                                window->setWindowModified(false);
+                                window->close();
+                            } catch (const std::exception &e) {
+                                qCritical("RIFE REOPEN FAIL: %s", e.what());
+                                QCoreApplication::exit(1);
+                            }
+                        });
                     }
                 } catch (const std::exception &e) {
                     qCritical("RIFE SELFTEST FAIL: %s", e.what());

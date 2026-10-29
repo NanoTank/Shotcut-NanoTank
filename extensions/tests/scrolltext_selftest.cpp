@@ -14,6 +14,9 @@
 #include "models/multitrackmodel.h"
 #include "extensions/scrolltext/scrolltextproducerwidget.h"
 #include <QApplication>
+#include <QLabel>
+#include <QMimeData>
+#include <QClipboard>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QColorDialog>
@@ -114,6 +117,7 @@ static void editableProperties(MainWindow *window, ScrollTextProducerWidget *wid
     const auto path = qEnvironmentVariable("SCROLLTEXT_SELFTEST_HTML");
     QString error;
     const int oldCount = window->undoStack()->count();
+    qInfo("ScrollText HTML: importing accepted template");
     require(widget->importFile(path, &error), "HTML file import");
     require(window->undoStack()->count() == oldCount + 1, "HTML import is one atomic command");
     const QString imported = QString::fromUtf8(parent.get("scrolltext.html"));
@@ -175,6 +179,56 @@ static void editableProperties(MainWindow *window, ScrollTextProducerWidget *wid
     require(roundtrip.importFile(exported, &error), "reimport exported HTML");
     std::unique_ptr<Mlt::Producer> importedSource(roundtrip.newProducer(MLT.profile()));
     require(sourceImage(*importedSource) == sourceImage(parent), "HTML export/reimport preserves rendered formatting");
+    if (qEnvironmentVariableIsSet("SCROLLTEXT_SELFTEST_HTML_OPTIMIZATION")) {
+        qInfo("ScrollText HTML: testing import diagnostics and retained original");
+        auto *notice = widget->findChild<QLabel *>("scrolltextImportNotice");
+        auto *originalButton = widget->findChild<QPushButton *>("scrolltextExportOriginal");
+        require(notice && originalButton && originalButton->isEnabled(), "original HTML export UI");
+        require(!notice->text().contains("Hinweise zum letzten HTML-Import"), "supported HTML has no import warning");
+        QFile original(path); require(original.open(QIODevice::ReadOnly), "read original template");
+        const auto raw = original.readAll();
+        { QFile expected(path + ".expected-original.bin"); require(expected.open(QIODevice::WriteOnly)
+            && expected.write(raw) == raw.size(), "save expected original bytes for reopen"); }
+        const auto originalPath = path + ".original.html";
+        require(widget->exportOriginalFile(originalPath, &error), "export retained original HTML");
+        QFile saved(originalPath); require(saved.open(QIODevice::ReadOnly) && saved.readAll() == raw, "original source byte exact");
+        const auto current = QString::fromUtf8(parent.get("scrolltext.html"));
+        const QString lossesPath = path + ".losses.html";
+        const QByteArray losses = "<meta charset='windows-1252'><p style='font-size:24px;color:#ff8000;text-shadow:2px 3px black;letter-spacing:4px'>Gr\374\337e <mark>MARK</mark> <del>Alt</del> <ins>Neu</ins></p>";
+        { QFile file(lossesPath); require(file.open(QIODevice::WriteOnly) && file.write(losses) == losses.size(), "write encoded HTML"); }
+        require(widget->importFile(lossesPath, &error), "import Windows-1252 with semantic formatting");
+        qInfo("ScrollText HTML: Windows-1252 imported");
+        require(notice->text().contains("text-shadow") && !notice->text().contains("letter-spacing"), "concrete notices exclude preserved letter spacing");
+        require(QString::fromUtf8(parent.get("scrolltext.html")).contains("letter-spacing:4px"), "letter spacing retained in native source");
+        const auto spacedExport = lossesPath + ".export.html";
+        require(widget->exportFile(spacedExport, &error), "export letter spacing");
+        ScrollTextProducerWidget spacedRoundtrip(window);
+        require(spacedRoundtrip.importFile(spacedExport, &error), "reimport letter spacing");
+        std::unique_ptr<Mlt::Producer> spacedProducer(spacedRoundtrip.newProducer(MLT.profile()));
+        require(sourceImage(*spacedProducer) == sourceImage(parent), "letter spacing export/reimport pixel exact");
+        require(editor->toPlainText().contains("Grüße"), "declared non-UTF8 correctly decoded");
+        require(widget->exportOriginalFile(originalPath, &error), "export original non-UTF8");
+        { QFile file(originalPath); require(file.open(QIODevice::ReadOnly) && file.readAll() == losses, "original non-UTF8 byte exact"); }
+        require(QByteArray::fromBase64(parent.get("scrolltext.import.bytes")) == losses, "original bytes in producer");
+        window->undoStack()->undo();
+        require(QString::fromUtf8(parent.get("scrolltext.html")) == current
+                && QByteArray::fromBase64(parent.get("scrolltext.import.bytes")) == raw, "import undo restores HTML and provenance");
+        window->undoStack()->redo();
+        require(notice->text().contains("text-shadow") && QByteArray::fromBase64(parent.get("scrolltext.import.bytes")) == losses, "redo restores import report and original");
+        window->undoStack()->undo();
+        { QFile file(lossesPath); require(file.open(QIODevice::WriteOnly), "write invalid UTF8"); file.write("<meta charset='utf-8'><p>\xff</p>"); }
+        require(!widget->importFile(lossesPath, &error) && QString::fromUtf8(parent.get("scrolltext.html")) == current,
+                "invalid encoding rejected without text loss");
+        qInfo("ScrollText HTML: importing clipboard HTML");
+        auto *mime = new QMimeData; mime->setHtml("<p style='opacity:0.4'><mark>Paste Ω</mark></p>");
+        QApplication::clipboard()->setMimeData(mime);
+        editor->moveCursor(QTextCursor::End); editor->paste();
+        require(notice->text().contains("opacity") && editor->toPlainText().contains("Paste Ω"), "rich paste follows same import report path");
+        window->undoStack()->undo();
+        require(QString::fromUtf8(parent.get("scrolltext.html")) == current
+                && QByteArray::fromBase64(parent.get("scrolltext.import.bytes")) == raw, "paste undo restores full state");
+        qInfo("PASS: HTML loss notices/original bytes/encoding/semantic styles/paste/atomic undo-redo");
+    }
     const auto unchanged = editor->toHtml();
     require(!widget->importFile(path + ".missing", &error) && editor->toHtml() == unchanged,
             "failed import preserves document");
@@ -725,6 +779,13 @@ void scrolltextSelfTest(MainWindow *window)
                         require(html.contains("Serif") && html.contains("#ff8000")
                                 && info->producer->parent().get_double("scrolltext.speed") == 80,
                                 "reopened embedded HTML and speed without original file");
+                        if (qEnvironmentVariableIsSet("SCROLLTEXT_SELFTEST_HTML_OPTIMIZATION")) {
+                            QFile original(qEnvironmentVariable("SCROLLTEXT_SELFTEST_HTML") + ".expected-original.bin");
+                            require(!QString::fromUtf8(info->producer->parent().get("scrolltext.import.original")).isEmpty()
+                                    && original.open(QIODevice::ReadOnly)
+                                    && QByteArray::fromBase64(info->producer->parent().get("scrolltext.import.bytes")) == original.readAll(),
+                                    "reopened retained original after source deletion");
+                        }
                     }
                     if (qEnvironmentVariableIsSet("SCROLLTEXT_SELFTEST_SHADOW")) {
                         auto parent = info->producer->parent();

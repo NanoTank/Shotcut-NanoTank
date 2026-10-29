@@ -16,6 +16,7 @@ p.add_argument('--bundle', type=Path, required=True)
 p.add_argument('--gui-only',action='store_true',help='Check packaged Qt project without repeating full exports')
 p.add_argument('--fixture-from',type=Path,help='Reuse an existing synthetic fixture and immutable RIFE results')
 p.add_argument('--keep-for-review', action='store_true')
+p.add_argument('--acceptance', action='store_true', help='Current blend/HTML features and cross-extension undo')
 a = p.parse_args()
 bundle = a.bundle.resolve()
 w = Workspace('integration', 'combined', manual=a.keep_for_review)
@@ -31,6 +32,9 @@ else:
            '-c:v','libx264','-pix_fmt','yuv420p','-c:a','pcm_s16le','-ac','2',str(source)],check=True)
 appdata = work/'appdata';appdata.mkdir()
 (appdata/'shotcut.ini').write_text('[player]\nprofile=atsc_1080p_25\noldVideoOutput=true\n')
+if a.acceptance:
+    (appdata/'shotcut.ini').write_text('language=de\n[player]\nprofile=atsc_1080p_25\noldVideoOutput=true\n')
+    (work/'credits.html').write_text("<body style='font-family:DejaVu Sans;font-size:24px;color:white'><h1 align='center'>NanoTank Integration</h1><p align='center' style='letter-spacing:3px'>SpeedZoom – RIFE – ScrollText</p><p align='center'><mark>8× RIFE</mark> <del>Alt</del> <ins>Neu</ins></p><p align='center' style='color:#ff8000'><i>Grüße Ω &amp; Unicode</i></p></body>")
 env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
            SDL_AUDIODRIVER='dummy', NANOTANK_INTEGRATION_SELFTEST='1',
            NANOTANK_INTEGRATION_WORK=str(work), NANOTANK_INTEGRATION_SOURCE=str(source),
@@ -41,6 +45,7 @@ env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
            FREI0R_PATH=str(bundle/'lib/frei0r-1'),LADSPA_PATH=str(bundle/'lib/ladspa'))
 for name in ('RIFE_SELFTEST','SPEEDZOOM_SELFTEST','SCROLLTEXT_SELFTEST'):
     env.pop(name,None)
+if a.acceptance:env['NANOTANK_INTEGRATION_ACCEPTANCE']='1'
 with (work/'application.log').open('wb') as log:
     w.run([str(bundle/'bin/shotcut'),'--appdata',str(appdata),'--noupgrade'],env=env,
           stdin=subprocess.DEVNULL,stdout=log,stderr=log,check=True,timeout=300)

@@ -19,6 +19,7 @@ p.add_argument('--bundle',type=Path,default=root/'build/rife-phase3-review/bundl
 p.add_argument('--cache-from',type=Path,help='Seed immutable cache results via private hardlinks; never modify the original')
 p.add_argument('--gui-only',action='store_true',help='Run the Qt/worker/timeline checks without repeating MLT export audits')
 p.add_argument('--keep-for-review',action='store_true',help='Hold this test run until explicit manual approval')
+p.add_argument('--baseline-core',type=Path,help='Compare patched export to this unmodified core module')
 a=p.parse_args()
 workspace=Workspace('rife','gui',manual=a.keep_for_review)
 work=workspace.path
@@ -96,6 +97,38 @@ if not a.gui_only:
                                 Fraction(interpolation['output_fps']),interpolation['output_frames'])
     report['exports']=export_reports
     report['audio_modes_differ']=True
+    if a.baseline_core:
+        # Only the core module differs. Same actual saved GUI chain, source,
+        # decoder, audio, project profile and encode settings as the patched run.
+        repository=work/'baseline-repository';repository.mkdir()
+        for module in (bundle/'lib/mlt-7').glob('*.so'):
+            (repository/module.name).symlink_to(module)
+        (repository/'libmltcore.so').unlink()
+        (repository/'libmltcore.so').symlink_to(a.baseline_core.resolve())
+        baseline_env=dict(render_env,MLT_REPOSITORY=str(repository))
+        baseline=work/'baseline.mkv'
+        with (work/'baseline-export.log').open('wb') as log:
+            workspace.run([str(bundle/'bin/melt'),'-profile','atsc_1080p_25',
+                           str(work/'ramp-pitch0.mlt'),'-consumer',f'avformat:{baseline}',
+                           'vcodec=ffv1','acodec=pcm_s24le','pix_fmt=yuv422p',
+                           'progressive=1','top_field_first=0','real_time=-1','threads=1','f=matroska'],
+                          env=baseline_env,stdout=log,stderr=log,check=True,timeout=600)
+        audio=workspace.run(['ffmpeg','-v','error','-i',str(baseline),'-map','0:a:0',
+                             '-f','hash','-hash','sha256','-'],capture_output=True,check=True).stdout.decode().strip()
+        assert audio==audio_hashes[0], 'timing correction must preserve baseline decoded audio'
+        def hashes(path):
+            data=workspace.run(['ffmpeg','-v','error','-i',str(path),'-map','0:v:0',
+                                '-pix_fmt','yuv422p','-f','framehash','-hash','sha256','-'],
+                               capture_output=True,check=True).stdout.decode()
+            return [line.split(',')[-1].strip() for line in data.splitlines() if not line.startswith('#')]
+        before=hashes(baseline);after=hashes(work/'ramp-pitch0.mkv')
+        assert len(before)==len(after)==report['output_frames']
+        assert before[134]==before[135] and after[134]!=after[135], 'known duplicate must be fixed'
+        changed=[p for p in range(len(before)) if before[p]!=after[p]]
+        report['baseline_comparison']=dict(audio_identical=True,changed_frames=changed,
+                                           duplicate_134_135_fixed=True,
+                                           first_frame_identical=before[0]==after[0],
+                                           last_frame_identical=before[-1]==after[-1])
     (work/'gui-passed.json').write_text(json.dumps(report,indent=2)+'\n')
 (work/'gui-passed.json').write_text(json.dumps(report,indent=2)+'\n')
 workspace.success()

@@ -1,3 +1,74 @@
+# Technisch und visuell abgenommen; lokale Commitphase (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat den gemeinsamen Optimierungsstand ausdrücklich technisch und visuell
+abgenommen. Die sieben freigegebenen Gruppen werden lokal auf feature/nanotank-integration
+versioniert; dieser Dokumentationsstand gehört zu G7. Keine neue Produktfunktion.
+Nach G7 werden commitbezogener Bau, Schlussregression und Merge-Fähigkeit geprüft.
+Push, tatsächlicher Merge, Rebase und Release sind ausdrücklich nicht freigegeben.
+Bekannte Einschränkungen, insbesondere die alte Videoausgabe unter Linux und externe
+RIFE-Abhängigkeiten, bleiben wie dokumentiert bestehen.
+[Commitphase und Mergevorprüfung](docs/INTEGRATION-MERGE-PLAN.md).
+Ältere Abschnitte behalten ihre historischen Aussagen zur damals offenen Abnahme.
+
+---
+
+# Gemeinsame Integrationsabnahme: technischer Nachweis (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+AppImage wip-73c80aeb enthält die drei optimierten Erweiterungen und den verifizierten
+MLT-Core-Patch. Gemeinsames Mehrspurprojekt, reale Worker-/GUI-/Undo-/Cache-/Abbruch-
+Tests und vollständige1080p25/30/60- sowie4K-Ausschnittsexporte bestanden.
+Bekannte alte Videoausgabe weiterhin erforderlich; finale Sicht-/Hörfreigabe offen.
+Keine Produktfunktionen geändert, keine Git-Veröffentlichung oder produktive Installation.
+[Bericht, isolierter Start, Projektdateien und Exportgalerie](docs/INTEGRATION-ACCEPTANCE.md).
+Die folgenden Abschnitte beschreiben frühere Einzelstände.
+
+---
+
+# ScrollText: formatgetreuerer HTML-Import (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+CSS-Zeichenabstände px/pt bleiben beim Import/Editor/Export erhalten; del/ins/mark
+werden korrekt formatiert. Originalvorlage separat im Projekt, Originalexport,
+explizite Kodierungsprüfung einschließlich Windows-1252 und konkrete Importhinweise.
+Native, echte GUI- und vollständige Videoregressionen bestanden; finale Sichtabnahme
+steht aus. Renderer, Positionierungsworkflow und freigegebene Bewegungen erhalten.
+[Bestandsaufnahme, verbleibende Grenzen und Vergleichsexporte](docs/SCROLLTEXT-HTML-OPTIMIZATION.md).
+Frühere Stände folgen unverändert.
+
+---
+
+# SpeedZoom: einstellbare Überblendung (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Optional 0–20 Frames, standardmäßig 0 mit unverändertem bisherigen Renderpfad.
+Presets setzen auf 0 zurück, individuelle Änderungen werden Custom.
+Native und echte GUI-/Exportregressionen bestanden; endgültige visuelle Abnahme
+steht aus. RIFE-/MLT-Patch und vorhandener WIP unverändert erhalten.
+[Bedienung, technische Grenzen, Tests und Sichtvergleiche](docs/SPEEDZOOM-BLEND.md).
+Die folgenden Abschnitte beschreiben frühere Stände.
+
+---
+
+# RIFE: präzise MLT-Frameauswahl (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Der reguläre AppImage-Bauweg integriert nun einen verifizierten, separat gebauten
+MLT-Core-Patch für den belegten Rampen-Doppler und zusätzliche Frame-Sprünge.
+Keine Speed-/Interpolationsänderung oder neue Projektmigration. Ursprüngliche
+SDK-Laufzeit und Reviewreferenzen bleiben erhalten; SpeedZoom/ScrollText unverändert.
+[Ursache, Paketprüfung und bekannte Grenzen](docs/RIFE-QUALITY-PHASE-2.md),
+[Build und Patchpflege](mlt-patches/README.md). Keine Veröffentlichung erfolgt.
+Die folgenden Abschnitte dokumentieren die bisherigen Einzelstände.
+
+---
+
 # Gemeinsame ShotcutNanoTank-Integration (26.10.2026)
 
 Copyright (C) 2026 NanoTank.

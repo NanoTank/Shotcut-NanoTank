@@ -1,3 +1,177 @@
+# Commitphase G1–G7 und Mergevorprüfung (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat den technischen und visuellen Integrations-/Optimierungsstand ausdrücklich
+abgenommen und die sieben lokalen Commits freigegeben. G1–G6 sind separat erstellt:
+b67b307 Speicherpflege, 4643b4f RIFE-Dauerhinweis, e7c009c MLT-Core/Bauweg,
+e34e1a7 SpeedZoom, 7c23528 ScrollText, f334de8 Regressionen. G7 ist dieser
+Dokumentationsstand. Arbeitsdateien der Funktionen/Tests bleiben bytegleich zur Abnahme;
+scrolltext_e2e.py wurde ausschließlich im Index zwischen G1 und G6 aufgeteilt.
+Fetch origin bestätigt main8c5c252 und unveränderten entfernten Feature-HEAD5d523043;
+keine unerwarteten Remote-Änderungen. Lokaler main bleibt unverändert und veraltet.
+Nach G7 folgen neuer commitbezogener Build, Schlussregression und konfliktfreie
+Merge-Vorprüfung ohne Branchänderung; Ergebnisse zentral und im Abschlussbericht.
+Bekannte Linux-/Legacy-Videoausgabe-, HTML- und RIFE-Grenzen bleiben akzeptiert.
+Kein Push, kein tatsächlicher Merge, kein Rebase, kein Release; Produktinstallation
+und vorhandene Referenz-/Reviewbestände bleiben unverändert.
+[Umsetzung, Gruppen, Voraussetzungen und geplanter Merge](extensions/docs/INTEGRATION-MERGE-PLAN.md).
+Die folgenden Statusangaben dokumentieren frühere Phasen und Freigabestände.
+
+---
+
+# Mergevorbereitung: Plan und abschließende Regression (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Sieben logische Commit-Gruppen, vollständige Dateizuordnung und Mergeablauf
+vorbereitet; einschließlich Plan 51 WIP-Pfade. Früheren Speicherpflege-WIP separat
+zugeordnet, geteilten ScrollText-Testtreiber hunkweise vorgesehen. GitHub-main
+lesend als 8c5c252 verifiziert; der lokale main ist 15 Commits älter. Feature-HEAD
+5d523043 liegt zwölf vorhandene Commits vor der tatsächlichen GitHub-main.
+Index unverändert leer, keine Commits/Pushes/Merges/Releases oder Produktänderungen.
+Neue Schlussregression: native11/11, Storage5/5, Cleanup14/14, Paket-Core204/205,
+SpeedZoom-/ScrollText-GUI, nativer HTML-Test und gemeinsamer8×-RIFE-GUI-Lauf bestanden.
+Vorhandene vollständige HD-/4K-Master per Hash unverändert bestätigt.
+Bekannte Backend-/HTML-/RIFE-/Plattformgrenzen und finale Sicht-/Hörabnahme bleiben
+offen bzw. dokumentiert. Einige lokale Reviewtests benötigen ignorierte Fixtures;
+das ist keine automatische vollständige CI-Abdeckung. Aktuelle Git-Freigabe offen.
+[Commit-Gruppen, sämtliche Dateien, Prüfbelege und Mergeplan](extensions/docs/INTEGRATION-MERGE-PLAN.md).
+Frühere Statusabschnitte folgen unverändert.
+
+---
+
+# Gemeinsame AppImage-Integrationsprüfung bestanden (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+feature/nanotank-integration / HEAD5d523043, kein Commit. Gemeinsame AppImage
+wip-73c80aeb gebaut und am tatsächlichen Paket geprüft: alle drei Erweiterungen,
+Core-Patch, frischer Core-Neubau/negative Guards, echte 8×-Worker/Cache/Abbruch,
+erweiterungsübergreifendes Undo/Redo, deutsche GUI, zwei Projekt-Speicher-/Laderunden.
+1080p25/30/60 vollständig (643/771/1542 Frames) und 4K25-Ausschnitt150 Frames bestanden;
+Audio-only-Mix identisch, Reexport nach GUI-Laden bild-/audiosamplegleich.
+Bekannter Fall134/135→204/205 direkt im Paket bestätigt, exakte Seekingmatrix korrekt.
+Desktopvorschau mit alter Videoausgabe sichtbar; bekannte neue Ausgabe bleibt einfarbig.
+Nur QA-Treiber/Testhooks/Dokumentation verändert, sämtlichen vorherigen WIP erhalten.
+Technisch Merge-prüfbereit unter den dokumentierten Linux-/Legacy-Ausgabegrenzen;
+finale Sicht-/Hörabnahme und ausdrückliche Git-Freigabe durch NanoTank stehen aus.
+Keine produktiven Änderungen, Commits, Pushes, Merges oder Releases.
+[Buildidentifikation, Belege, Projekt, Exporte und Empfehlung](extensions/docs/INTEGRATION-ACCEPTANCE.md).
+Vorherige Abschnitte bleiben historische Stände.
+
+---
+
+# ScrollText: HTML-Import zur Sichtabnahme optimiert (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Auf feature/nanotank-integration, vorhandenen WIP erhalten. Echte Verluste bei
+CSS-Zeichenabständen (px/pt) und del/ins/mark behoben; Originalvorlage samt Bytes
+undo-fähig im Projekt erhalten und separat exportierbar. Deklarierte Kodierungen
+geprüft, Windows-1252 ergänzt, ungültige Eingaben ersetzen keinen bestehenden Text.
+Konkrete nicht modale Importhinweise statt pauschaler Verlustwarnung.
+SDK/native11/11, neue HTML-/FPS-/Seek-/Trim-/XML-Tests, echte GUI/Paste/Undo/Reopen,
+120s/3000-Frame-Regression und vollständige Vergleichsexporte bestanden.
+Abgenommene Referenz bild-/audiogleich; SpeedZoom, RIFE und MLT-Patch unverändert.
+Galerie und endgültige visuelle Abnahme offen. Keine produktiven Änderungen,
+Commits, Pushes, Merges oder Releases. Folgende Abschnitte sind historisch.
+[Bestandsaufnahme, Grenzen, Tests und Beispiele](extensions/docs/SCROLLTEXT-HTML-OPTIMIZATION.md).
+
+---
+
+# SpeedZoom: optionale Überblendung zur Sichtabnahme (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Neuer Parameter Überblendung 0–20 Projektframes, Standard 0. Alter Renderpfad bei
+0 unverändert; unabhängig gewarpte Quellen mit Smoothstep-/Alpha-Mischung.
+Presets behalten ihre Werte und setzen Blend auf 0; Änderungen führen zu Custom.
+SDK/native 11/11 plus 1391 neue Bildfälle, FPS-/Switch-Matrix und echte Qt-/
+Undo-/Reopen-/JobQueue-Tests bestanden. 28 Nullblend-Exporte bildbytegleich zur
+alten Modulreferenz; 20 konkrete Vergleichsvideos zur endgültigen Sichtabnahme.
+Vorläufige Empfehlung 5 Frames, für knackige Extreme-Wechsel 3; 8/12 zeigen mehr
+überlagerte Konturen. Bestehende RGB-Vorschau/YUV-Export-Farbabweichung dokumentiert.
+RIFE-/ScrollText-/MLT-Patch und gesamter vorheriger WIP erhalten. Kein Commit,
+Push, Merge, Release oder produktiver Eingriff. Frühere Abschnitte sind historisch.
+[Entscheidungen, Testbelege und Vergleichsexporte](extensions/docs/SPEEDZOOM-BLEND.md).
+
+---
+
+# RIFE Qualitätsphase 2: MLT-Rundungsfehler korrigiert (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/nanotank-integration` / `5d52304`, vorhandenen WIP erhalten.
+Versionierter MLT7.41-Core-Patch: kompensierte Integration in Projektframes,
+rationale Profilraten, getrennter Restvergleich an Framegrenzen, konsistenter
+Frame-Snapshot und Invalidierung bei Trim-/Längenänderung. Keine Epsilon-
+Zuschläge, Bildlöschung oder Speed-/RIFE-Qualitätsänderung. Originaldoppler
+134/135 behoben; auch zusätzliche Sprünge wie90→92 statt91→92 korrigiert.
+Unveränderte Pfade ohne Speed-Mapping geprüft; SpeedZoom/ScrollText unverändert.
+
+Exakte FPS-/Rampen-/Grenzwert-/Seek-/Trim-Matrix einschließlich24k/1001 und30k/1001,
+zusätzliche Faktoren2/4/16, statische Bilder, native11/11, echter Qt-/Worker-/
+Undo-/Reopen-/Cache-/Abbruchtest und beide vollständigen643-Frame-Pitchexporte
+bestanden. Tatsächliche neue AppImage zusätzlich extrahiert und geprüft:
+Ausgabe134/135 entspricht Quell204/205; beide Pitch-Audios zum alten Core
+samplegleich. Alter Referenzcachehash bestätigt, alte Reviewpakete erhalten.
+
+SDK/Paketbau führt nun reproduzierbar nur das eigene gepatchte Core-Modul mit;
+offizielles Framework und gemeinsame portable Laufzeit unverändert. Linux x86_64
+mit64 Long-double-Mantissenbits qualifiziert. Andere Ziele/Upstream-Review offen.
+Im geprüften Rampenfall488 korrigierte Bilder; Anfang/Ende/Dauer unverändert.
+Keine Migration, kein neuer automatischer Keyframe-Dauerabgleich.
+[Patch, Belege, Paketpfad und Pflegegrenzen](extensions/docs/RIFE-QUALITY-PHASE-2.md).
+Keine produktive Installation, Commits, Pushes, Merges oder Releases verändert.
+Keine neue manuelle Sicht-/Hörabnahme. Folgende Berichte sind historisch.
+
+---
+
+# RIFE Qualitätsphase 1: Ursachen belegt, Dauerhinweis ergänzt (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/nanotank-integration` vorhandenen WIP vollständig erhalten.
+Originaler643-Frame-Doppler frisch reproduziert: Ausgabe134/135 zeigt beide
+Quellframe204; RIFE-Nachbarbilder selbst verschieden. Ursache MLT7.41:
+double-Zeitintegration plus floor an204,99999999999997, mitten im Plateau.
+78 begrenzte Zeitabbildungs-/FPS-/Rampen-/Seek-/Static-Diagnosen bestanden;
+kein Rendererworkaround oder Qualitätswechsel, Fehler ausdrücklich weiter offen.
+Spätere Keyframeänderungen verändern Quellabdeckung, aber keine Playlistlänge.
+Keine automatische Timeline-Anpassung ohne klare Trim-/Kollisions-/Undo-Semantik.
+Einziger Produktcodeeingriff: dauerhafter RIFE-Dialoghinweis zur einmaligen
+Dauerplanung und erneuten Planung am Originalausschnitt mit Cachewiederverwendung.
+SDK-Build, native11/11 und aktueller echter Qt-/8×-Worker-/643-Frame-Pitchexporttest
+einschließlich Undo/Cache/Abbruch bestanden. Alte Referenzen und produktive
+Installation unverändert. Kein Commit/Push/Merge/Release, keine neue AppImage.
+[Ursachen, tatsächlich ausgeführte Tests und offene Grenzen](extensions/docs/RIFE-QUALITY-PHASE-1.md).
+Die folgenden Berichte sind historische Nachweise.
+
+---
+
+# Speicherbestand konsolidiert (26.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Projektordner von25,21 auf18,56GiB verkleinert. Netto6,66GiB Artefaktblöcke
+freigegeben, einschließlich Abzug neu angelegter Symlinkblöcke; neue Auditbelege
+separat berücksichtigt. Alte Runtime-Kopien auf gemeinsamen gepinnten Bestand
+verwiesen, reproduzierbare Altobjekte und verifizierten Paketbaum entfernt.
+Aktuelle Integrations-AppImage, Launcher, gemeinsames Projekt/Medien, alle
+RIFE-Ergebnisse, Modelle, Referenzen und ältere Reviewprogramme erhalten.
+
+Ein gemeinsamer portabler SDK-/Installationsbestand für alle Build-Einstiege;
+Paketbäume und direkte Fließtext-Testläufe standardmäßig zentral verwaltet.
+Speicher-Schutztests5/5, Cleanup14/14 und kurzer Qt-/Export-/Cleanup-Test bestanden.
+Unveränderte AppImage nach Bereinigung über Review-Launcher mit gemeinsamem
+Projekt gestartet; Medien und Audio-Consumer geprüft. Keine vollständige Matrix.
+[Exakte Bilanz, erhaltene Bestände und dauerhafte Maßnahmen](extensions/docs/STORAGE-MAINTENANCE.md).
+Manuelle Integrationsabnahme weiterhin offen. Keine Produktcodeänderungen,
+kein Commit/Push/Merge/Release/Force-Push. Die folgenden Berichte sind historisch.
+
+---
+
 # Gemeinsame Integration aller drei Erweiterungen (26.10.2026)
 
 Copyright (C) 2026 NanoTank.

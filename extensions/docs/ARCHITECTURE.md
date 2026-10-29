@@ -1,3 +1,91 @@
+# Abgenommener Integrationsstand wird getrennt versioniert (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Keine Architektur- oder Rendereränderung in der Commitphase. Technische und visuelle
+Abnahme durch NanoTank liegt vor. Die freigegebenen Gruppen trennen Speicher-Tests,
+RIFE-Hinweis, atomaren MLT-Patch/Bauweg, SpeedZoom, ScrollText, Regressionen und Doku.
+Patch, gepinnter Builder, SDK-, Repository- und Paketprüfung sind gemeinsam in G3;
+alle benötigten Patch-/Rezeptdateien sind damit versioniert. Externe gepinnte
+SDK-/Quellarchive werden weiterhin über das bestehende Lockfile bezogen.
+Lokale Reviewtests und ihre ignorierten Fixture-Voraussetzungen bleiben dokumentiert;
+keine vollständige GPU-/Desktop-CI-Abdeckung oder Bitreproduzierbarkeit behauptet.
+[Commitphase und Mergevorprüfung](INTEGRATION-MERGE-PLAN.md). Ältere Stände folgen.
+
+---
+
+# Gemeinsame AppImage: Integration qualifiziert (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Keine neue Produktarchitektur. Bestehende SDK-/Installations-/Paketpipeline enthält
+verifiziertes Core-Overlay, natives SpeedZoom-/ScrollText-Modul und RIFE-UI/Worker.
+Neuer frischer Core-Bau und negative Manifest-/Modulprüfungen bestätigen die Patchbindung;
+kein bitidentischer Neubau unter verschiedenen absoluten Buildpfaden behauptet.
+Gemeinsamer Test benutzt echte native Rampen, teilweise darin eingebettete SpeedZoom-
+Übergänge, transparenten vertikalen HTML-Text und mehrere Audiospuren.
+Nur QA-Testhooks/Treiber ergänzt. Native11/11, Paketframe204/205, Seeking, Desktop-
+Legacy-Ausgabe und alle angeforderten Ausgaberastern technisch bestanden.
+[Artefaktidentifikation, Plattform-/Backendgrenzen und Belege](INTEGRATION-ACCEPTANCE.md).
+Vorherige Architekturstände folgen unverändert.
+
+---
+
+# ScrollText: begrenzte HTML-Importoptimierung (29.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Renderer/Quellzeit/Loop/Schatten bleiben unverändert. Neuer Importhelfer ergänzt
+HTML-Semantik, explizite Kodierungsprüfung und diagnostische Qt-Selektorproben.
+Öffentliche QTextDocument-APIs erhalten absolute Zeichenabstände über temporär
+markierte Textläufe beim Export; ohne solche Läufe bleibt toHtml() unverändert.
+scrolltext.import.original und scrolltext.import.bytes ergänzen den bestehenden
+undo-fähigen State; der Renderer benutzt weiterhin ausschließlich scrolltext.html.
+Projekt hält die Originalvorlage ohne Ressourcenladen. Keine Browserengine und
+keine neue Positionierungs-/Timeline-Architektur. RIFE/SpeedZoom/Core-Patch erhalten.
+[Entscheidungen, Belege und Diagnosegrenzen](SCROLLTEXT-HTML-OPTIMIZATION.md).
+Historische Architekturstände folgen.
+
+---
+
+# SpeedZoom: optionale Zwei-Quellen-Mischung (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+`warp_blend_frames` ergänzt den bestehenden Übergangszustand, Default 0, UI 0–20.
+Nur innerhalb des Blendfensters besitzt der verzögerte Bildcallback zusätzlich
+eine Referenz auf den Partnerframe. Beide aktuellen Quellen durchlaufen separat
+den unveränderten Warp-Kernel, mit am Wechselmaximum begrenzter Gegenphase.
+Smoothstep-Gewichte und premultiplizierte Alpha-Mischung, keine Zeitumrechnung.
+Bei 0 und außerhalb des Fensters bleibt der bisherige Ein-Quellen-Callback aktiv.
+Kurze Fenster werden unter Erhalt reiner Endframes verkürzt. Bestehende
+Undo-/Projekt-/Exportarchitektur bleibt erhalten; keine RIFE-/Core-Änderung.
+[Details, Regressionen und Grenzen](SPEEDZOOM-BLEND.md). Frühere Abschnitte folgen.
+
+---
+
+# Numerischer MLT-Core-Patch im SDK-Paketbau (28.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Ein versionierter Patch auf gepinnter MLT7.41-Quelle verbessert timeremap-
+speed_map-Integration und gemeinsame Frameindexauswahl, ohne neue Services,
+Projektproperties oder RIFE-/Timeline-Architektur. Framezeit wird kompensiert in
+Projektframes integriert und mit rationalen Profilraten samt getrenntem Rest
+klassifiziert. Pro-Frame-Snapshot enthält den einmal bestimmten Quellframeindex.
+Die vier Frameverbraucher verwenden denselben Index; Domainänderungen setzen
+die Integration zurück. Strikte FP-Optionen nur für link_timeremap.c.
+
+mlt_overlay.py baut im gepinnten SDK einen eigenen verifizierten Core-Modulcache;
+das offizielle Framework und der gemeinsame Runtimebestand bleiben unverändert.
+sdk-build.sh nutzt das Overlay im lokalen Repository/Installationsbaum, der
+Paketbau prüft Modul-/Quell-/Patch-/Rezeptfingerabdrücke und protokolliert sie.
+Nur Linux x86_64 mit64 Long-double-Mantissenbits qualifiziert.
+[Begründung, konkrete Tests und Auswirkungen](RIFE-QUALITY-PHASE-2.md).
+Die folgenden Abschnitte dokumentieren die bisherigen Architekturstände.
+
+---
+
 # Gemeinsame ShotcutNanoTank-Integration (26.10.2026)
 
 Copyright (C) 2026 NanoTank.

@@ -11,6 +11,7 @@ import subprocess
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
 from workspace import Workspace
+from mlt_overlay import verified_install
 root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--appdir',type=Path,help='Explicit fresh packaging directory; otherwise use central automatic cleanup')
@@ -18,6 +19,7 @@ parser.add_argument('--keep-for-review',action='store_true',help='Retain the reg
 parser.add_argument('--install',type=Path,default=root/'build/integration-install')
 parser.add_argument('--output-dir',type=Path,default=root/'out')
 args=parser.parse_args()
+mlt_overlay=verified_install(args.install.resolve())
 subprocess.run(['python3',str(root/'extensions/build/prepare-appimage.py')],check=True)
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True))
@@ -58,6 +60,7 @@ desktop=(root/'packaging/linux/org.shotcut.Shotcut.desktop').read_text()
 desktop=desktop.replace('Name=Shotcut','Name=Shotcut NanoTank').replace('Icon=org.shotcut.Shotcut','Icon=org.nanotank.Shotcut')
 (appdir/'org.nanotank.Shotcut.desktop').write_text(desktop)
 manifest={'repository':'NanoTank/shotcut','commit':commit,'dirty':dirty,'source_sha256':source_sha,
+          'mlt_overlay':mlt_overlay,
           'dependencies':json.loads((root/'extensions/build/appimage.lock.json').read_text()),
           'runtime_sources':(bundle/'versions').read_text().splitlines()}
 (bundle/'nanotank-build.json').write_text(json.dumps(manifest,indent=2)+'\n')

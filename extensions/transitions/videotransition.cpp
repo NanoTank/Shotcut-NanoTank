@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "extensions/transitions/videotransition.h"
 #include "extensions/mlt/speedzoom/warp_v2.h"
+#include "extensions/mlt/speedzoom/speedzoom_blend.h"
 #include <MltField.h>
 #include <MltService.h>
 #include <MltTractor.h>
@@ -54,6 +55,9 @@ State readState(Mlt::Producer &producer)
             state.properties[QStringLiteral("warp_%1").arg(warp_parameters[i].key)]
                 = QString::number(snapshot.values[i], 'g', 15);
         state.properties["warp_edge"] = snapshot.mirror ? "mirror" : "clamp";
+        state.properties[SPEEDZOOM_BLEND_PROPERTY] = QString::number(speedzoom_blend_read(properties));
+        if (speedzoom_blend_read(properties))
+            state.properties["warp_preset"] = "custom";
     }
     return state;
 }

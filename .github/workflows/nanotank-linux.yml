@@ -45,6 +45,9 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
+          # ScrollText also invokes ffmpeg/ffprobe by name; use the verified bundle.
+          export PATH="$PWD/build/package-test/squashfs-root/usr/bin:$PATH"
+          command -v ffmpeg ffprobe
           build/package-test/squashfs-root/usr/bin/ffmpeg -version | tee build/package-ffmpeg.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --review 2>&1 | tee build/package-render-test.log
           python3 extensions/tests/application.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-application-test.log

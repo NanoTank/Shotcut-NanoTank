@@ -112,3 +112,39 @@ Vorhandene Reviewbestände/Quellmedien bleiben unverändert.
 GitHub-CI wird nach dem Push separat geprüft; dieser Ergebnisnachtrag verändert
 nur Dokumentation. Bekannte Legacy-Videoausgabe-/HTML-/RIFE- und lokale
 Fixture-Einschränkungen bleiben bestehen. Keine Merge-/Releasefreigabe.
+
+
+## Erster GitHub-Nachlauf und bislang verdeckte CI-Voraussetzung
+
+Nach Push von d50ba23 bestehen beide Format- und beide Linux-Buildläufe. Im
+[AppImage-Lauf 40956950336](https://github.com/NanoTank/shotcut/actions/runs/40956950336)
+bestehen nun frischer Download, Hashprüfung, SDK-/Paketbau, Extraktion,
+23 Oracleexporte (Fehler0) und echte Qt-/JobQueue-Tests. Danach scheitert der
+ScrollText-Untertreiber bereits beim Start; sein separates driver.log war wegen
+des ebenfalls fehlgeschlagenen Diagnoseuploads nicht abrufbar. Kein Nachweis
+einer Rendererregression.
+
+Der Untertreiber verwendet ffmpeg/ffprobe als Hostkommandos. Der Workflow hatte
+nur den direkten Paket-FFmpeg-Pfad verwendet und diese Kommandos nicht für den
+Untertreiber bereitgestellt. Das Runner-Softwareinventar Ubuntu24/20261025.353
+weist FFmpeg ebenfalls nicht als vorinstalliertes Werkzeug aus. Fehlendes
+ffmpeg wurde lokal exakt reproduziert (FileNotFoundError); derselbe unveränderte
+ScrollText-Phase1B-/Qt-/Exporttest besteht mit den bereits verifizierten
+Paketwerkzeugen im PATH. Bericht:
+`test-work/reports/018498ce155946a69ade6811681d0373/`.
+
+Der Workflow setzt deshalb ausschließlich im Testschritt den Paket-Werkzeugpfad
+vor den Host-PATH und protokolliert beide Auflösungen. Kein weiterer Download,
+keine andere Interpolations-/Renderqualität und keine geänderte Testassertion.
+Der Wrapper gibt bei einem Fehler driver.log direkt auf stderr aus und löst den
+Fehler weiterhin aus. Der nächste CI-Nachlauf prüft die konkrete Runnerumgebung.
+
+Zusätzlich meldet GitHub beim Diagnoseupload **Artifact storage quota has been
+hit**. Reine Inventur: 44 vorhandene Artefakte, zusammen 4.495.840.397 Bytes,
+ausschließlich gelesen, nichts gelöscht:
+`test-work/reports/085475300468426989e46e5d89ab169b/artifact-inventory.json`.
+Kein Artefakt des fehlgeschlagenen neuen Laufs wurde gespeichert. Kontingent oder
+explizit freigegebene Artefaktbereinigung müssen separat geklärt werden. Uploads
+werden nicht übersprungen, Fehler nicht mit continue-on-error verborgen und
+bestehende Artefakte nicht ohne Freigabe gelöscht. Auch nach erfolgreichen Tests
+kann deshalb der Workflow bis zur Freigabe von Speicher noch rot bleiben.

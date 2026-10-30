@@ -1,3 +1,30 @@
+# Cleanup-Diagnose: Darstellung getrennt von Analyse
+
+Copyright (C) 2026 NanoTank.
+
+`cleanupreport.h` erzeugt aus konstanten Diagnosewerten kompakte Zusammenfassung
+und lesbare Detailansicht. Der Detailschalter ersetzt die Ansicht innerhalb des
+bestehenden Bereichs; Rohbericht wird separat auf Wunsch geöffnet. Zwischenablage
+und Dateiexport verwenden das vollständige aktuelle JSON. Analysebedingungen,
+Rohdaten und AspectRepair bleiben erhalten. [Prüfbelege](CLEANUP-DIAGNOSIS-UI.md).
+
+---
+
+# NanoTank Cleanup – neue Benutzerwerkstatt (30.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+`extensions/cleanup/` integriert Qt-Dialog und eigenständige FFprobe-/FFmpeg-
+Analyseprozesse. Projektkorrektur nutzt vorhandene MLT-SAR-Eigenschaften und
+Timeline::UpdateCommand. Interne Cache-/Testbereinigung bleibt unabhängig.
+Analyse, Reparaturplan, Ergebnisvariante und skalierbare Vergleichsvorschau
+sind getrennte Verantwortlichkeiten. Experimenteller manueller Modus und
+Originalframe-/PTS-Zuordnung sind verbindliche Voraussetzungen späterer
+FrameRepair-Implementierung. Keine Vorschauproxies als Analysedaten.
+[Vertrag, Risiken, 4K/8K-Vorschau und Phasengrenzen](CLEANUP-PHASE-1.md).
+
+---
+
 # Abgenommener Integrationsstand wird getrennt versioniert (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

@@ -50,6 +50,7 @@
 #include "docks/subtitlesdock.h"
 #include "docks/timelinedock.h"
 #ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/cleanup/cleanupdialog.h"
 #include "extensions/rife/rifedialog.h"
 #include "extensions/transitions/videotransition.h"
 #endif
@@ -2776,6 +2777,12 @@ void MainWindow::setupActions()
     QAction *action;
 #ifdef SHOTCUT_OWN_EXTENSIONS
     auto tools = menuBar()->addMenu(tr("Werkzeuge"));
+    action = tools->addAction(tr("NanoTank Cleanup…"));
+    action->setObjectName("nanotankCleanupAction");
+    Actions.add("nanotankCleanupAction", action, tr("Werkzeuge"));
+    connect(action, &QAction::triggered, this, [this]() {
+        Extensions::CleanupDialog::openForSelection(this);
+    });
     action = tools->addAction(tr("NanoTank RIFE Interpolator…"));
     action->setObjectName("nanotankRifeAction");
     Actions.add("nanotankRifeAction", action, tr("Werkzeuge"));

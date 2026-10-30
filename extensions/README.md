@@ -1,3 +1,37 @@
+# NanoTank Cleanup – Diagnoseoberfläche zur manuellen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat Analyse und projektinternes AspectRepair der ersten Phase manuell
+bestätigt. Jetzt ausschließlich Diagnoseansicht überarbeitet: kompakte deutsche
+Zusammenfassung, sichtbarer Detailschalter im gleichen Fensterbereich,
+separate vollständige Rohansicht und vollständiges JSON-Kopieren. Analyse und
+Reparatur unverändert: neun Diagnosefälle wie zuvor, acht Exporte bild-/audiogleich.
+Neue Qt-Prüfungen, native11/11, Schutz14/14 und gemeinsame GUI-Regression bestanden.
+[Prüfbelege und isolierter Start](docs/CLEANUP-DIAGNOSIS-UI.md).
+Bestehender Featurebranch, kein Commit/Push/Merge/Release. Jetzt wieder zur
+manuellen Abnahme stoppen. Frühere Statusabschnitte folgen unverändert.
+
+---
+
+# NanoTank Cleanup – Phase 1 im isolierten Prüfstand (30.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+Neue native Werkstatt auf `feature/nanotank-cleanup`, Basis main/origin/main
+798552b. Originalanalyse, asynchrone Zeitstempeldiagnose und projektinternes
+AspectRepair mit 4:3/16:9/21:9/frei, Bildvergleich und Undo/Redo.
+Experimenteller manueller FrameRepair-Modus und 4K-/8K-Variantenvorschau sind
+verbindlich entworfen, in dieser Phase nicht implementiert. Keine Frame-Löschung,
+kein freigegebenes Datei-Remuxing und keine Änderung produktiver Einstellungen.
+[Architektur, Risiken, Prüfbelege und Abnahme](docs/CLEANUP-PHASE-1.md).
+Paketprüfung bestanden: acht Anamorphiefälle plus H.264/MP4-Widerspruch,
+native11/11, interneCleanup14/14 und gemeinsame GUI-Regression.
+Jetzt zur manuellen Abnahme stoppen. Kein Commit, Push, Merge oder Release.
+Die folgenden Statusabschnitte sind historische Stände.
+
+---
+
 # Technisch und visuell abgenommen; lokale Commitphase (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

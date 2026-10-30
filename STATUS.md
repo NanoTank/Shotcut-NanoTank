@@ -1,3 +1,34 @@
+# NanoTank Cleanup Phase 2A vorläufig abgenommen und lokal gesichert
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat Phase 2A nach 21 erfolgreichen FrameRepair-Fällen, vollständigen
+Bild-/Tonreferenzprüfungen und Sichtung der Galerie vorläufig abgenommen und
+den lokalen Sicherungscommit ausdrücklich beauftragt. Dieser Commit erhält den
+vollständigen Phase-2A- und Galerie-Dokumentationsstand vor Beginn von Phase 2B.
+Kein Push, Merge oder Release; main und master unverändert.
+
+---
+
+# NanoTank Cleanup Phase 2A – FrameRepair im Paketprüfstand
+
+Copyright (C) 2026 NanoTank.
+
+Abgenommenen Phase-1-Stand vollständig als 9b295f4 lokal gesichert. Anschließend
+FrameRepair-Tab mit vollständigen Originalframe-Hashes, Bewegungs-/Zeitprüfung,
+eng qualifizierter Kadenzreparatur und explizit experimentellem manuellen Raster.
+Separate verlustfreie Ausgabe mit vollständiger Bild-/Ton-/Zeitnachprüfung,
+Frame-Zuordnung und vorgerendertem Testbereich. Keine Projektänderung durch
+FrameRepair und kein Eingriff in produktive Installation oder Originale.
+[Vertrag, Grenzen und Testnachweise](extensions/docs/CLEANUP-PHASE-2A.md).
+Paketprüfung bestanden: 21 FrameRepair-Fälle, tatsächliche Qt-Reparatur/Abbruch,
+Phase-1-Rohberichte unverändert und acht Exporte bild-/audiogleich; native11/11,
+Schutz14/14 und gemeinsame Erweiterungs-GUI. Jetzt zur manuellen Abnahme stoppen.
+Isolierter Start: python3 extensions/build/run-cleanup-review.py --phase2a.
+Kein Push, Merge oder Release. Phase-2A-Arbeitsstand noch nicht committed.
+
+---
+
 # NanoTank Cleanup Phase 1 manuell abgenommen
 
 Copyright (C) 2026 NanoTank.

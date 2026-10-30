@@ -202,7 +202,7 @@ void cleanupSelfTest(MainWindow *window)
             report.close();
             window->undoStack()->setClean();
             window->setWindowModified(false);
-            QCoreApplication::exit(0);
+            window->close();
         } catch (const std::exception &error) {
             qCritical("Cleanup selftest: %s", error.what());
             QCoreApplication::exit(2);

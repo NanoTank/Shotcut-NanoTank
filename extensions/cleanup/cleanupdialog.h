@@ -18,6 +18,7 @@ class QStackedWidget;
 void cleanupSelfTest(MainWindow *window);
 #endif
 namespace Extensions {
+class FrameRepairWidget;
 class CleanupDialog : public QDialog
 {
     Q_OBJECT
@@ -41,7 +42,9 @@ private:
     void apply();
     double targetDar() const;
     void showReport();
+    QJsonObject completeReport() const;
     void analyzeTimestamps();
+    FrameRepairWidget *m_frameRepair;
     MainWindow *m_window;
     Mlt::Producer m_project;
     QString m_source, m_snapshot, m_state;
@@ -53,7 +56,7 @@ private:
     double m_previous = 0, m_minDelta = 0, m_maxDelta = 0, m_duration = 0;
     bool m_havePrevious = false, m_complete = false, m_cancelled = false;
     QByteArray m_output, m_pending, m_error;
-    QJsonObject m_report;
+    QJsonObject m_report, m_frameReport;
     QProcess m_process;
     QTemporaryDir m_temp;
     QPlainTextEdit *m_text, *m_details;

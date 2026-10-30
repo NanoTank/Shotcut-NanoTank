@@ -1,3 +1,19 @@
+# NanoTank Cleanup FrameRepair (Phase 2A)
+
+Copyright (C) 2026 NanoTank.
+
+Phase 1 manuell abgenommen und lokal in 9b295f4 gesichert. Neuer FrameRepair-Tab
+im selben Cleanup-Fenster: Originalanalyse, konservative regelmäßige Kadenzen,
+separate geprüfte FFV1/Matroska-Ausgabe mit unverändertem PCM-Audio und explizitem
+Frameplan, vorgerenderter kurzer Vergleich und bewusstes experimentelles Raster.
+AAC/VFR/Mischmuster zunächst Diagnose. Original und Projekt unverändert.
+[Architektur, Grenzen und tatsächliche Prüfbelege](docs/CLEANUP-PHASE-2A.md).
+Paketprüfung bestanden (21 FrameRepair-Fälle und bestehende Regressionen).
+Start: python3 extensions/build/run-cleanup-review.py --phase2a.
+Jetzt zur manuellen Phase-2A-Abnahme stoppen; kein Push, Merge oder Release.
+
+---
+
 # NanoTank Cleanup – Diagnoseoberfläche zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

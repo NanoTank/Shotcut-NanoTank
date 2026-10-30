@@ -44,8 +44,13 @@ static void click(QWidget *widget, QPoint p = {})
     QCoreApplication::sendEvent(widget, &up);
 }
 extern void cleanupSelfTest(MainWindow *window);
+extern void frameRepairSelfTest(MainWindow *window);
 void integrationSelfTest(MainWindow *window)
 {
+    if (qEnvironmentVariableIsSet("NANOTANK_FRAMEREPAIR_SELFTEST")) {
+        frameRepairSelfTest(window);
+        return;
+    }
     if (qEnvironmentVariableIsSet("NANOTANK_CLEANUP_SELFTEST")) {
         cleanupSelfTest(window);
         return;

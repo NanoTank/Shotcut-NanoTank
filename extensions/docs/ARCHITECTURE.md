@@ -1,3 +1,18 @@
+# FrameRepair: geprüfter Dateiplan statt MLT-Zeitmapping
+
+Copyright (C) 2026 NanoTank.
+
+Eigener Cleanup-Tab und abbrechbarer Worker mit nativen Originalframe-Hashes,
+vollflächigen Ähnlichkeits-/Szenenmessungen und originalen PTS. Rationaler Plan
+und unabhängige Prüfung jedes Ausgabeframes sowie sämtlicher PCM-Samples/
+Audiopakete vor No-overwrite-Veröffentlichung. Keine Timeline-/Profilmutation,
+keine RIFE-Interpolation, keine neue MLT-Framerundung. Vorschau separat skaliert
+und in kurzen Bereichen gecacht. Bewusst bestätigter experimenteller Modus
+übergeht nur die Bildmusterempfehlung, keine technischen Integritätsgrenzen.
+[Konkreter Vertrag und Einschränkungen](CLEANUP-PHASE-2A.md).
+
+---
+
 # Cleanup-Diagnose: Darstellung getrennt von Analyse
 
 Copyright (C) 2026 NanoTank.

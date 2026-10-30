@@ -45,7 +45,7 @@ else:
         path = repository/name
         if path.is_symlink(): path.unlink()
         path.symlink_to(target)
-env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', SDL_AUDIODRIVER='dummy',
+env = dict(os.environ, SHOTCUT_WATCHDOG='1', QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', SDL_AUDIODRIVER='dummy',
            LD_LIBRARY_PATH=str(runtime/'lib'), MLT_REPOSITORY=str(repository),
            MLT_DATA=str(runtime/'share/mlt-7'), MLT_PROFILES_PATH=str(runtime/'share/mlt-7/profiles'),
            QT_PLUGIN_PATH=str(runtime/'lib/qt6'), QML2_IMPORT_PATH=str(runtime/'lib/qml'),

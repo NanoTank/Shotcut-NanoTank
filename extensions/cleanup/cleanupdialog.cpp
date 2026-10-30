@@ -1,6 +1,7 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #include "cleanupdialog.h"
 #include "cleanupreport.h"
+#include "framerepairwidget.h"
 #include "src/commands/timelinecommands.h"
 #include "src/docks/timelinedock.h"
 #include "src/mainwindow.h"
@@ -34,6 +35,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QStackedWidget>
+#include <QTabWidget>
 #include <QTimer>
 #include <QUndoStack>
 #include <QVBoxLayout>
@@ -128,7 +130,23 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
     m_state = editingState(m_snapshot);
     m_size = QFileInfo(source).size();
     m_modified = QFileInfo(source).lastModified().toMSecsSinceEpoch();
-    auto layout = new QVBoxLayout(this);
+    auto rootLayout = new QVBoxLayout(this);
+    auto tabs = new QTabWidget(this);
+    rootLayout->addWidget(tabs);
+    auto aspectPage = new QWidget(tabs);
+    tabs->addTab(aspectPage, tr("Analyse / AspectRepair"));
+    auto layout = new QVBoxLayout(aspectPage);
+    m_frameRepair = new FrameRepairWidget(window, source, m_requestedVideo, tabs);
+    tabs->addTab(m_frameRepair, tr("FrameRepair"));
+    connect(m_frameRepair,
+            &FrameRepairWidget::diagnosisReady,
+            this,
+            [this](const QJsonObject &report) {
+                m_frameReport = report;
+                m_rawButton->setEnabled(true);
+                m_copyButton->setEnabled(true);
+                m_save->setEnabled(true);
+            });
     auto intro
         = new QLabel(tr("Originaldatei: %1\nAnalyse verändert weder Datei noch Projekt. "
                         "Seitenverhältnisse sind Hinweise, keine automatische Fehlerentscheidung.")
@@ -159,7 +177,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
         m_detailsButton->setText(visible ? tr("Details ausblenden") : tr("Details anzeigen"));
     });
     connect(m_copyButton, &QPushButton::clicked, this, [this] {
-        qApp->clipboard()->setText(QString::fromUtf8(QJsonDocument(m_report).toJson()));
+        qApp->clipboard()->setText(QString::fromUtf8(QJsonDocument(completeReport()).toJson()));
     });
     connect(m_rawButton, &QPushButton::clicked, this, [this] {
         auto dialog = new QDialog(this);
@@ -170,7 +188,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
         auto raw = new QPlainTextEdit(dialog);
         raw->setObjectName("cleanupRawReport");
         raw->setReadOnly(true);
-        raw->setPlainText(QString::fromUtf8(QJsonDocument(m_report).toJson()));
+        raw->setPlainText(QString::fromUtf8(QJsonDocument(completeReport()).toJson()));
         rawLayout->addWidget(raw);
         auto close = new QPushButton(tr("Schließen"), dialog);
         rawLayout->addWidget(close);
@@ -238,7 +256,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
             return;
         }
         QSaveFile file(path);
-        const auto bytes = QJsonDocument(m_report).toJson();
+        const auto bytes = QJsonDocument(completeReport()).toJson();
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             QMessageBox::warning(this,
                                  windowTitle(),
@@ -260,11 +278,18 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
 }
 CleanupDialog::~CleanupDialog()
 {
+    m_frameRepair->disconnect(this);
+    delete m_frameRepair;
+    m_frameRepair = nullptr;
     m_process.kill();
     m_process.waitForFinished(3000);
 }
 void CleanupDialog::reject()
 {
+    if (m_frameRepair->busy()) {
+        m_frameRepair->cancel();
+        return;
+    }
     m_cancelled = true;
     if (m_process.state() != QProcess::NotRunning) {
         m_process.kill();
@@ -559,6 +584,13 @@ void CleanupDialog::analyzeTimestamps()
             "-of",
             "compact=p=0:nk=0",
             m_source});
+}
+QJsonObject CleanupDialog::completeReport() const
+{
+    auto report = m_report;
+    if (!m_frameReport.isEmpty())
+        report.insert("frame_repair", m_frameReport);
+    return report;
 }
 void CleanupDialog::showReport()
 {

@@ -1,5 +1,6 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #include "framerepairwidget.h"
+#include "frameinspectordialog.h"
 #include "src/mainwindow.h"
 #include <QApplication>
 #include <QCheckBox>
@@ -39,12 +40,12 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
 {
     setObjectName("nanotankFrameRepair");
     auto layout = new QVBoxLayout(this);
-    auto intro
-        = new QLabel(tr("FrameRepair untersucht die gesamte Originaldatei. Exakte Wiederholungen "
-                        "und ähnliche Bilder werden getrennt bewertet. Nur durchgehend bestätigte "
-                        "Kadenzen sind für die normale Reparatur freigegeben. Ergebnisse werden "
-                        "separat gespeichert; das Projekt bleibt unverändert."),
-                     this);
+    auto intro = new QLabel(
+        tr("FrameRepair untersucht die gesamte Originaldatei. Exakte Wiederholungen "
+           "und ähnliche Bilder werden getrennt bewertet. Regelmäßige und unregelmäßige "
+           "Wiederholungen lassen sich im Frame-Inspektor kontrollieren. Ergebnisse werden "
+           "separat gespeichert; das Projekt bleibt unverändert."),
+        this);
     intro->setText(tr("Originaldatei: %1\n%2").arg(QDir::toNativeSeparators(source), intro->text()));
     intro->setTextFormat(Qt::PlainText);
     intro->setWordWrap(true);
@@ -52,9 +53,10 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     m_status = new QPlainTextEdit(this);
     m_status->setReadOnly(true);
     m_status->setPlainText(
-        tr("Bildfolge: Nicht untersucht. Bitte „Bildfolge analysieren“ wählen.\nQualifizierte "
-           "Ausgabe: verlustfreies FFV1/Matroska; PCM-Ton wird unverändert übernommen. Andere "
-           "Tonformate zunächst nur Diagnose."));
+        tr("Bildfolge: Nicht untersucht. Bitte „Bildfolge analysieren“ wählen.\nAusgabe mit "
+           "Original-PTS: "
+           "FFV1/Matroska mit PCM oder verlustfreies H.264/MP4 mit AAC-LC. Audio wird geprüft "
+           "und unverändert übernommen; weitere Formate nur Diagnose."));
     layout->addWidget(m_status, 1);
     auto options = new QHBoxLayout;
     m_experimental = new QCheckBox(tr("Experimenteller manueller Modus"), this);
@@ -119,7 +121,11 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     auto buttons = new QHBoxLayout;
     m_analyze = new QPushButton(tr("Bildfolge analysieren"), this);
     m_preview = new QPushButton(tr("Testbereich berechnen"), this);
-    m_repair = new QPushButton(tr("Bereinigte Datei erzeugen…"), this);
+    m_repair = new QPushButton(tr("Regelmäßige Kadenz als CFR reparieren…"), this);
+    m_inspect = new QPushButton(tr("Frame-Inspektor / VFR-Reparatur…"), this);
+    m_inspect->setObjectName("frameInspectorButton");
+    layout->addWidget(m_inspect);
+    connect(m_inspect, &QPushButton::clicked, this, &FrameRepairWidget::openInspector);
     m_cancel = new QPushButton(tr("Abbrechen"), this);
     for (auto button : {m_analyze, m_preview, m_repair, m_cancel})
         buttons->addWidget(button);
@@ -131,7 +137,7 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     for (auto button : {m_openOriginal, m_openVariant, m_openResult})
         open->addWidget(button);
     layout->addLayout(open);
-    connect(m_analyze, &QPushButton::clicked, this, [this] { start("analyze"); });
+    connect(m_analyze, &QPushButton::clicked, this, [this] { start("inspect"); });
     connect(m_preview, &QPushButton::clicked, this, [this] {
         if (confirmExperimental())
             start("preview");
@@ -245,6 +251,9 @@ void FrameRepairWidget::updateControls()
     m_preview->setEnabled(!running && permitted);
     m_repair->setEnabled(!running && permitted);
     m_cancel->setEnabled(running);
+    m_inspect->setEnabled(!running && matching && m_analysis.contains("inspector"));
+    if (m_inspector)
+        m_inspector->setBusy(running);
     m_experimental->setEnabled(!running);
     m_pattern->setEnabled(!running && experimental);
     m_phase->setEnabled(!running && experimental);
@@ -255,6 +264,63 @@ void FrameRepairWidget::updateControls()
     m_openOriginal->setEnabled(!running && !m_previewData.isEmpty());
     m_openVariant->setEnabled(!running && !m_previewData.isEmpty());
     m_openResult->setEnabled(!running && !m_repairData.isEmpty());
+}
+void FrameRepairWidget::openInspector()
+{
+    if (!m_analysis.contains("inspector") || busy())
+        return;
+    if (!m_inspector) {
+        m_inspector = new FrameInspectorDialog(m_analysis, this);
+        m_inspector->setExperimental(m_experimental->isChecked());
+        connect(m_experimental,
+                &QCheckBox::toggled,
+                m_inspector,
+                &FrameInspectorDialog::setExperimental);
+        connect(m_inspector,
+                &FrameInspectorDialog::requested,
+                this,
+                &FrameRepairWidget::requestTimeline);
+        connect(m_inspector,
+                &FrameInspectorDialog::experimentalChanged,
+                m_experimental,
+                &QCheckBox::setChecked);
+    }
+    m_inspector->show();
+    m_inspector->raise();
+    m_inspector->activateWindow();
+}
+void FrameRepairWidget::requestTimeline(const QString &command)
+{
+    if (command == "cancel") {
+        cancel();
+        return;
+    }
+    if (!m_inspector || busy())
+        return;
+    const double threshold = m_experimental->isChecked() ? m_threshold->value() : .001;
+    if (qAbs(m_analysis["threshold"].toDouble(.001) - threshold) > .0000001) {
+        m_status->appendPlainText(
+            tr("Schwelle geändert. Vor der Verarbeitung erneut analysieren."));
+        return;
+    }
+    if (command == "vfr-repair") {
+        if (!confirmExperimental())
+            return;
+        const bool aac = m_analysis["audio_mode"] == "aac-copy-mp4";
+        const auto path
+            = QFileDialog::getSaveFileName(m_inspector,
+                                           tr("Neue VFR-Reparatur speichern"),
+                                           QFileInfo(m_source).completeBaseName()
+                                               + (aac ? "-vfr-bereinigt.mp4" : "-vfr-bereinigt.mkv"),
+                                           aac ? tr("Verlustfreies H.264 mit AAC (*.mp4)")
+                                               : tr("Verlustfreies FFV1 mit PCM (*.mkv)"));
+        if (!path.isEmpty())
+            start(command, path);
+    } else {
+        if (command == "vfr-preview" && !confirmExperimental())
+            return;
+        start(command);
+    }
 }
 void FrameRepairWidget::start(const QString &command, const QString &output)
 {
@@ -271,13 +337,21 @@ void FrameRepairWidget::start(const QString &command, const QString &output)
         m_status->setPlainText(tr("FrameRepair-Skript fehlt im Paket."));
         return;
     }
+    const auto companion = m_scripts.filePath("framerepair_vfr.py");
+    if (!QFileInfo::exists(companion)
+        && !QFile::copy(":/nanotank-cleanup/framerepair_vfr.py", companion)) {
+        m_status->setPlainText(tr("Phase-2B-Skript fehlt im Paket."));
+        return;
+    }
     m_command = command;
     m_output = output;
     m_cancelled = false;
     m_error.clear();
     m_pending.clear();
     m_progress->setValue(0);
-    if (command == "analyze") {
+    if (command == "analyze" || command == "inspect") {
+        delete m_inspector;
+        m_inspector = nullptr;
         m_analysis = {};
         m_previewData = {};
         m_repairData = {};
@@ -303,12 +377,25 @@ void FrameRepairWidget::start(const QString &command, const QString &output)
            QString::number(m_experimental->isChecked() ? m_threshold->value() : .001, 'g', 12)};
     if (!output.isEmpty())
         args << "--output" << output;
-    if (command != "analyze" && !m_analysis["source_sha256"].toString().isEmpty())
+    if (command != "analyze" && command != "inspect"
+        && !m_analysis["source_sha256"].toString().isEmpty())
         args << "--expected-source-sha256" << m_analysis["source_sha256"].toString();
-    if (m_experimental->isChecked() && command != "analyze")
+    if (m_experimental->isChecked() && command != "analyze" && command != "inspect")
         args << "--experimental"
              << "--period" << QString::number(m_pattern->currentData().toInt()) << "--phase"
              << QString::number(m_phase->value());
+    if (m_inspector
+        && (command.startsWith("vfr-") || command == "frame-view" || command == "timeline-plan")) {
+        QFile plan(m_scripts.filePath("plan.json"));
+        if (!plan.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            m_status->appendPlainText(tr("Entscheidungsentwurf kann nicht gespeichert werden."));
+            return;
+        }
+        plan.write(QJsonDocument(m_inspector->plan()).toJson());
+        plan.close();
+        args << "--plan" << plan.fileName() << "--frame"
+             << QString::number(m_inspector->currentFrame());
+    }
     args << "--start" << QString::number(m_start->value(), 'f', 3) << "--duration"
          << QString::number(m_duration->value(), 'f', 3) << "--height"
          << QString::number(m_resolution->currentData().toInt());
@@ -347,7 +434,7 @@ void FrameRepairWidget::read()
         if (!event.contains("result"))
             continue;
         const auto result = event["result"].toObject();
-        if (m_command == "analyze") {
+        if (m_command == "analyze" || m_command == "inspect") {
             m_analysis = result;
             emit diagnosisReady(result);
             const auto pattern = result["pattern"].toObject();
@@ -364,7 +451,10 @@ void FrameRepairWidget::read()
                     .arg(result["duplicate_fraction"].toDouble() * 100, 0, 'f', 1)
                     .arg(result["near_duplicates"].toInt())
                     .arg(result["confidence"].toString(),
-                         result["eligible"].toBool()
+                         (m_command == "inspect" && result["timeline_eligible"].toBool())
+                             ? tr("Im Frame-Inspektor Vorschläge und Zeitbereiche kontrollieren; "
+                                  "VFR-Ausgabe erhält Original-PTS.")
+                         : result["eligible"].toBool()
                              ? tr("Regelmäßige Kadenz in der Vorschau prüfen; anschließend separat "
                                   "reparierbar.")
                              : tr("Keine sichere Vollreparatur. Markierte Stellen im Rohbericht "
@@ -375,7 +465,8 @@ void FrameRepairWidget::read()
                     tr("Muster: ein exaktes Wiederholungsbild je %1 Frames, Position %2 (ab 0). ")
                         .arg(pattern["period"].toInt())
                         .arg(pattern["duplicate_phase"].toInt()));
-            for (const auto problem : result["problems"].toArray())
+            for (const auto problem : (m_command == "inspect" ? result["timeline_blockers"].toArray()
+                                                              : result["problems"].toArray()))
                 m_status->appendPlainText("• " + problem.toString());
             if (!result["eligible"].toBool()) {
                 m_status->appendPlainText(
@@ -406,7 +497,26 @@ void FrameRepairWidget::read()
                             .arg(labels.join(", ")));
                 }
             }
-        } else if (m_command == "preview") {
+            if (m_command == "inspect") {
+                m_status->appendPlainText(
+                    tr("Frame-Inspektor: %1 auffällige Abschnitte, %2 vorgeschlagene Entfernungen. "
+                       "Pixelidentität ist messbar; Absicht bleibt unklar. VFR erhält Original-PTS "
+                       "und Haltezeiten.")
+                        .arg(result["sections"].toArray().size())
+                        .arg(result["suggested_drop"].toArray().size()));
+                for (const auto value : result["timeline_blockers"].toArray())
+                    m_status->appendPlainText(
+                        tr("VFR derzeit nicht unterstützt: %1").arg(value.toString()));
+            }
+        } else if (m_command == "frame-view") {
+            if (m_inspector)
+                m_inspector->showFrame(result);
+        } else if (m_command == "timeline-plan") {
+            if (m_inspector)
+                m_inspector->showPlan(result);
+            m_analysis.insert("last_plan", result);
+            emit diagnosisReady(m_analysis);
+        } else if (m_command == "preview" || m_command == "vfr-preview") {
             m_previewData = result;
             m_analysis.insert("last_preview", result);
             emit diagnosisReady(m_analysis);
@@ -414,21 +524,33 @@ void FrameRepairWidget::read()
             m_before->setPixmap(before.scaledToWidth(420, Qt::SmoothTransformation));
             m_after->setPixmap(after.scaledToWidth(420, Qt::SmoothTransformation));
             m_status->appendPlainText(
-                tr("Vergleich vorbereitet: Start %1 s, Länge %2 s. Auf volle Musterblöcke "
-                   "ausgerichtet. Vorschau ohne Audio; Bildfolgeanalyse bleibt in "
-                   "Originalauflösung.")
+                tr("Vergleich vorbereitet: Start %1 s, Länge %2 s. Vorschau ohne Audio; "
+                   "Bildfolgeanalyse bleibt in Originalauflösung.")
                     .arg(result["start"].toString(), result["duration"].toString()));
+            if (m_command == "vfr-preview")
+                m_status->appendPlainText(result["explanation"].toString());
         } else {
             m_repairData = result;
             m_analysis.insert("last_output", result);
             emit diagnosisReady(m_analysis);
-            m_status->appendPlainText(
-                tr("Maximale lokale Bildzeitverschiebung: %1 s; keine aufsummierte Laufzeit- oder "
-                   "Tonverschiebung.")
-                    .arg(result["max_frame_time_shift_s"].toDouble(), 0, 'f', 6));
-            m_status->appendPlainText(
-                tr("Beim späteren Shotcut-Export die vorgeschlagene Bildrate verwenden. Ein "
-                   "höheres Projektraster kann erneut Wiederholungen erzeugen."));
+            if (m_command == "vfr-repair")
+                m_status->appendPlainText(
+                    tr("Original-PTS geprüft. Maximale PTS-Abweichung: %1 s. AAC-/PCM-Samples und "
+                       "Audiopakete geprüft; keine künstlichen Ausgabeduplikate. VFR kann beim "
+                       "späteren CFR-Projektexport wieder Wiederholungen erhalten.")
+                        .arg(result["max_pts_error"].toString()));
+            else
+                m_status->appendPlainText(
+                    tr("Maximale lokale Bildzeitverschiebung: %1 s; keine aufsummierte Laufzeit- "
+                       "oder "
+                       "Tonverschiebung.")
+                        .arg(result["max_frame_time_shift_s"].toDouble(), 0, 'f', 6));
+            if (m_command == "vfr-repair")
+                m_status->appendPlainText(result["playback_limit"].toString());
+            if (m_command != "vfr-repair")
+                m_status->appendPlainText(
+                    tr("Beim späteren Shotcut-Export die vorgeschlagene Bildrate verwenden. Ein "
+                       "höheres Projektraster kann erneut Wiederholungen erzeugen."));
             m_status->appendPlainText(
                 tr("Geprüfte Datei gespeichert: %1\nFrame-Zuordnung: %1.frames.jsonl\nPrüfbericht: "
                    "%1.framerepair.json\nProjekt unverändert; Datei kann als neue Quelle geöffnet "

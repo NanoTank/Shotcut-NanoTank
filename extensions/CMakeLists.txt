@@ -18,7 +18,8 @@ target_link_libraries(shotcut_extensions PUBLIC Qt6::Widgets PkgConfig::mlt++)
 target_link_libraries(shotcut PRIVATE shotcut_extensions)
 target_compile_definitions(shotcut PRIVATE SHOTCUT_OWN_EXTENSIONS)
 target_sources(shotcut PRIVATE cleanup/cleanupdialog.cpp cleanup/cleanupdialog.h
-    cleanup/framerepairwidget.cpp cleanup/framerepairwidget.h cleanup/cleanup.qrc)
+    cleanup/framerepairwidget.cpp cleanup/framerepairwidget.h
+    cleanup/frameinspectordialog.cpp cleanup/frameinspectordialog.h cleanup/cleanup.qrc)
 target_sources(shotcut PRIVATE rife/rifedialog.cpp rife/rifedialog.h rife/rife.qrc)
 option(SHOTCUT_EXTENSIONS_TESTS "Build and run native extension integration tests" OFF)
 if(SHOTCUT_EXTENSIONS_TESTS)

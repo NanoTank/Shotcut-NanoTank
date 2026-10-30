@@ -18,6 +18,7 @@ class QLabel;
 void frameRepairSelfTest(MainWindow *window);
 #endif
 namespace Extensions {
+class FrameInspectorDialog;
 class FrameRepairWidget : public QWidget
 {
     Q_OBJECT
@@ -41,6 +42,8 @@ private:
     void read();
     void finish(int code, QProcess::ExitStatus status);
     void updateControls();
+    void openInspector();
+    void requestTimeline(const QString &command);
     void stopWorker();
     bool confirmExperimental();
     MainWindow *m_window;
@@ -59,6 +62,8 @@ private:
     QComboBox *m_pattern, *m_resolution;
     QSpinBox *m_phase;
     QDoubleSpinBox *m_start, *m_duration, *m_threshold;
+    FrameInspectorDialog *m_inspector = nullptr;
+    QPushButton *m_inspect;
     QLabel *m_before = nullptr, *m_after = nullptr;
 };
 } // namespace Extensions

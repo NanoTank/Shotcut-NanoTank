@@ -1,3 +1,25 @@
+# NanoTank Cleanup FrameRepair – Phase 2B
+
+Copyright (C) 2026 NanoTank.
+
+Phase 2A lokal in `f391f92` gesichert. Frame-Inspektor für Originalindex, PTS,
+Pixel-ID, Begründung und individuelle Behalten-/Entfernen-Entscheidung.
+Unregelmäßige und wechselnde Duplikate, lokale Undo/Redo-Entwürfe und Bereiche,
+explizite experimentelle Eingriffe, gekapselte VFR-Reparatur mit exakten
+Original-PTS und verifiziert kopiertem PCM bzw. AAC-LC in H.264/MP4.
+
+**Grenze:** MLT-Projektraster kann VFR-Bildwechsel beim Reimport vorziehen.
+Maßgeblicher positionssynchroner Vergleich ist deshalb der direkte Originalframe-
+Inspektor. Keine qualifizierte exakte VFR-Doppelwiedergabe im MLT-Player,
+keine Interpolation; unqualifizierte Quellen bleiben Diagnose.
+[Architektur/Unterstützung](docs/CLEANUP-PHASE-2B.md),
+[Testversion und Prüfnachweise](docs/CLEANUP-PHASE-2B-TESTS.md).
+Start: `python3 extensions/build/run-cleanup-review.py --phase2b`.
+Jetzt zur manuellen Abnahme stoppen; kein Push, Merge oder Release.
+Frühere Abschnitte sind historische Phasenstände.
+
+---
+
 # NanoTank Cleanup FrameRepair (Phase 2A)
 
 Copyright (C) 2026 NanoTank.

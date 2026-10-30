@@ -1,5 +1,6 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #include "extensions/cleanup/cleanupdialog.h"
+#include "extensions/cleanup/frameinspectordialog.h"
 #include "extensions/cleanup/framerepairwidget.h"
 #include "src/docks/timelinedock.h"
 #include "src/mainwindow.h"
@@ -10,13 +11,17 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
+#include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTabWidget>
+#include <QTableView>
 #include <QTimer>
 #include <QUndoStack>
 void frameRepairSelfTest(MainWindow *window)
@@ -36,6 +41,8 @@ void frameRepairSelfTest(MainWindow *window)
             check(QFile::copy(":/nanotank-cleanup/framerepair_worker.py",
                               work + "/tested_worker.py"),
                   "extract tested resource");
+            check(QFile::copy(":/nanotank-cleanup/framerepair_vfr.py", work + "/framerepair_vfr.py"),
+                  "extract tested companion");
             auto dock = window->timelineDock();
             check(QMetaObject::invokeMethod(dock, "load", Qt::DirectConnection, Q_ARG(bool, false)),
                   "timeline load");
@@ -61,6 +68,137 @@ void frameRepairSelfTest(MainWindow *window)
                     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
                 check(!panel->busy(), "worker timeout");
             };
+            if (qEnvironmentVariableIsSet("NANOTANK_FRAMEREPAIR_PHASE2B")) {
+                panel->m_analyze->click();
+                wait();
+                check(panel->m_analysis["phase"] == "2B",
+                      qPrintable(panel->m_status->toPlainText()));
+                check(panel->m_analysis["timeline_eligible"].toBool(), "VFR eligible AAC");
+                panel->m_inspect->click();
+                auto inspector = panel->m_inspector;
+                check(inspector, "inspector opens");
+                auto table = inspector->findChild<QTableView *>("inspectorFrames");
+                check(table && table->model()->rowCount() == 120, "virtual original frame table");
+                auto index = inspector->findChild<QSpinBox *>("inspectorIndex");
+                index->setValue(11);
+                auto button = [&](const char *name) {
+                    auto b = inspector->findChild<QPushButton *>(name);
+                    check(b, "inspector control");
+                    b->click();
+                };
+                button("inspectorDrop");
+                check(inspector->plan()["decisions"].toObject()["11"] == "drop",
+                      "confirm duplicate");
+                button("inspectorUndo");
+                check(!inspector->plan()["decisions"].toObject().contains("11"), "local undo");
+                button("inspectorRedo");
+                check(inspector->plan()["decisions"].toObject()["11"] == "drop", "local redo");
+                button("inspectorKeep");
+                check(inspector->plan()["decisions"].toObject()["11"] == "keep", "reject duplicate");
+                button("inspectorReset");
+                check(inspector->plan()["decisions"].toObject().isEmpty(), "discard decisions");
+                button("inspectorDrop");
+                inspector->findChild<QCheckBox *>("inspectorRange")->setChecked(true);
+                inspector->findChild<QDoubleSpinBox *>("inspectorStart")->setValue(.3);
+                inspector->findChild<QDoubleSpinBox *>("inspectorEnd")->setValue(.6);
+                button("inspector-timeline-plan");
+                wait();
+                check(panel->m_analysis["last_plan"].toObject()["removed"].toArray().contains(11),
+                      qPrintable(panel->m_status->toPlainText()));
+                button("inspector-frame-view");
+                wait();
+                inspector->grab().save(work + "/frame-inspector.png");
+                button("inspector-vfr-preview");
+                wait();
+                check(!panel->m_previewData.isEmpty(), qPrintable(panel->m_status->toPlainText()));
+                const auto output = work + "/gui-vfr-repaired.mp4";
+                panel->start("vfr-repair", output);
+                wait();
+                check(QFile::exists(output), qPrintable(panel->m_status->toPlainText()));
+                check(panel->m_repairData["audio_packets_identical"].toBool(),
+                      "AAC packets and priming preserved");
+                check(window->undoStack()->count() == undoCount,
+                      "inspector decisions do not mutate project");
+                Mlt::Producer originalFull(MLT.profile(), "avformat", source.toUtf8().constData());
+                Mlt::Producer reopened(MLT.profile(), "avformat", output.toUtf8().constData());
+                check(reopened.is_valid(), "reopen VFR through MLT");
+                QJsonArray mltGridDifferences;
+                for (int position : {0, 9, 10, 11, 12, 24, 49, 74, 98}) {
+                    reopened.seek(position);
+                    std::unique_ptr<Mlt::Frame> frame(reopened.get_frame());
+                    check(frame && frame->is_valid(), "seek reopened VFR");
+                    mlt_image_format format = mlt_image_rgb;
+                    int width = 32, height = 24;
+                    const auto pixels = frame->get_image(format, width, height);
+                    check(pixels != nullptr, "decode seeked VFR image");
+                    const auto actual = QCryptographicHash::hash(
+                        QByteArray::fromRawData(reinterpret_cast<const char *>(pixels),
+                                                width * height * 3),
+                        QCryptographicHash::Sha256);
+                    originalFull.seek(position);
+                    std::unique_ptr<Mlt::Frame> originalFrame(originalFull.get_frame());
+                    format = mlt_image_rgb;
+                    width = 32;
+                    height = 24;
+                    const auto expectedPixels = originalFrame->get_image(format, width, height);
+                    check(expectedPixels != nullptr, "decode reopened original comparison");
+                    const bool same = actual
+                                      == QCryptographicHash::hash(
+                                          QByteArray::fromRawData(reinterpret_cast<const char *>(
+                                                                      expectedPixels),
+                                                                  width * height * 3),
+                                          QCryptographicHash::Sha256);
+                    if (!same)
+                        mltGridDifferences.append(position);
+                }
+                reopened.set_in_and_out(10, 34);
+                check(reopened.get_playtime() == 25, "trim reopened VFR");
+                inspector->findChild<QCheckBox *>("inspectorExperimental")->setChecked(true);
+                bool defaultNo = false;
+                QTimer::singleShot(0, panel, [&defaultNo] {
+                    if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                        defaultNo = box->standardButton(box->defaultButton()) == QMessageBox::No;
+                        box->reject();
+                    }
+                });
+                check(!panel->confirmExperimental() && defaultNo,
+                      "2B explicit experimental consent");
+                panel->m_threshold->setValue(.002);
+                panel->requestTimeline("timeline-plan");
+                check(!panel->busy() && panel->m_status->toPlainText().contains("Schwelle geändert"),
+                      "stale threshold requires fresh analysis");
+                panel->m_threshold->setValue(.001);
+                inspector->findChild<QCheckBox *>("inspectorExperimental")->setChecked(false);
+                button("inspector-frame-view");
+                button("inspectorCancel");
+                wait();
+                check(panel->m_cancelled, "inspector processing cancellation");
+                QFile report(work + "/frame-gui.json");
+                check(report.open(QIODevice::WriteOnly), "2B report");
+                report.write(
+                    QJsonDocument(QJsonObject{{"phase", "2B"},
+                                              {"result", output},
+                                              {"worker_sha256", workerHash},
+                                              {"inspector", true},
+                                              {"cancellation", true},
+                                              {"threshold_guard", true},
+                                              {"experimental_consent", true},
+                                              {"decisions_undo_redo_discard", true},
+                                              {"range", true},
+                                              {"preview", true},
+                                              {"aac_repair", true},
+                                              {"mlt_seek_trim_reopen", true},
+                                              {"mlt_grid_image_differences", mltGridDifferences},
+                                              {"mlt_exact_vfr_presentation_supported", false},
+                                              {"project_unchanged", true}})
+                        .toJson());
+                report.close();
+                inspector->close();
+                window->undoStack()->setClean();
+                window->setWindowModified(false);
+                window->close();
+                return;
+            }
             check(!panel->m_repair->isEnabled(), "no repair before analysis");
             panel->start("analyze");
             wait();

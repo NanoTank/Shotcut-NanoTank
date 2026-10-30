@@ -1,3 +1,28 @@
+# FrameRepair Phase 2B: Original-PTS und prüfbarer Entscheidungsentwurf
+
+Copyright (C) 2026 NanoTank.
+
+`framerepair_vfr.py` ergänzt den unveränderten Phase-2A-Reparaturpfad um
+Inspektionsdaten, einzelne Entscheidungen und separate VFR-Dateien. Plan,
+Originalanalyse und Vorschau bleiben getrennt. Nur identische Entnahmen sind
+normal freigegeben; Vergleich mit dem letzten tatsächlich behaltenen Bild
+verhindert unsichere Kettenentscheidungen. Unterschiedliche Bilder erfordern
+bewusstes Experiment. Lokale Entwurfs-Undo/Redo-Kommandos betreffen kein Projekt.
+
+Behaltene PTS müssen exakt übereinstimmen; feinere nicht darstellbare Uhren
+werden vor Matroska-Ausgabe abgelehnt. AAC wird ausschließlich in MP4 mit
+verlustfreiem H.264 qualifiziert und nach Samples, Paketen, Priming/Discard und
+Zeitstempeln vollständig nachgeprüft. Veröffentlichung erst nach vollständiger
+Bild-/Ton-/Zeitkontrolle; Originale sind unveränderlich.
+
+MLT-VFR-Reimport ist keine präzise Sichtreferenz: das feste Projektraster kann
+nachfolgende Bilder vorziehen. Inspektor decodiert Original/Variantenbild am
+Original-PTS direkt und unabhängig davon. Keine Änderung am MLT-Kern oder an
+RIFE-Rundungen. Planintervalle und Haltezeiten bilden den späteren RIFE-Anschluss,
+noch keine Interpolation. [Vertrag und Tests](CLEANUP-PHASE-2B.md).
+
+---
+
 # FrameRepair: geprüfter Dateiplan statt MLT-Zeitmapping
 
 Copyright (C) 2026 NanoTank.

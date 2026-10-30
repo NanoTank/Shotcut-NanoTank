@@ -381,11 +381,12 @@ def preview(a,report,frames,cache,work):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=('analyze','repair','preview'))
+    p.add_argument('command',choices=('analyze','repair','preview','inspect','timeline-plan','frame-view','vfr-repair','vfr-preview'))
     p.add_argument('--input',required=True);p.add_argument('--cache',required=True);p.add_argument('--stream',type=int,default=0)
     p.add_argument('--ffmpeg',default='ffmpeg');p.add_argument('--ffprobe',default='ffprobe');p.add_argument('--libdir')
     p.add_argument('--output');p.add_argument('--expected-source-sha256');p.add_argument('--threshold',type=float,default=.001)
     p.add_argument('--experimental',action='store_true');p.add_argument('--period',type=int,choices=(2,5),default=2);p.add_argument('--phase',type=int,default=1);p.add_argument('--start',default='0');p.add_argument('--duration',default='3')
+    p.add_argument('--plan');p.add_argument('--frame',type=int,default=0)
     p.add_argument('--height',type=int,choices=(360,540,720,1080),default=540)
     a=p.parse_args()
     if not 0<=a.threshold<=.05:p.error('Ungültige experimentelle Ähnlichkeitsschwelle')
@@ -397,8 +398,10 @@ def main():
     import shutil
     for tool in (a.ffmpeg,a.ffprobe):tool_ids.append(digest(Path(shutil.which(tool) or tool).resolve()))
     worker_id=digest(Path(__file__));source_id=digest(a.input)
+    companion=Path(__file__).with_name('framerepair_vfr.py')
+    companion_id=digest(companion) if companion.is_file() else None
     if a.expected_source_sha256 and source_id!=a.expected_source_sha256:raise RuntimeError('Originaldatei seit der freigegebenen Analyse geändert; bitte neu analysieren.')
-    key=hashlib.sha256(json.dumps([VERSION,worker_id,source_id,a.stream,a.threshold,tool_ids]).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps([VERSION,worker_id,companion_id,source_id,a.stream,a.threshold,tool_ids]).encode()).hexdigest()
     directory=cache/key;directory.mkdir(exist_ok=True)
     import fcntl
     with (directory/'lock').open('a') as lock:
@@ -417,10 +420,14 @@ def main():
                 event(progress=50,status='Verifizierte Analyse aus Cache geladen.')
             else:
                 report,frames=analyze(a,work)
-                report['provenance']=dict(worker_sha256=worker_id,tool_sha256=tool_ids,cache_key=key,algorithm_version=VERSION)
+                report['provenance']=dict(worker_sha256=worker_id,companion_sha256=companion_id,tool_sha256=tool_ids,cache_key=key,algorithm_version=VERSION)
                 atomic_json(framefile,frames);report['frames_file_sha256']=digest(framefile);atomic_json(stored,report)
                 atomic_json(integrity,dict(analysis_sha256=digest(stored),frames_sha256=digest(framefile)))
-            if a.command=='analyze':result=report
+            if a.command in ('inspect','timeline-plan','frame-view','vfr-repair','vfr-preview'):
+                import framerepair_vfr as vfr
+                import sys
+                result=vfr.dispatch(a,report,frames,directory,work,sys.modules[__name__])
+            elif a.command=='analyze':result=report
             elif a.command=='repair':
                 if not a.output:raise RuntimeError('Ausgabepfad fehlt')
                 result=repair(a,report,frames,a.output,work,a.experimental)

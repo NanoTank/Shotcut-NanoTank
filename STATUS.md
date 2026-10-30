@@ -1,3 +1,36 @@
+# NanoTank Cleanup Phase 2B – zur manuellen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+Phase 2A vollständig lokal als `f391f92` gesichert (Phase 1: `9b295f4`).
+Phase 2B ergänzt Frame-Inspektor, nachvollziehbare Einzelentscheidungen mit
+lokalem Undo/Redo/Verwerfen, Zeitbereiche und konservative Erkennung
+unregelmäßiger/wechselnder Wiederholungen. Separate VFR-Dateiausgabe erhält
+Original-PTS exakt und kopiert verifiziertes PCM bzw. AAC-LC mit H.264/MP4.
+Unterschiedliche Bilder nur ausdrücklich experimentell entfernbar. Keine
+RIFE-Interpolation, keine implizite Projektänderung und kein globaler MLT-Patch.
+
+Wichtige nachgewiesene Grenze: MLT kann beim VFR-Reimport im festen
+Projektraster ein nachfolgendes Bild vorziehen. Der Frame-Inspektor vergleicht
+stattdessen direkt am Original-PTS. Präzise VFR-Präsentation nach MLT-Reimport
+ist **nicht freigegeben**; sie wird nicht als bestandene Regression ausgegeben.
+Feineres Originaltiming, das Matroska neu runden würde, wird abgelehnt.
+[Vertrag und Grenzen](extensions/docs/CLEANUP-PHASE-2B.md),
+[finale Prüfnachweise und Beispiele](extensions/docs/CLEANUP-PHASE-2B-TESTS.md).
+
+Finale AppImage: `Shotcut-NanoTank-f391f923-wip-ea4d9c07-x86_64.AppImage`.
+Paketprüfung: neue22/22, bisherige21/21, beide Qt-Abläufe, neun unveränderte
+Aspect-Diagnosen/acht bild-/audiogleiche Exporte, native11/11, Schutz14/14,
+gemeinsame GUI mit wiederverwendetem RIFE und tatsächliche 4K-Reparatur bestanden.
+Die nachgewiesene MLT-VFR-Bildabweichung bleibt ausdrücklich nicht freigegeben.
+
+Isolierter Start: `python3 extensions/build/run-cleanup-review.py --phase2b`.
+Ausschließlich Featurebranch, Originale und produktive Installation unverändert.
+Kein Push, Merge oder Release. Phase 2B bleibt uncommitted zur manuellen Abnahme.
+Frühere Statusabschnitte folgen als historischer Verlauf.
+
+---
+
 # NanoTank Cleanup Phase 2A vorläufig abgenommen und lokal gesichert
 
 Copyright (C) 2026 NanoTank.

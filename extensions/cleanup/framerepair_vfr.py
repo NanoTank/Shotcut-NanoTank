@@ -323,9 +323,55 @@ def preview(a,report,frames,plan,cache,work,h):
     result['sha256']={k:h.digest(result[k]) for k in ('original','repaired','before','after')}
     h.atomic_json(complete,result);return result
 
+def result_view(a,report,frames,cache,work,h):
+    output=Path(a.output).resolve(strict=True)
+    manifest=json.loads(Path(str(output)+'.framerepair.json').read_text())
+    mapping=Path(str(output)+'.frames.jsonl')
+    if manifest['analysis']['source_sha256']!=report['source_sha256'] or h.digest(output)!=manifest['output_sha256'] or h.digest(mapping)!=manifest['mapping_sha256']:
+        raise RuntimeError('Ergebnis oder Zuordnungsbericht verändert; kein geprüfter Ergebnisvergleich')
+    entries=[json.loads(line) for line in mapping.read_text().splitlines()]
+    if a.command=='validate-result':
+        source_stat=Path(report['source']).stat();output_stat=output.stat()
+        return dict(source_sha256=report['source_sha256'],output_sha256=manifest['output_sha256'],
+                    source_size=source_stat.st_size,source_mtime_ms=source_stat.st_mtime_ns//1000000,
+                    output_size=output_stat.st_size,output_mtime_ms=output_stat.st_mtime_ns//1000000)
+    i=a.frame
+    if not 0<=i<len(frames):raise RuntimeError('Originalbild außerhalb der Quelle')
+    directory=cache/('result-'+manifest['output_sha256']);directory.mkdir(exist_ok=True)
+    timestamps=directory/'native-times.json';stamp=timestamps.with_suffix('.sha256')
+    if timestamps.is_file() and stamp.is_file() and h.digest(timestamps)==stamp.read_text().strip():
+        pts=[F(value) for value in json.loads(timestamps.read_text())]
+    else:
+        video=next(s for s in h.probe(output,a,work)['streams'] if s['codec_type']=='video')
+        raw=work/'result-packet-times.json'
+        # Our verified outputs are FFV1 or H.264 without B frames: one packet
+        # per decoded image. Read real container PTS without decoding the full
+        # 4K/8K result again merely to choose a short comparison frame.
+        with raw.open('wb') as out:
+            h.run([a.ffprobe,'-v','error','-fflags','+nofillin','-select_streams','v:0','-show_packets',
+                   '-show_entries','packet=pts','-of','json',output],a.env,work/'tools.log',out)
+        packets=json.loads(raw.read_text())['packets']
+        if any('pts' not in packet for packet in packets):raise RuntimeError('Native Ergebnis-PTS fehlen')
+        pts=[F(packet['pts'])*F(video['time_base']) for packet in packets]
+        h.atomic_json(timestamps,[str(value) for value in pts]);stamp.write_text(h.digest(timestamps))
+    if len(pts)!=len(entries) or any(right<=left for left,right in zip(pts,pts[1:])):
+        raise RuntimeError('Native Ergebniszeitpunkte widersprechen der Frame-Zuordnung')
+    time=F(frames[i]['pts']);k=max(n for n,value in enumerate(pts) if value<=time)
+    paths=[]
+    for label,source,index,stream in [('original',report['source'],i,a.stream),('result',output,k,0)]:
+        path=directory/f'{label}-{index}-{a.height}.png';stamp=path.with_suffix('.sha256')
+        if not path.is_file() or not stamp.is_file() or h.digest(path)!=stamp.read_text().strip():
+            h.run([a.ffmpeg,'-v','error','-y','-i',source,'-map',f'0:{stream}','-an',
+                   '-vf',f'select=eq(n\\,{index}),scale=-2:min(ih\\,{a.height})','-frames:v','1','-threads','1',path],a.env,work/'tools.log')
+            stamp.write_text(h.digest(path))
+        paths.append(str(path))
+    return dict(original=paths[0],proposed=paths[1],index=i,pts=str(time),output_frame=k,output_pts=str(pts[k]),planned_output_pts=entries[k]['output_pts'],
+                retained_source_frame=entries[k]['source_frame'],output_sha256=manifest['output_sha256'])
+
 def dispatch(a,report,frames,cache,work,h):
     info=inspect(report,frames)
     if a.command=='inspect':return info
+    if a.command in ('result-view','validate-result'):return result_view(a,info,frames,cache,work,h)
     if a.command=='frame-view' and not info['timeline_eligible']:
         plan=dict(kept=list(range(len(frames))))
     else:plan=make_plan(a,info,frames)

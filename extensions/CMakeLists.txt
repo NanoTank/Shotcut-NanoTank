@@ -17,6 +17,10 @@ target_include_directories(shotcut_extensions PUBLIC "${PROJECT_SOURCE_DIR}")
 target_link_libraries(shotcut_extensions PUBLIC Qt6::Widgets PkgConfig::mlt++)
 target_link_libraries(shotcut PRIVATE shotcut_extensions)
 target_compile_definitions(shotcut PRIVATE SHOTCUT_OWN_EXTENSIONS)
+add_executable(nanotank-cleanup-verify cleanup/compatibilitycheck.cpp)
+target_link_libraries(nanotank-cleanup-verify PRIVATE Qt6::Core PkgConfig::mlt++)
+set_target_properties(nanotank-cleanup-verify PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+install(TARGETS nanotank-cleanup-verify RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 target_sources(shotcut PRIVATE cleanup/cleanupdialog.cpp cleanup/cleanupdialog.h
     cleanup/framerepairwidget.cpp cleanup/framerepairwidget.h
     cleanup/frameinspectordialog.cpp cleanup/frameinspectordialog.h cleanup/cleanup.qrc)

@@ -1,3 +1,25 @@
+# NanoTank Cleanup – Phase 2C
+
+Copyright (C) 2026 NanoTank.
+
+Automatik als Standard: Clip analysieren, Empfehlung lesen, **Video automatisch
+bereinigen**, Ergebnis ansehen und ausdrücklich übernehmen oder verwerfen.
+Inspektor, Schwellen und manuelle/experimentelle Verfahren bleiben vollständig
+unter **Erweiterte Einstellungen**. Der bestehende AspectRepair-Tab bleibt erhalten.
+
+VFR-/MLT-Bildauswahl nun eigenständig reproduzierbar geprüft; kein globaler
+MLT-Patch. VFR bleibt für Timeline-Übernahme gesperrt. CFR-Übernahme ist
+profilgebunden, Undo-fähig und bei abweichendem Toneinstieg nur experimentell
+bestätigbar. Dateisamples und Originale bleiben unverändert.
+[Architektur/Bedienung](docs/CLEANUP-PHASE-2C.md),
+[Testversion und Nachweise](docs/CLEANUP-PHASE-2C-TESTS.md).
+Start: `python3 extensions/build/run-cleanup-review.py --phase2c`.
+Phase 2B lokal gesichert als `26fb18a`; Phase 2C ausdrücklich manuell abgenommen
+und mit dem lokalen Abschlusscommit gesichert. Keine weitere UI-/Funktionsänderung.
+Kein Push, Merge oder Release. Frühere Abschnitte sind historische Stände.
+
+---
+
 # NanoTank Cleanup FrameRepair – Phase 2B
 
 Copyright (C) 2026 NanoTank.

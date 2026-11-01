@@ -12,10 +12,11 @@ ROOT = Path(__file__).resolve().parents[2]
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('project', nargs='?', type=Path)
 phases=p.add_mutually_exclusive_group()
+phases.add_argument('--phase2c',action='store_true',help='Use the simplified automatic cleanup review package')
 phases.add_argument('--phase2b',action='store_true',help='Use the separate Phase 2B inspector review package')
 phases.add_argument('--phase2a',action='store_true',help='Use the separate FrameRepair review package')
 a = p.parse_args()
-out = ROOT/('out/cleanup-phase2b' if a.phase2b else 'out/cleanup-phase2a' if a.phase2a else 'out/cleanup-phase1')
+out = ROOT/('out/cleanup-phase2c' if a.phase2c else 'out/cleanup-phase2b' if a.phase2b else 'out/cleanup-phase2a' if a.phase2a else 'out/cleanup-phase1')
 name = (out/'APPIMAGE').read_text().strip()
 if Path(name).name != name or not name.endswith('.AppImage'):
     raise RuntimeError('Invalid review image marker')
@@ -35,7 +36,7 @@ with (w.path/'extract.log').open('wb') as log:
 env['SHOTCUT_NANOTANK_APPDATA'] = str(appdata)
 project = a.project
 if project is None and (out/'REVIEW_WORK').is_file():
-    candidate = Path((out/'REVIEW_WORK').read_text().strip())/('framerepair-review.mlt' if a.phase2a or a.phase2b else '25-4-3/corrected.mlt')
+    candidate = Path((out/'REVIEW_WORK').read_text().strip())/('framerepair-review.mlt' if a.phase2a or a.phase2b or a.phase2c else '25-4-3/corrected.mlt')
     if candidate.is_file(): project = candidate
 command = [str(w.path/'squashfs-root/AppRun')]
 if project: command.append(str(project.resolve()))

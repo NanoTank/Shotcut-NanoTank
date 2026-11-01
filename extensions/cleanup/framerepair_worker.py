@@ -381,7 +381,7 @@ def preview(a,report,frames,cache,work):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=('analyze','repair','preview','inspect','timeline-plan','frame-view','vfr-repair','vfr-preview'))
+    p.add_argument('command',choices=('analyze','repair','preview','inspect','timeline-plan','frame-view','vfr-repair','vfr-preview','result-view','validate-result'))
     p.add_argument('--input',required=True);p.add_argument('--cache',required=True);p.add_argument('--stream',type=int,default=0)
     p.add_argument('--ffmpeg',default='ffmpeg');p.add_argument('--ffprobe',default='ffprobe');p.add_argument('--libdir')
     p.add_argument('--output');p.add_argument('--expected-source-sha256');p.add_argument('--threshold',type=float,default=.001)
@@ -423,7 +423,7 @@ def main():
                 report['provenance']=dict(worker_sha256=worker_id,companion_sha256=companion_id,tool_sha256=tool_ids,cache_key=key,algorithm_version=VERSION)
                 atomic_json(framefile,frames);report['frames_file_sha256']=digest(framefile);atomic_json(stored,report)
                 atomic_json(integrity,dict(analysis_sha256=digest(stored),frames_sha256=digest(framefile)))
-            if a.command in ('inspect','timeline-plan','frame-view','vfr-repair','vfr-preview'):
+            if a.command in ('inspect','timeline-plan','frame-view','vfr-repair','vfr-preview','result-view','validate-result'):
                 import framerepair_vfr as vfr
                 import sys
                 result=vfr.dispatch(a,report,frames,directory,work,sys.modules[__name__])

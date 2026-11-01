@@ -1,3 +1,49 @@
+# NanoTank Cleanup Phase 2C – manuell abgenommen und lokal abgeschlossen
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat Phase 2C ausdrücklich manuell abgenommen. Oberfläche und Funktionen
+bleiben unverändert; dieser lokale Abschlusscommit sichert ausschließlich den
+abgenommenen Quell-, Test- und Dokumentationsstand. Die VFR-/MLT-Einschränkung
+bleibt akzeptiert und dokumentiert: VFR-Übernahme gesperrt, CFR-Freigaben
+profilgebunden, unsichere Eingriffe nur nach ausdrücklicher Bestätigung.
+
+Abschlussprüfung: Quellmanifest und AppImage-SHA unverändert bestätigt,
+bestehende Analyse-/Reparaturfunktionen per AST-Vergleich unverändert,
+Python-Syntax und Patch-Format geprüft; vorhandene 14/22/21-Fall- und sieben
+Paket-GUI-Belege verifiziert. Keine erneute vollständige Medien-Testserie
+behauptet. Test-/Reviewbestände bleiben unberührt.
+
+Nach diesem Commit stoppen. Optionale RIFE-Anbindung erst nach separatem Auftrag
+und gemeinsamer Architekturentscheidung; hier keine entsprechende Entwicklung.
+
+Phase 2B auf ausdrücklichen Wunsch vollständig lokal als `26fb18a` gesichert.
+Phase 2C ergänzt kompakte Standardansicht mit **Clip analysieren** →
+**Video automatisch bereinigen** → Ergebnis ansehen/übernehmen/verwerfen.
+Alle bisherigen FrameRepair-Werkzeuge bleiben unter erweiterten Einstellungen;
+AspectRepair/Details/Rohbericht unverändert erreichbar.
+
+Eigener abbrechbarer MLT-Kompatibilitätsprüfer mit nativen Originalpixeln,
+vollständiger Bildauswahl im Projekttakt, fortlaufendem Ton und unabhängigen
+Seek-Stellen. VFR-Vorgriff reproduziert und eingegrenzt; kein globaler Decoder-
+Patch. VFR-Übernahme bleibt gesperrt. CFR nur explizit nach bestandener Prüfung,
+abweichende Toneinstiege zusätzlich experimentell bestätigen. Ressourcenwechsel
+bewahrt Trim und ist rückgängig zu machen; Originaldateien bleiben erhalten.
+[Vertrag](extensions/docs/CLEANUP-PHASE-2C.md),
+[finale Prüfnachweise](extensions/docs/CLEANUP-PHASE-2C-TESTS.md).
+
+Finale AppImage: `Shotcut-NanoTank-26fb18a6-wip-a26cf4d8-x86_64.AppImage`.
+Bestanden: neue14, bisherige22/21, fünf Standard-Qt-Szenarien, beide bisherigen
+FrameRepair-Qt-Abläufe, neun unveränderte Aspect-Diagnosen/acht identische
+Bild-/Audioexporte, native11/11, Schutz14/14 und gemeinsame Erweiterungs-GUI
+mit wiederverwendetem RIFE. VFR-Übernahme weiterhin ausdrücklich gesperrt.
+
+Prüfstart: `python3 extensions/build/run-cleanup-review.py --phase2c`.
+Featurebranch bleibt isoliert; manuelle Abnahme erteilt, mit diesem Commit lokal gesichert.
+Kein Push, Merge oder Release. Historische Phasenstände folgen unverändert.
+
+---
+
 # NanoTank Cleanup Phase 2B – zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

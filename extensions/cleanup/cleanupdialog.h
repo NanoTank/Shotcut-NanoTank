@@ -40,6 +40,7 @@ private:
     void launch(const QString &tool, const QStringList &args);
     void preview();
     void apply();
+    void adoptFrameResult(const QJsonObject &result);
     double targetDar() const;
     void showReport();
     QJsonObject completeReport() const;

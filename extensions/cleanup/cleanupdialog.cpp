@@ -58,7 +58,7 @@ static QString editingState(const QString &xml)
     for (int i = properties.count() - 1; i >= 0; --i) {
         const auto node = properties.at(i);
         const auto name = node.toElement().attribute("name");
-        if (name.startsWith("meta.") || name == "vstream" || name == "astream"
+        if (name.startsWith("meta.media.") || name == "vstream" || name == "astream"
             || name == "aspect_ratio" || name == "format" || name == "shotcut:caption"
             || name == "shotcut:hash")
             node.parentNode().removeChild(node);
@@ -121,7 +121,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
     , m_track(track)
     , m_clip(clip)
 {
-    setWindowTitle(tr("NanoTank Cleanup – Analyse und AspectRepair"));
+    setWindowTitle(tr("NanoTank Cleanup"));
     setObjectName("nanotankCleanupDialog");
     resize(980, 780);
     auto info = window->timelineDock()->model()->getClipInfo(track, clip);
@@ -137,7 +137,12 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
     tabs->addTab(aspectPage, tr("Analyse / AspectRepair"));
     auto layout = new QVBoxLayout(aspectPage);
     m_frameRepair = new FrameRepairWidget(window, source, m_requestedVideo, tabs);
-    tabs->addTab(m_frameRepair, tr("FrameRepair"));
+    tabs->insertTab(0, m_frameRepair, tr("Video bereinigen"));
+    tabs->setCurrentWidget(m_frameRepair);
+    connect(m_frameRepair,
+            &FrameRepairWidget::adoptRequested,
+            this,
+            &CleanupDialog::adoptFrameResult);
     connect(m_frameRepair,
             &FrameRepairWidget::diagnosisReady,
             this,
@@ -683,6 +688,76 @@ void CleanupDialog::preview()
             "-threads",
             "1",
             m_temp.filePath("before.png")});
+}
+void CleanupDialog::adoptFrameResult(const QJsonObject &result)
+{
+    const auto compatibility = result["compatibility"].toObject();
+    const auto files = result["validated_files"].toObject();
+    const auto output = result["output"].toString();
+    const QFileInfo generated(output), original(m_source);
+    auto info = m_window->timelineDock()->model()->getClipInfo(m_track, m_clip);
+    const bool sameProject = m_window->timelineDock()->model()->tractor()
+                             && m_window->timelineDock()->model()->tractor()->get_producer()
+                                    == m_project.get_producer();
+    if (!sameProject || !info || !info->producer || editingState(MLT.XML(info->producer)) != m_state
+        || !compatibility["timeline_allowed"].toBool() || compatibility["vfr"].toBool()
+        || (compatibility["requires_confirmation"].toBool()
+            && !result["seek_audio_consent"].toBool())
+        || compatibility["fps_num"].toInt() != MLT.profile().frame_rate_num()
+        || compatibility["fps_den"].toInt() != MLT.profile().frame_rate_den()
+        || original.size() != m_size || original.lastModified().toMSecsSinceEpoch() != m_modified
+        || generated.canonicalFilePath() == original.canonicalFilePath() || !generated.isFile()
+        || generated.size() != files["output_size"].toVariant().toLongLong()
+        || generated.lastModified().toMSecsSinceEpoch()
+               != files["output_mtime_ms"].toVariant().toLongLong()
+        || files["output_sha256"] != result["output_sha256"]
+        || files["output_sha256"] != compatibility["output_sha256"]) {
+        QMessageBox::warning(this,
+                             windowTitle(),
+                             tr("Projekt, Clip oder Datei wurde geändert oder die Wiedergabe ist "
+                                "nicht freigegeben. Keine Übernahme. Cleanup bitte neu öffnen."));
+        return;
+    }
+    auto &sourceParent = info->producer->parent();
+    if (sourceParent.get_int(kIsProxyProperty) || sourceParent.get("force_fps")) {
+        QMessageBox::warning(this,
+                             windowTitle(),
+                             tr("Übernahme mit Proxy oder erzwungener Bildrate ist nicht "
+                                "freigegeben. Original bleibt im Projekt."));
+        return;
+    }
+    std::unique_ptr<Mlt::Producer> copy(
+        new Mlt::Producer(MLT.profile(),
+                          "xml-string",
+                          MLT.XML(info->producer).toUtf8().constData()));
+    if (!copy->is_valid())
+        return;
+    auto &parent = copy->parent();
+    parent.set("resource", output.toUtf8().constData());
+    parent.set(kOriginalResourceProperty, nullptr);
+    parent.set(kShotcutHashProperty, nullptr);
+    QStringList staleMetadata;
+    for (int i = 0; i < parent.count(); ++i) {
+        const auto name = QString::fromUtf8(parent.get_name(i));
+        if (name.startsWith("meta.media."))
+            staleMetadata.append(name);
+    }
+    for (const auto &name : staleMetadata)
+        parent.set(name.toUtf8().constData(), nullptr);
+    parent.set(kIsProxyProperty, 0);
+    parent.set("video_index", 0);
+    if (parent.get_int("audio_index") >= 0)
+        parent.set("audio_index", 1);
+    parent.set("nanotank:cleanup:result", output.toUtf8().constData());
+    // Changing an avformat resource can reset out to the full media length.
+    // Restore the selected timeline cut only after all source properties change.
+    copy->set_in_and_out(info->frame_in, info->frame_out);
+    auto command
+        = new Timeline::UpdateCommand(*m_window->timelineDock(), m_track, m_clip, info->start);
+    command->setText(tr("NanoTank Cleanup: bereinigten Clip übernehmen"));
+    command->setXmlAfter(MLT.XML(copy.get()));
+    m_window->undoStack()->push(command);
+    m_frameRepair->adopted();
 }
 void CleanupDialog::apply()
 {

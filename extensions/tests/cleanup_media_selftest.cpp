@@ -18,6 +18,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTabWidget>
 #include <QTimer>
 #include <QUndoStack>
 
@@ -54,6 +55,8 @@ void cleanupSelfTest(MainWindow *window)
             dock->setSelection({QPoint(0, track)});
             Extensions::CleanupDialog::openForSelection(window);
             auto dialog = window->findChild<Extensions::CleanupDialog *>();
+            if (dialog)
+                dialog->findChild<QTabWidget *>()->setCurrentIndex(1);
             require(dialog, "cleanup dialog");
             qInfo("Cleanup selftest: analyze");
             dialog->analyze();

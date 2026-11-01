@@ -1,3 +1,26 @@
+# Phase 2C: einfacher Ablauf, getrennte Kompatibilitätsentscheidung
+
+Copyright (C) 2026 NanoTank.
+
+Standardansicht führt durch Analyse, eine empfohlene automatische Dateireparatur
+und separate Ergebnisentscheidung. Unveränderte Phase-2A-/2B-Reparaturpfade;
+Automatik übernimmt keine manuellen Entwürfe. Expertenwerkzeuge bleiben hinter
+einem scrollbaren erweiterten Bereich vollständig erhalten.
+
+`nanotank-cleanup-verify` läuft als eigener lesender Prozess mit gepinntem MLT:
+Originalraster, Projekt-FPS, vollständige Bild-/Längen- und fortlaufende
+Tonprüfung sowie eigenständige Seeks. Dateiintegrität und MLT-Wiedergabe sind
+getrennte Aussagen. Alle Abweichungen bleiben dokumentiert. VFR erhält keine
+Timeline-Freigabe; keine globale Änderung an avformat oder Timeremap/RIFE.
+
+`result-view` decodiert die tatsächliche Ergebnisdatei am Originalzeitpunkt;
+`validate-result` prüft unmittelbar vor expliziter Übernahme erneut Datei- und
+Mapping-Identität. Projekt-/Clip-/Profil-Guard und undo-fähiger Ressourcenwechsel
+bewahren In/Out und Filter. Abbruch darf kein verspätetes Ergebnis übernehmen.
+[Vertrag und Grenzen](CLEANUP-PHASE-2C.md).
+
+---
+
 # FrameRepair Phase 2B: Original-PTS und prüfbarer Entscheidungsentwurf
 
 Copyright (C) 2026 NanoTank.

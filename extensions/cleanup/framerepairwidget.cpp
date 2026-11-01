@@ -2,9 +2,11 @@
 #include "framerepairwidget.h"
 #include "frameinspectordialog.h"
 #include "src/mainwindow.h"
+#include "src/mltcontroller.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -15,20 +17,30 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUuid>
 #include <QVBoxLayout>
 #ifdef Q_OS_UNIX
 #include <signal.h>
 #include <unistd.h>
 #endif
 namespace Extensions {
+static QString rateText(const QString &rational)
+{
+    const auto parts = rational.split('/');
+    const double rate = parts.size() == 2 ? parts[0].toDouble() / parts[1].toDouble()
+                                          : rational.toDouble();
+    return QLocale(QLocale::German).toString(rate, 'f', rate == qRound64(rate) ? 0 : 2);
+}
 FrameRepairWidget::FrameRepairWidget(MainWindow *window,
                                      const QString &source,
                                      int stream,
@@ -39,7 +51,13 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     , m_stream(stream)
 {
     setObjectName("nanotankFrameRepair");
-    auto layout = new QVBoxLayout(this);
+    auto outer = new QVBoxLayout(this);
+    m_advanced = new QScrollArea(this);
+    m_advanced->setWidgetResizable(true);
+    m_advanced->setMaximumHeight(430);
+    auto advancedBody = new QWidget(m_advanced);
+    m_advanced->setWidget(advancedBody);
+    auto layout = new QVBoxLayout(advancedBody);
     auto intro = new QLabel(
         tr("FrameRepair untersucht die gesamte Originaldatei. Exakte Wiederholungen "
            "und ähnliche Bilder werden getrennt bewertet. Regelmäßige und unregelmäßige "
@@ -53,7 +71,7 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     m_status = new QPlainTextEdit(this);
     m_status->setReadOnly(true);
     m_status->setPlainText(
-        tr("Bildfolge: Nicht untersucht. Bitte „Bildfolge analysieren“ wählen.\nAusgabe mit "
+        tr("Bildfolge: Nicht untersucht. Bitte „Clip analysieren“ wählen.\nAusgabe mit "
            "Original-PTS: "
            "FFV1/Matroska mit PCM oder verlustfreies H.264/MP4 mit AAC-LC. Audio wird geprüft "
            "und unverändert übernommen; weitere Formate nur Diagnose."));
@@ -119,7 +137,7 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     m_progress->setRange(0, 100);
     layout->addWidget(m_progress);
     auto buttons = new QHBoxLayout;
-    m_analyze = new QPushButton(tr("Bildfolge analysieren"), this);
+    m_analyze = new QPushButton(tr("Clip analysieren"), this);
     m_preview = new QPushButton(tr("Testbereich berechnen"), this);
     m_repair = new QPushButton(tr("Regelmäßige Kadenz als CFR reparieren…"), this);
     m_inspect = new QPushButton(tr("Frame-Inspektor / VFR-Reparatur…"), this);
@@ -185,6 +203,74 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     m_process.setChildProcessModifier([] { ::setsid(); });
 #endif
     connect(window, &MainWindow::aboutToShutDown, this, &FrameRepairWidget::stopWorker);
+    m_summary = new QLabel(this);
+    m_summary->setObjectName("cleanupSummary");
+    m_summary->setTextFormat(Qt::PlainText);
+    m_summary->setWordWrap(true);
+    outer->addWidget(m_summary);
+    m_autoClean = new QPushButton(tr("Video automatisch bereinigen"), this);
+    m_autoClean->setObjectName("cleanupAutomatic");
+    m_autoClean->setDefault(true);
+    auto simple = new QHBoxLayout;
+    buttons->removeWidget(m_analyze);
+    buttons->removeWidget(m_cancel);
+    for (auto b : {m_analyze, m_autoClean, m_cancel})
+        simple->addWidget(b);
+    outer->addLayout(simple);
+    layout->removeWidget(m_progress);
+    outer->addWidget(m_progress);
+    m_outcome = new QLabel(this);
+    m_outcome->setObjectName("cleanupOutcome");
+    m_outcome->setTextFormat(Qt::PlainText);
+    m_outcome->setWordWrap(true);
+    outer->addWidget(m_outcome);
+    auto resultButtons = new QHBoxLayout;
+    m_viewResult = new QPushButton(tr("Ergebnis ansehen"), this);
+    m_viewResult->setObjectName("cleanupView");
+    m_adopt = new QPushButton(tr("Ergebnis übernehmen"), this);
+    m_adopt->setObjectName("cleanupAdopt");
+    m_discard = new QPushButton(tr("Ergebnis verwerfen"), this);
+    m_discard->setObjectName("cleanupDiscard");
+    for (auto b : {m_viewResult, m_adopt, m_discard})
+        resultButtons->addWidget(b);
+    outer->addLayout(resultButtons);
+    m_advancedButton = new QPushButton(tr("Erweiterte Einstellungen anzeigen"), this);
+    m_advancedButton->setCheckable(true);
+    m_advancedButton->setObjectName("cleanupAdvancedToggle");
+    outer->addWidget(m_advancedButton);
+    outer->addWidget(m_advanced);
+    m_advanced->hide();
+    outer->addStretch();
+    m_check = new QPushButton(tr("Shotcut-Kompatibilität des Ergebnisses prüfen"), advancedBody);
+    layout->addWidget(m_check);
+    connect(m_advancedButton, &QPushButton::toggled, this, [this](bool on) {
+        m_advanced->setVisible(on);
+        m_advancedButton->setText(on ? tr("Erweiterte Einstellungen ausblenden")
+                                     : tr("Erweiterte Einstellungen anzeigen"));
+    });
+    connect(m_autoClean, &QPushButton::clicked, this, &FrameRepairWidget::automaticCleanup);
+    connect(m_check, &QPushButton::clicked, this, &FrameRepairWidget::startCompatibility);
+    connect(m_viewResult, &QPushButton::clicked, this, &FrameRepairWidget::showResult);
+    connect(m_adopt, &QPushButton::clicked, this, [this] {
+        if (m_repairData["compatibility"].toObject()["timeline_allowed"].toBool()) {
+            if (m_repairData["compatibility"].toObject()["requires_confirmation"].toBool()) {
+                if (QMessageBox::warning(
+                        this,
+                        tr("Experimentelle Übernahme bestätigen"),
+                        tr("Beim Springen zu einer Stelle unterscheidet sich der Toneinstieg in "
+                           "Shotcut. Die vollständigen Dateisamples sind unverändert. Diese "
+                           "Übernahme ist experimentell. Trotzdem ausdrücklich übernehmen?"),
+                        QMessageBox::Yes | QMessageBox::No,
+                        QMessageBox::No)
+                    != QMessageBox::Yes)
+                    return;
+                m_repairData.insert("seek_audio_consent", true);
+            }
+            start("validate-result", m_repairData["output"].toString());
+        }
+    });
+    connect(m_discard, &QPushButton::clicked, this, &FrameRepairWidget::discardResult);
+    refreshSummary();
     updateControls();
 }
 FrameRepairWidget::~FrameRepairWidget()
@@ -193,7 +279,9 @@ FrameRepairWidget::~FrameRepairWidget()
 }
 void FrameRepairWidget::stopWorker()
 {
-    if (!busy())
+    m_chainPending = false;
+    m_cancelled = true;
+    if (m_process.state() == QProcess::NotRunning)
         return;
     m_process.terminate();
     if (!m_process.waitForFinished(5000)) {
@@ -206,13 +294,14 @@ void FrameRepairWidget::stopWorker()
 }
 bool FrameRepairWidget::busy() const
 {
-    return m_process.state() != QProcess::NotRunning;
+    return m_chainPending || m_process.state() != QProcess::NotRunning;
 }
 void FrameRepairWidget::cancel()
 {
     if (!busy())
         return;
     m_cancelled = true;
+    m_chainPending = false;
     m_process.terminate();
     const auto ownedPid = m_process.processId();
     QTimer::singleShot(5000, this, [this, ownedPid] {
@@ -248,6 +337,15 @@ void FrameRepairWidget::updateControls()
                            && (m_analysis["eligible"].toBool()
                                || (experimental && m_analysis["technical_eligible"].toBool()));
     m_analyze->setEnabled(!running);
+    m_autoClean->setEnabled(!running && !m_adopted && !recommendedCommand().isEmpty());
+    if (m_resultFrame && m_resultViewer)
+        m_resultFrame->setEnabled(!running);
+    const bool result = !m_repairData.isEmpty();
+    m_viewResult->setEnabled(!running && result);
+    m_check->setEnabled(!running && result);
+    m_adopt->setEnabled(!running && !m_adopted && result
+                        && m_repairData["compatibility"].toObject()["timeline_allowed"].toBool());
+    m_discard->setEnabled(!running && !m_adopted && result);
     m_preview->setEnabled(!running && permitted);
     m_repair->setEnabled(!running && permitted);
     m_cancel->setEnabled(running);
@@ -264,6 +362,249 @@ void FrameRepairWidget::updateControls()
     m_openOriginal->setEnabled(!running && !m_previewData.isEmpty());
     m_openVariant->setEnabled(!running && !m_previewData.isEmpty());
     m_openResult->setEnabled(!running && !m_repairData.isEmpty());
+}
+QString FrameRepairWidget::recommendedCommand() const
+{
+    if (m_analysis.isEmpty())
+        return {};
+    if (m_analysis["eligible"].toBool())
+        return "repair";
+    if (m_analysis["timeline_eligible"].toBool()
+        && !m_analysis["suggested_drop"].toArray().isEmpty())
+        return "vfr-repair";
+    return {};
+}
+void FrameRepairWidget::refreshSummary()
+{
+    QString text = tr("%1\n").arg(QFileInfo(m_source).fileName());
+    if (m_analysis.isEmpty()) {
+        m_summary->setText(text
+                           + tr("Noch nicht untersucht. Analysieren Sie den Clip, um mögliche "
+                                "Bildwiederholungen und eine passende Korrektur zu finden."));
+        return;
+    }
+    const auto video = m_analysis["video"].toObject();
+    text += tr("%1 × %2 · %3 · %4 Bilder/s\n\n")
+                .arg(video["width"].toInt())
+                .arg(video["height"].toInt())
+                .arg(video["codec_name"] == "h264" ? QString("H.264")
+                                                   : video["codec_name"].toString().toUpper(),
+                     rateText(m_analysis["reported_rate"].toString()));
+    const auto command = recommendedCommand();
+    if (command == "repair")
+        text += tr("Regelmäßige Bildwiederholungen erkannt: %1 von %2 Bildern.\nEmpfehlung: "
+                   "doppelte Bilder entfernen und mit %3 Bildern/s speichern. Laufzeit und Ton "
+                   "werden geprüft.")
+                    .arg(m_analysis["exact_duplicates"].toInt())
+                    .arg(m_analysis["frames"].toInt())
+                    .arg(rateText(m_analysis["pattern"].toObject()["output_rate"].toString()));
+    else if (command == "vfr-repair")
+        text += tr("%1 kurze Bildwiederholungen zur Entfernung vorgeschlagen.\nEmpfehlung: "
+                   "separate Datei mit unveränderten Bildzeitpunkten erzeugen. Das ist derzeit "
+                   "experimentell: Die VFR-Wiedergabe in Shotcut ist noch nicht freigegeben; keine "
+                   "Timeline-Übernahme.")
+                    .arg(m_analysis["suggested_drop"].toArray().size());
+    else if (!m_analysis["timeline_eligible"].toBool() && m_analysis.contains("timeline_eligible"))
+        text += tr("Für diese Datei ist keine sichere automatische Bereinigung "
+                   "freigegeben.\nEmpfehlung: erkannte Einschränkungen unter „Erweiterte "
+                   "Einstellungen“ prüfen. Das ist kein Nachweis eines Videofehlers.");
+    else if (m_analysis["exact_duplicates"].toInt() || m_analysis["near_duplicates"].toInt())
+        text += tr("Wiederholte oder ähnliche Bilder gefunden; ihre Absicht ist nicht sicher "
+                   "bestimmbar.\nKeine automatische Änderung empfohlen. Bei Bedarf unter "
+                   "„Erweiterte Einstellungen“ kontrollieren.");
+    else
+        text += tr("Keine verdächtigen Bildwiederholungen erkannt.\nKeine Bereinigung empfohlen. "
+                   "Andere mögliche Fehler wurden damit nicht ausgeschlossen.");
+    m_summary->setText(text);
+}
+void FrameRepairWidget::automaticCleanup()
+{
+    const auto command = recommendedCommand();
+    if (busy() || command.isEmpty())
+        return;
+    if (command == "vfr-repair" || qAbs(m_analysis["threshold"].toDouble(.001) - .001) > .0000001) {
+        if (QMessageBox::warning(
+                this,
+                tr("Experimentelle Bereinigung bestätigen"),
+                command == "vfr-repair"
+                    ? tr("Die Empfehlung ist nicht für eine sichere Timeline-Übernahme "
+                         "freigegeben. Eine separate Datei wird erzeugt und geprüft. Die "
+                         "VFR-Bildauswahl in Shotcut kann abweichen. Original und Timeline bleiben "
+                         "unverändert. Diesen Versuch ausdrücklich starten?")
+                    : tr("Die Empfehlung beruht auf manuell geänderten Erkennungsschwellen. Eine "
+                         "separate Datei wird erzeugt und geprüft. Original und Timeline bleiben "
+                         "unverändert. Diesen Versuch ausdrücklich starten?"),
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No)
+            != QMessageBox::Yes)
+            return;
+    }
+    const bool aac = command == "vfr-repair" && m_analysis["audio_mode"] == "aac-copy-mp4";
+    const auto directory = QDir(QStandardPaths::writableLocation(
+                                    QStandardPaths::AppLocalDataLocation))
+                               .filePath("nanotank-cleanup/results/"
+                                         + QUuid::createUuid().toString(QUuid::WithoutBraces));
+    if (!QDir().mkpath(directory)) {
+        m_outcome->setText(tr("Ergebnisordner konnte nicht angelegt werden."));
+        return;
+    }
+    start(command,
+          QDir(directory).filePath(QFileInfo(m_source).completeBaseName()
+                                   + (aac ? "-bereinigt.mp4" : "-bereinigt.mkv")),
+          true);
+}
+void FrameRepairWidget::startCompatibility()
+{
+    if (busy() || m_repairData.isEmpty())
+        return;
+    const auto binary = QDir(qApp->applicationDirPath()).filePath("nanotank-cleanup-verify");
+    if (!QFileInfo::exists(binary)) {
+        m_outcome->setText(tr("Wiedergabeprüfung nicht verfügbar. Übernahme bleibt gesperrt."));
+        return;
+    }
+    const auto video = m_analysis["video"].toObject();
+    QJsonArray audio;
+    for (auto stream : m_analysis["streams"].toArray())
+        if (stream.toObject()["codec_type"] == "audio")
+            audio.append(stream);
+    const auto firstAudio = audio.isEmpty() ? QJsonObject() : audio[0].toObject();
+    QJsonObject spec{{"source", m_source},
+                     {"output", m_repairData["output"]},
+                     {"source_sha256", m_analysis["source_sha256"]},
+                     {"output_sha256", m_repairData["output_sha256"]},
+                     {"fps_num", MLT.profile().frame_rate_num()},
+                     {"fps_den", MLT.profile().frame_rate_den()},
+                     {"width", video["width"]},
+                     {"height", video["height"]},
+                     {"stream", m_stream},
+                     {"audio_streams", audio.size()},
+                     {"audio_rate", firstAudio["sample_rate"].toString().toInt()},
+                     {"audio_channels", firstAudio["channels"].toInt()},
+                     {"vfr", !m_repairData.contains("output_rate")},
+                     {"experimental",
+                      m_repairData["plan"].toObject()["experimental"].toBool()
+                          || m_repairData["analysis"].toObject()["experimental"].toBool()}};
+    QFile file(m_scripts.filePath("compatibility.json"));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    file.write(QJsonDocument(spec).toJson());
+    file.close();
+    m_repairData.remove("compatibility");
+    m_command = "compatibility";
+    m_error.clear();
+    m_pending.clear();
+    m_cancelled = false;
+    m_autoRepair = false;
+    m_process.setProcessEnvironment(QProcessEnvironment::systemEnvironment());
+    m_process.start(binary, {file.fileName()});
+    updateControls();
+}
+void FrameRepairWidget::showResult()
+{
+    if (busy() || m_repairData.isEmpty())
+        return;
+    if (!m_resultViewer) {
+        m_resultViewer = new QDialog(this);
+        m_resultViewer->setWindowTitle(tr("NanoTank Cleanup – Ergebnisvergleich"));
+        m_resultViewer->resize(900, 420);
+        auto layout = new QVBoxLayout(m_resultViewer);
+        auto images = new QHBoxLayout;
+        m_resultBefore = new QLabel(tr("Original"), m_resultViewer);
+        m_resultAfter = new QLabel(tr("Bereinigte Datei"), m_resultViewer);
+        for (auto label : {m_resultBefore, m_resultAfter}) {
+            label->setMinimumSize(320, 200);
+            label->setAlignment(Qt::AlignCenter);
+            auto column = new QVBoxLayout;
+            column->addWidget(
+                new QLabel(label == m_resultBefore ? tr("Original") : tr("Bereinigte Datei"),
+                           m_resultViewer));
+            column->addWidget(label);
+            images->addLayout(column);
+        }
+        layout->addLayout(images);
+        m_resultTime = new QLabel(m_resultViewer);
+        m_resultTime->setWordWrap(true);
+        layout->addWidget(m_resultTime);
+        auto nav = new QHBoxLayout;
+        auto prev = new QPushButton(tr("◀ Einzelbild"), m_resultViewer),
+             next = new QPushButton(tr("Einzelbild ▶"), m_resultViewer),
+             display = new QPushButton(tr("Bild anzeigen"), m_resultViewer);
+        m_resultFrame = new QSpinBox(m_resultViewer);
+        m_resultFrame->setRange(0, m_analysis["frames"].toInt() - 1);
+        m_resultFrame->setPrefix(tr("Originalbild: "));
+        const auto suggestions = m_analysis["suggested_drop"].toArray();
+        if (!suggestions.isEmpty())
+            m_resultFrame->setValue(suggestions[0].toInt());
+        for (auto b : {prev, next, display})
+            nav->addWidget(b);
+        nav->addWidget(m_resultFrame);
+        layout->addLayout(nav);
+        connect(m_resultFrame, &QSpinBox::valueChanged, m_resultViewer, [this] {
+            m_resultBefore->clear();
+            m_resultAfter->clear();
+            m_resultTime->setText(
+                tr("Neue Position gewählt. „Bild anzeigen“ berechnet den Vergleich."));
+        });
+        auto fetch = [this] {
+            if (!busy())
+                start("result-view", m_repairData["output"].toString());
+        };
+        connect(display, &QPushButton::clicked, m_resultViewer, fetch);
+        connect(prev, &QPushButton::clicked, m_resultViewer, [this, fetch] {
+            if (!busy()) {
+                m_resultFrame->setValue(m_resultFrame->value() - 1);
+                fetch();
+            }
+        });
+        connect(next, &QPushButton::clicked, m_resultViewer, [this, fetch] {
+            if (!busy()) {
+                m_resultFrame->setValue(m_resultFrame->value() + 1);
+                fetch();
+            }
+        });
+        if (!m_repairData["compatibility"].toObject()["vfr"].toBool()
+            && m_repairData["compatibility"].toObject()["images_equal"].toBool()) {
+            auto play = new QPushButton(tr("Video im Shotcut-Player öffnen"), m_resultViewer);
+            layout->addWidget(play);
+            connect(play, &QPushButton::clicked, m_resultViewer, [this] {
+                if (!busy()) {
+                    m_resultViewer->hide();
+                    m_window->open(m_repairData["output"].toString());
+                }
+            });
+        }
+        auto close = new QPushButton(tr("Schließen"), m_resultViewer);
+        layout->addWidget(close);
+        connect(close, &QPushButton::clicked, m_resultViewer, &QDialog::hide);
+    }
+    m_resultViewer->show();
+    m_resultViewer->raise();
+    start("result-view", m_repairData["output"].toString());
+}
+void FrameRepairWidget::discardResult()
+{
+    if (busy() || m_adopted)
+        return;
+    auto saved = m_repairData;
+    saved.insert("disposition", "discarded");
+    m_analysis.insert("last_output", saved);
+    emit diagnosisReady(m_analysis);
+    m_repairData = {};
+    delete m_resultViewer;
+    m_resultViewer = nullptr;
+    m_outcome->setText(tr("Ergebnis verworfen. Original und Timeline bleiben unverändert. Die "
+                          "separate Prüfdatei bleibt zur Nachvollziehbarkeit gespeichert."));
+    updateControls();
+}
+void FrameRepairWidget::adopted()
+{
+    m_adopted = true;
+    m_repairData.insert("disposition", "adopted");
+    m_analysis.insert("last_output", m_repairData);
+    emit diagnosisReady(m_analysis);
+    m_outcome->setText(tr("Ergebnis in den ausgewählten Clip übernommen. Rückgängig/Wiederholen "
+                          "ist über Shotcut möglich. Das Original bleibt erhalten."));
+    updateControls();
 }
 void FrameRepairWidget::openInspector()
 {
@@ -322,7 +663,7 @@ void FrameRepairWidget::requestTimeline(const QString &command)
         start(command);
     }
 }
-void FrameRepairWidget::start(const QString &command, const QString &output)
+void FrameRepairWidget::start(const QString &command, const QString &output, bool automatic)
 {
     if (busy())
         return;
@@ -344,47 +685,81 @@ void FrameRepairWidget::start(const QString &command, const QString &output)
         return;
     }
     m_command = command;
+    m_autoRepair = automatic;
     m_output = output;
     m_cancelled = false;
     m_error.clear();
     m_pending.clear();
     m_progress->setValue(0);
+    if (command == "repair" || command == "vfr-repair") {
+        if (!m_repairData.isEmpty()) {
+            auto previous = m_repairData;
+            previous.insert("disposition", "superseded");
+            m_analysis.insert("last_output", previous);
+            emit diagnosisReady(m_analysis);
+        }
+        m_repairData = {};
+        m_adopted = false;
+        delete m_resultViewer;
+        m_resultViewer = nullptr;
+        m_outcome->setText(tr("Bereinigung läuft. Noch kein neues geprüftes Ergebnis verfügbar."));
+    }
     if (command == "analyze" || command == "inspect") {
         delete m_inspector;
         m_inspector = nullptr;
         m_analysis = {};
         m_previewData = {};
         m_repairData = {};
+        delete m_resultViewer;
+        m_resultViewer = nullptr;
+        m_outcome->clear();
+        m_adopted = false;
+        refreshSummary();
     }
     const QDir bin(qApp->applicationDirPath());
-    QStringList args
-        = {script,
-           command,
-           "--input",
-           m_source,
-           "--stream",
-           QString::number(m_stream),
-           "--cache",
-           QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-               .filePath("nanotank-framerepair-v1"),
-           "--ffmpeg",
-           bin.filePath("ffmpeg"),
-           "--ffprobe",
-           bin.filePath("ffprobe"),
-           "--libdir",
-           bin.absoluteFilePath("../lib"),
-           "--threshold",
-           QString::number(m_experimental->isChecked() ? m_threshold->value() : .001, 'g', 12)};
+    QStringList args = {script,
+                        command,
+                        "--input",
+                        m_source,
+                        "--stream",
+                        QString::number(m_stream),
+                        "--cache",
+                        QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+                            .filePath("nanotank-framerepair-v1"),
+                        "--ffmpeg",
+                        bin.filePath("ffmpeg"),
+                        "--ffprobe",
+                        bin.filePath("ffprobe"),
+                        "--libdir",
+                        bin.absoluteFilePath("../lib"),
+                        "--threshold",
+                        QString::number(automatic ? m_analysis["threshold"].toDouble(.001)
+                                        : m_experimental->isChecked() ? m_threshold->value()
+                                                                      : .001,
+                                        'g',
+                                        12)};
     if (!output.isEmpty())
         args << "--output" << output;
     if (command != "analyze" && command != "inspect"
         && !m_analysis["source_sha256"].toString().isEmpty())
         args << "--expected-source-sha256" << m_analysis["source_sha256"].toString();
-    if (m_experimental->isChecked() && command != "analyze" && command != "inspect")
+    if (!automatic && m_experimental->isChecked() && command != "analyze" && command != "inspect")
         args << "--experimental"
              << "--period" << QString::number(m_pattern->currentData().toInt()) << "--phase"
              << QString::number(m_phase->value());
-    if (m_inspector
+    if (automatic && command == "vfr-repair") {
+        QFile plan(m_scripts.filePath("automatic-plan.json"));
+        if (!plan.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            m_outcome->setText(tr("Bereinigung konnte nicht vorbereitet werden."));
+            return;
+        }
+        plan.write(QJsonDocument(QJsonObject{{"source_sha256", m_analysis["source_sha256"]},
+                                             {"accept_suggestion", true}})
+                       .toJson());
+        plan.close();
+        args << "--plan" << plan.fileName();
+    }
+    if (!automatic && m_inspector
         && (command.startsWith("vfr-") || command == "frame-view" || command == "timeline-plan")) {
         QFile plan(m_scripts.filePath("plan.json"));
         if (!plan.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -399,6 +774,8 @@ void FrameRepairWidget::start(const QString &command, const QString &output)
     args << "--start" << QString::number(m_start->value(), 'f', 3) << "--duration"
          << QString::number(m_duration->value(), 'f', 3) << "--height"
          << QString::number(m_resolution->currentData().toInt());
+    if (command == "result-view" && m_resultFrame)
+        args << "--frame" << QString::number(m_resultFrame->value());
     auto env = QProcessEnvironment::systemEnvironment();
     for (auto key : {"LD_LIBRARY_PATH",
                      "LD_PRELOAD",
@@ -431,12 +808,13 @@ void FrameRepairWidget::read()
             m_status->appendPlainText(event["status"].toString());
         if (event.contains("error"))
             m_error = event["error"].toString();
-        if (!event.contains("result"))
+        if (!event.contains("result") || m_cancelled)
             continue;
         const auto result = event["result"].toObject();
         if (m_command == "analyze" || m_command == "inspect") {
             m_analysis = result;
             emit diagnosisReady(result);
+            refreshSummary();
             const auto pattern = result["pattern"].toObject();
             const QString movement = pattern.isEmpty()
                                          ? tr("Nicht sicher bestimmbar")
@@ -508,6 +886,65 @@ void FrameRepairWidget::read()
                     m_status->appendPlainText(
                         tr("VFR derzeit nicht unterstützt: %1").arg(value.toString()));
             }
+        } else if (m_command == "validate-result") {
+            if (result["output_sha256"] != m_repairData["output_sha256"]
+                || result["source_sha256"] != m_analysis["source_sha256"]) {
+                m_repairData.remove("compatibility");
+                m_outcome->setText(tr("Datei seit der Prüfung verändert. Keine Übernahme."));
+            } else {
+                m_repairData.insert("validated_files", result);
+                emit adoptRequested(m_repairData);
+            }
+        } else if (m_command == "compatibility") {
+            m_repairData.insert("compatibility", result);
+            QFile report(m_repairData["output"].toString() + ".compatibility-"
+                         + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".json");
+            if (report.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                report.write(QJsonDocument(result).toJson());
+                report.close();
+                m_repairData.insert("compatibility_report", report.fileName());
+            }
+            m_analysis.insert("last_output", m_repairData);
+            emit diagnosisReady(m_analysis);
+            if (result["timeline_allowed"].toBool() && result["requires_confirmation"].toBool())
+                m_outcome->setText(tr("Datei und fortlaufende Wiedergabe geprüft. Beim Springen zu "
+                                      "einer Stelle unterscheidet sich der Toneinstieg. Übernahme "
+                                      "deshalb nur experimentell mit ausdrücklicher Bestätigung."));
+            else if (result["timeline_allowed"].toBool())
+                m_outcome->setText(
+                    tr("Ergebnis bereit. Datei und Shotcut-Wiedergabe im aktuellen Projektraster "
+                       "geprüft. Sie können das Ergebnis ansehen, übernehmen oder verwerfen."));
+            else if (result["audio_streams"].toInt() > 1 && result["images_equal"].toBool()
+                     && !result["vfr"].toBool())
+                m_outcome->setText(
+                    tr("Datei geprüft. Mehrere Audiostreams: Auswahl und Wiedergabe nicht "
+                       "vollständig untersucht. Timeline-Übernahme bleibt gesperrt."));
+            else
+                m_outcome->setText(
+                    tr("Separate Datei geprüft. Die Timeline-Übernahme ist gesperrt: %1. Nutzen "
+                       "Sie den direkten Ergebnisvergleich.")
+                        .arg(result["vfr"].toBool()
+                                 ? tr("VFR-Wiedergabe in Shotcut noch nicht freigegeben")
+                                 : tr("Bild-/Tonauswahl oder Projektlänge stimmt nicht vollständig "
+                                      "überein")));
+            m_status->appendPlainText(QString::fromUtf8(QJsonDocument(result).toJson()));
+        } else if (m_command == "result-view") {
+            m_analysis.insert("last_result_view", result);
+            emit diagnosisReady(m_analysis);
+            if (m_resultViewer && result["output_sha256"] == m_repairData["output_sha256"]
+                && result["index"].toInt() == m_resultFrame->value()) {
+                m_resultBefore->setPixmap(
+                    QPixmap(result["original"].toString())
+                        .scaled(420, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                m_resultAfter->setPixmap(
+                    QPixmap(result["proposed"].toString())
+                        .scaled(420, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                m_resultTime->setText(tr("Original und tatsächliches Ergebnis bei %1 s. "
+                                         "Originalbild %2 / Ausgabebild %3.")
+                                          .arg(result["pts"].toString())
+                                          .arg(result["index"].toInt())
+                                          .arg(result["output_frame"].toInt()));
+            }
         } else if (m_command == "frame-view") {
             if (m_inspector)
                 m_inspector->showFrame(result);
@@ -531,6 +968,11 @@ void FrameRepairWidget::read()
                 m_status->appendPlainText(result["explanation"].toString());
         } else {
             m_repairData = result;
+            m_adopted = false;
+            delete m_resultViewer;
+            m_resultViewer = nullptr;
+            m_outcome->setText(tr("Separate Datei erfolgreich geprüft. Shotcut-Kompatibilität: "
+                                  "Nicht untersucht. Das Original bleibt unverändert."));
             m_analysis.insert("last_output", result);
             emit diagnosisReady(m_analysis);
             if (m_command == "vfr-repair")
@@ -567,6 +1009,24 @@ void FrameRepairWidget::finish(int code, QProcess::ExitStatus status)
     else if (code || status != QProcess::NormalExit)
         m_status->appendPlainText(
             tr("Fehler: %1").arg(m_error.isEmpty() ? m_process.errorString() : m_error));
+    if (m_cancelled || code || status != QProcess::NormalExit) {
+        m_outcome->setText(
+            m_cancelled ? tr("Abgebrochen. Das Original und die Timeline bleiben unverändert.")
+                        : tr("Vorgang fehlgeschlagen. Das Original bleibt unverändert. "
+                             "Einzelheiten unter „Erweiterte Einstellungen“."));
+        m_autoRepair = false;
+        if (m_command == "validate-result" || m_command == "compatibility")
+            m_repairData.remove("compatibility");
+    } else if (m_autoRepair && (m_command == "repair" || m_command == "vfr-repair")
+               && !m_repairData.isEmpty()) {
+        m_chainPending = true;
+        m_outcome->setText(tr("Datei geprüft. Shotcut-Wiedergabe wird geprüft…"));
+        QTimer::singleShot(0, this, [this] {
+            m_chainPending = false;
+            if (!m_cancelled)
+                startCompatibility();
+        });
+    }
     updateControls();
 }
 } // namespace Extensions

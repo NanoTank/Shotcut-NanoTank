@@ -1,0 +1,4 @@
+<RCC><qresource prefix="/nanotank-cleanup">
+<file alias="framerepair_worker.py">framerepair_worker.py</file>
+<file alias="framerepair_vfr.py">framerepair_vfr.py</file>
+</qresource></RCC>

@@ -1,3 +1,93 @@
+# Phase 2C: einfacher Ablauf, getrennte Kompatibilitätsentscheidung
+
+Copyright (C) 2026 NanoTank.
+
+Standardansicht führt durch Analyse, eine empfohlene automatische Dateireparatur
+und separate Ergebnisentscheidung. Unveränderte Phase-2A-/2B-Reparaturpfade;
+Automatik übernimmt keine manuellen Entwürfe. Expertenwerkzeuge bleiben hinter
+einem scrollbaren erweiterten Bereich vollständig erhalten.
+
+`nanotank-cleanup-verify` läuft als eigener lesender Prozess mit gepinntem MLT:
+Originalraster, Projekt-FPS, vollständige Bild-/Längen- und fortlaufende
+Tonprüfung sowie eigenständige Seeks. Dateiintegrität und MLT-Wiedergabe sind
+getrennte Aussagen. Alle Abweichungen bleiben dokumentiert. VFR erhält keine
+Timeline-Freigabe; keine globale Änderung an avformat oder Timeremap/RIFE.
+
+`result-view` decodiert die tatsächliche Ergebnisdatei am Originalzeitpunkt;
+`validate-result` prüft unmittelbar vor expliziter Übernahme erneut Datei- und
+Mapping-Identität. Projekt-/Clip-/Profil-Guard und undo-fähiger Ressourcenwechsel
+bewahren In/Out und Filter. Abbruch darf kein verspätetes Ergebnis übernehmen.
+[Vertrag und Grenzen](CLEANUP-PHASE-2C.md).
+
+---
+
+# FrameRepair Phase 2B: Original-PTS und prüfbarer Entscheidungsentwurf
+
+Copyright (C) 2026 NanoTank.
+
+`framerepair_vfr.py` ergänzt den unveränderten Phase-2A-Reparaturpfad um
+Inspektionsdaten, einzelne Entscheidungen und separate VFR-Dateien. Plan,
+Originalanalyse und Vorschau bleiben getrennt. Nur identische Entnahmen sind
+normal freigegeben; Vergleich mit dem letzten tatsächlich behaltenen Bild
+verhindert unsichere Kettenentscheidungen. Unterschiedliche Bilder erfordern
+bewusstes Experiment. Lokale Entwurfs-Undo/Redo-Kommandos betreffen kein Projekt.
+
+Behaltene PTS müssen exakt übereinstimmen; feinere nicht darstellbare Uhren
+werden vor Matroska-Ausgabe abgelehnt. AAC wird ausschließlich in MP4 mit
+verlustfreiem H.264 qualifiziert und nach Samples, Paketen, Priming/Discard und
+Zeitstempeln vollständig nachgeprüft. Veröffentlichung erst nach vollständiger
+Bild-/Ton-/Zeitkontrolle; Originale sind unveränderlich.
+
+MLT-VFR-Reimport ist keine präzise Sichtreferenz: das feste Projektraster kann
+nachfolgende Bilder vorziehen. Inspektor decodiert Original/Variantenbild am
+Original-PTS direkt und unabhängig davon. Keine Änderung am MLT-Kern oder an
+RIFE-Rundungen. Planintervalle und Haltezeiten bilden den späteren RIFE-Anschluss,
+noch keine Interpolation. [Vertrag und Tests](CLEANUP-PHASE-2B.md).
+
+---
+
+# FrameRepair: geprüfter Dateiplan statt MLT-Zeitmapping
+
+Copyright (C) 2026 NanoTank.
+
+Eigener Cleanup-Tab und abbrechbarer Worker mit nativen Originalframe-Hashes,
+vollflächigen Ähnlichkeits-/Szenenmessungen und originalen PTS. Rationaler Plan
+und unabhängige Prüfung jedes Ausgabeframes sowie sämtlicher PCM-Samples/
+Audiopakete vor No-overwrite-Veröffentlichung. Keine Timeline-/Profilmutation,
+keine RIFE-Interpolation, keine neue MLT-Framerundung. Vorschau separat skaliert
+und in kurzen Bereichen gecacht. Bewusst bestätigter experimenteller Modus
+übergeht nur die Bildmusterempfehlung, keine technischen Integritätsgrenzen.
+[Konkreter Vertrag und Einschränkungen](CLEANUP-PHASE-2A.md).
+
+---
+
+# Cleanup-Diagnose: Darstellung getrennt von Analyse
+
+Copyright (C) 2026 NanoTank.
+
+`cleanupreport.h` erzeugt aus konstanten Diagnosewerten kompakte Zusammenfassung
+und lesbare Detailansicht. Der Detailschalter ersetzt die Ansicht innerhalb des
+bestehenden Bereichs; Rohbericht wird separat auf Wunsch geöffnet. Zwischenablage
+und Dateiexport verwenden das vollständige aktuelle JSON. Analysebedingungen,
+Rohdaten und AspectRepair bleiben erhalten. [Prüfbelege](CLEANUP-DIAGNOSIS-UI.md).
+
+---
+
+# NanoTank Cleanup – neue Benutzerwerkstatt (30.10.2026)
+
+Copyright (C) 2026 NanoTank.
+
+`extensions/cleanup/` integriert Qt-Dialog und eigenständige FFprobe-/FFmpeg-
+Analyseprozesse. Projektkorrektur nutzt vorhandene MLT-SAR-Eigenschaften und
+Timeline::UpdateCommand. Interne Cache-/Testbereinigung bleibt unabhängig.
+Analyse, Reparaturplan, Ergebnisvariante und skalierbare Vergleichsvorschau
+sind getrennte Verantwortlichkeiten. Experimenteller manueller Modus und
+Originalframe-/PTS-Zuordnung sind verbindliche Voraussetzungen späterer
+FrameRepair-Implementierung. Keine Vorschauproxies als Analysedaten.
+[Vertrag, Risiken, 4K/8K-Vorschau und Phasengrenzen](CLEANUP-PHASE-1.md).
+
+---
+
 # Abgenommener Integrationsstand wird getrennt versioniert (29.10.2026)
 
 Copyright (C) 2026 NanoTank.

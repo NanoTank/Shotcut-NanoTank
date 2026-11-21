@@ -4,7 +4,7 @@ enable_language(C)
 include(GNUInstallDirs)
 pkg_check_modules(MLT_EXT REQUIRED IMPORTED_TARGET mlt-framework-7>=7.36)
 add_library(shotcut_mlt_extensions MODULE mlt/factory.c mlt/speedzoom/transition_speedzoom.c mlt/speedzoom/warp_v2.c
-    mlt/scrolltext/producer_scrolltext.cpp)
+    mlt/transition_fade_through_white.c mlt/scrolltext/producer_scrolltext.cpp)
 set_target_properties(shotcut_mlt_extensions PROPERTIES OUTPUT_NAME mltnanotank
     INSTALL_RPATH "$ORIGIN/.." C_STANDARD 11)
 target_link_libraries(shotcut_mlt_extensions PRIVATE PkgConfig::MLT_EXT Qt6::Widgets m)
@@ -101,6 +101,9 @@ if(SHOTCUT_EXTENSIONS_TESTS)
     add_test(NAME extension_scrolltext_motion COMMAND extension_scrolltext_motion "${CMAKE_BINARY_DIR}/extensions/repository")
     set_tests_properties(extension_scrolltext_motion PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+    add_executable(extension_fade_through_white tests/fade_through_white.cpp)
+    target_link_libraries(extension_fade_through_white PRIVATE shotcut_extensions)
+    target_compile_options(extension_fade_through_white PRIVATE -UNDEBUG -Wall -Wextra -Werror)
     add_executable(extension_graph tests/graph.cpp)
     target_link_libraries(extension_graph PRIVATE shotcut_extensions)
     target_compile_options(extension_graph PRIVATE -UNDEBUG -Wall -Wextra -Werror)

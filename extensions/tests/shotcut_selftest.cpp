@@ -17,7 +17,10 @@
 #include <cerrno>
 #include <sys/resource.h>
 #endif
+#include <QAbstractButton>
+#include <QColorDialog>
 #include <QComboBox>
+#include <QLineEdit>
 #include <QCoreApplication>
 #include <QDomDocument>
 #include <QDoubleSpinBox>
@@ -109,6 +112,122 @@ static void queueExportTests(MainWindow *window, const QString &file)
         JOBS.add(job);
     }
     JOBS.resume();
+}
+
+static void checkWhiteTransition(MainWindow *window, const QString &speedProject, int track)
+{
+    auto dock = window->timelineDock();
+    auto model = dock->model();
+    dock->setSelection({QPoint(1, track)});
+    auto properties = [&]() {
+        auto info = model->getClipInfo(track, 1);
+        require(info && info->producer, "find white transition clip");
+        auto widget = qobject_cast<LumaMixTransition *>(window->loadProducerWidget(info->producer));
+        require(widget, "white transition properties");
+        return widget;
+    };
+    auto service = [&]() {
+        auto info = model->getClipInfo(track, 1);
+        require(info && info->producer, "find white transition service");
+        auto parent = info->producer->parent();
+        return Extensions::readState(parent).service;
+    };
+
+    auto widget = properties();
+    auto list = widget->findChild<QListWidget *>("lumaCombo");
+    auto crossfade = widget->findChild<QAbstractButton *>("crossfadeRadioButton");
+    require(crossfade, "audio crossfade control");
+    crossfade->click();
+    const auto rows = list->findItems(widget->tr("Fade Through Color"), Qt::MatchExactly);
+    require(rows.size() == 1 && (rows.first()->flags() & Qt::ItemIsEnabled), "white list entry");
+    list->setCurrentItem(rows.first());
+    require(service() == "fade_through_white", "select white transition");
+    require(widget->findChild<QWidget *>("speedZoomPanel")->isHidden(), "hide SpeedZoom controls");
+    require(!widget->findChild<QWidget *>("softnessSlider")->isEnabled(), "disable wipe softness");
+    require(crossfade->isChecked(), "audio crossfade still selected");
+    window->undoStack()->undo();
+    require(service() == "speedzoom_transition", "undo white selection");
+    window->undoStack()->redo();
+    require(service() == "fade_through_white" && list->currentItem() == rows.first(),
+            "redo white selection");
+    list->setCurrentRow(0);
+    require(service() == "luma", "switch white to Dissolve");
+    window->undoStack()->undo();
+    require(service() == "fade_through_white", "undo Dissolve selection");
+    auto hex = widget->findChild<QLineEdit *>("fadeColorHex");
+    auto picker = widget->findChild<QAbstractButton *>("fadeColorPicker");
+    require(hex && picker && hex->text() == "#FEFEFE", "new transition color default");
+    auto editHex = [&](const QString &value) {
+        hex->setText(value);
+        require(QMetaObject::invokeMethod(hex, "editingFinished", Qt::DirectConnection),
+                "commit hex input");
+    };
+    editHex("#ff0000");
+    require(hex->text() == "#FF0000", "canonical hex input");
+    const int undoIndex = window->undoStack()->index();
+    editHex("#00123456");
+    require(hex->text() == "#FF0000" && window->undoStack()->index() == undoIndex,
+            "reject hex with alpha");
+    picker->click();
+    auto dialog = widget->findChild<QColorDialog *>();
+    require(dialog && dialog->currentColor() == QColor("#FF0000")
+                && !dialog->testOption(QColorDialog::ShowAlphaChannel),
+            "picker uses hex color without alpha");
+    dialog->setCurrentColor(QColor("#4287D2"));
+    dialog->accept();
+    require(hex->text() == "#4287D2", "picker and hex sync");
+    window->undoStack()->undo();
+    require(hex->text() == "#FF0000", "undo fade color");
+    window->undoStack()->redo();
+    require(hex->text() == "#4287D2", "redo fade color");
+    window->undoStack()->push(new Timeline::ResizeTransitionCommand(*model, track, 1, 2));
+    require(service() == "fade_through_white" && model->getClipInfo(track, 1)->frame_count == 21,
+            "resize the color transition");
+    require(hex->text() == "#4287D2", "resize preserves color");
+    window->undoStack()->undo();
+    require(model->getClipInfo(track, 1)->frame_count == 25, "undo white resize");
+    require(dock->trimClipIn(track, 2, 2, -25, false, false), "trim out white transition");
+    dock->commitTrimCommand();
+    window->undoStack()->undo();
+    require(service() == "fade_through_white", "restore white transition after right trim");
+    require(dock->trimClipOut(track, 0, -25, false, false), "trim out white from left");
+    dock->commitTrimCommand();
+    window->undoStack()->undo();
+    require(service() == "fade_through_white", "restore white transition after left trim");
+
+    widget = properties();
+    Settings.setTimelinePreviewTransition(true);
+    require(QMetaObject::invokeMethod(widget, "startPreview", Qt::DirectConnection),
+            "white properties preview");
+    widget->stopPreview();
+    const auto file = speedProject + ".white.mlt";
+    require(window->saveXML(file, false), "save white project");
+    window->setWindowModified(false);
+    require(window->open(file), "open white project");
+    QTimer::singleShot(500, window, [window, speedProject, track]() {
+        try {
+            auto info = window->timelineDock()->model()->getClipInfo(track, 1);
+            require(info && info->producer && info->frame_count == 25, "reopen white mix region");
+            auto parent = info->producer->parent();
+            require(Extensions::readState(parent).service == "fade_through_white",
+                    "reopen white service");
+            auto widget = qobject_cast<LumaMixTransition *>(window->loadProducerWidget(info->producer));
+            require(widget, "reopened white properties");
+            auto list = widget->findChild<QListWidget *>("lumaCombo");
+            require(list->currentItem()->text() == widget->tr("Fade Through Color"),
+                    "restore white list selection");
+            require(widget->findChild<QLineEdit *>("fadeColorHex")->text() == "#4287D2",
+                    "restore the saved fade color");
+            qInfo("PASS: Fade Through Color properties, audio crossfade setting, undo/redo, "
+                  "resize, both trim restorations, preview and save/reopen");
+            window->setWindowModified(false);
+            queueExportTests(window, speedProject);
+        } catch (const std::exception &error) {
+            qCritical("Fade Through Color selftest failed after reopen: %s", error.what());
+            window->setWindowModified(false);
+            QCoreApplication::exit(2);
+        }
+    });
 }
 
 void speedzoomSelfTest(MainWindow *window)
@@ -317,7 +436,7 @@ void speedzoomSelfTest(MainWindow *window)
                         qInfo("PASS: focused native warp UI integration");
                         window->setWindowModified(false);
                         if (qEnvironmentVariableIsSet("SPEEDZOOM_BLEND_SELFTEST"))
-                            queueExportTests(window, file);
+                            checkWhiteTransition(window, file, track);
                         else
                             QCoreApplication::exit(0);
                     } catch (const std::exception &error) {
@@ -442,7 +561,7 @@ void speedzoomSelfTest(MainWindow *window)
                             "reopened custom preset and algorithm");
                     require(state.properties.value("warp_blur").toDouble() == 0.85, "reopened blur");
                     window->setWindowModified(false);
-                    queueExportTests(window, file);
+                    checkWhiteTransition(window, file, track);
                 } catch (const std::exception &error) {
                     qCritical("SpeedZoom selftest failed after reopening: %s", error.what());
                     window->setWindowModified(false);

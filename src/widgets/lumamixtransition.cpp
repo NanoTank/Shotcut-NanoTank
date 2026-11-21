@@ -32,6 +32,10 @@
 #ifdef SHOTCUT_OWN_EXTENSIONS
 #include "extensions/mlt/speedzoom/speedzoom_blend.h"
 #include "extensions/mlt/speedzoom/warp_v2.h"
+#include <QColorDialog>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #endif
 #include <QFileDialog>
@@ -71,8 +75,44 @@ LumaMixTransition::LumaMixTransition(Mlt::Producer &producer, QWidget *parent)
     }
 
 #ifdef SHOTCUT_OWN_EXTENSIONS
+    // Append native types after the stock and user wipes.
+    m_fadeThroughColorIndex = ui->lumaCombo->count();
+    ui->lumaCombo->addItem(tr("Fade Through Color"));
+    Mlt::Transition colorProbe(MLT.profile(), "fade_through_white");
+    if (Settings.playerGPU() || !colorProbe.is_valid()) {
+        auto item = ui->lumaCombo->item(m_fadeThroughColorIndex);
+        item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+        item->setToolTip(tr("Requires CPU processing and the native Fade Through Color module."));
+    }
+    m_fadeColorPanel = new QWidget(this);
+    auto colorLayout = new QHBoxLayout(m_fadeColorPanel);
+    colorLayout->setContentsMargins(0, 0, 0, 0);
+    m_fadeColorHex = new QLineEdit(m_fadeColorPanel);
+    m_fadeColorHex->setObjectName("fadeColorHex");
+    m_fadeColorHex->setPlaceholderText("#RRGGBB");
+    auto colorLabel = new QLabel(tr("Fade color"), m_fadeColorPanel);
+    colorLabel->setBuddy(m_fadeColorHex);
+    m_fadeColorButton = new QPushButton(tr("Choose Color…"), m_fadeColorPanel);
+    m_fadeColorButton->setObjectName("fadeColorPicker");
+    colorLayout->addWidget(colorLabel);
+    colorLayout->addWidget(m_fadeColorHex);
+    colorLayout->addWidget(m_fadeColorButton);
+    ui->gridLayout->addWidget(m_fadeColorPanel, 3, 1, 1, 2);
+    connect(m_fadeColorHex, &QLineEdit::editingFinished, this, [this] {
+        setFadeColor(m_fadeColorHex->text());
+    });
+    connect(m_fadeColorButton, &QPushButton::clicked, this, [this] {
+        const auto current = QColor(m_fadeColorHex->text());
+        auto dialog = new QColorDialog(current, this);
+        dialog->setWindowTitle(tr("Fade color"));
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &QColorDialog::colorSelected, this, [this](const QColor &color) {
+            setFadeColor(color.name(QColor::HexRgb));
+        });
+        dialog->QDialog::open();
+    });
     m_speedZoomIndex = ui->lumaCombo->count();
-    ui->lumaCombo->addItem(tr("SpeedZoom")); // Appended after wipes, preserving old indices.
+    ui->lumaCombo->addItem(tr("SpeedZoom"));
     Mlt::Transition probe(MLT.profile(), "speedzoom_transition");
     if (Settings.playerGPU() || !probe.is_valid()) {
         auto item = ui->lumaCombo->item(m_speedZoomIndex);
@@ -386,8 +426,11 @@ void LumaMixTransition::updateCustomLumaLabel(Mlt::Transition &transition)
 void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
 {
 #ifdef SHOTCUT_OWN_EXTENSIONS
+    if (index < 0)
+        return;
     const auto current = Extensions::readState(m_producer);
-    if (index == m_speedZoomIndex || current.service == "speedzoom_transition") {
+    if (index == m_speedZoomIndex || index == m_fadeThroughColorIndex
+        || Extensions::isCustomVideoTransition(current.service)) {
         Extensions::State next;
         if (index == m_speedZoomIndex) {
             next.service = "speedzoom_transition";
@@ -395,6 +438,9 @@ void LumaMixTransition::on_lumaCombo_currentRowChanged(int index)
             next.properties["warp_style"] = "ae-warp-v2";
             next.properties["warp_preset"] = "reference";
             next.properties["speedzoom_version"] = "2";
+        } else if (index == m_fadeThroughColorIndex) {
+            next.service = "fade_through_white";
+            next.properties["fade_color"] = "#FEFEFE";
         } else {
             next.service = "luma";
             next.properties["alpha_over"] = "1";
@@ -531,14 +577,35 @@ void LumaMixTransition::stopPreview()
         m_preview->stop();
 }
 
+static bool isRgbHex(const QString &hex)
+{
+    static const QRegularExpression rgbHex(QStringLiteral(R"(\A#[0-9a-fA-F]{6}\z)"));
+    return rgbHex.match(hex).hasMatch();
+}
+
+void LumaMixTransition::setFadeColor(const QString &hex)
+{
+    auto state = Extensions::readState(m_producer);
+    if (state.service == "fade_through_white" && isRgbHex(hex)) {
+        const auto color = hex.toUpper();
+        if (color != state.properties.value("fade_color", "#FFFFFF").toUpper()) {
+            state.properties["fade_color"] = color;
+            emit videoTransitionRequested(state);
+        }
+    }
+    refreshVideoTransition();
+}
+
 void LumaMixTransition::refreshVideoTransition()
 {
     const auto state = Extensions::readState(m_producer);
     const bool speed = state.service == "speedzoom_transition";
+    const bool fadeColor = state.service == "fade_through_white";
     const QSignalBlocker listBlock(ui->lumaCombo), pointBlock(ui->speedZoomPoint),
         sliderBlock(ui->softnessSlider), spinnerBlock(ui->softnessSpinner),
         invertBlock(ui->invertCheckBox);
     ui->speedZoomPanel->setVisible(speed);
+    m_fadeColorPanel->setVisible(fadeColor);
     if (speed) {
         ui->lumaCombo->setCurrentRow(m_speedZoomIndex);
         const QSignalBlocker presetBlock(m_warpPreset), edgeBlock(m_warpEdge),
@@ -560,6 +627,17 @@ void LumaMixTransition::refreshVideoTransition()
 
         ui->speedZoomPoint->setValue(state.properties.value("switch_point", "0.5").toDouble()
                                      * 100.0);
+    } else if (fadeColor) {
+        ui->lumaCombo->setCurrentRow(m_fadeThroughColorIndex);
+        auto hex = state.properties.value("fade_color", "#FFFFFF");
+        if (!isRgbHex(hex))
+            hex = "#FFFFFF";
+        m_fadeColorHex->setText(hex.toUpper());
+        QPixmap swatch(16, 16);
+        swatch.fill(QColor(hex));
+        m_fadeColorButton->setIcon(QIcon(swatch));
+    }
+    if (speed || fadeColor) {
         ui->invertCheckBox->setDisabled(true);
         ui->softnessSlider->setDisabled(true);
         ui->softnessSpinner->setDisabled(true);
@@ -575,7 +653,7 @@ void LumaMixTransition::refreshVideoTransition()
             row = resource.mid(resource.indexOf("%luma") + 5, 2).toInt() + 2;
         else if (!resource.isEmpty()) {
             row = kLumaComboCustomIndex;
-            for (int i = m_maxStockIndex + 1; i < m_speedZoomIndex; ++i)
+            for (int i = m_maxStockIndex + 1; i < m_fadeThroughColorIndex; ++i)
                 if (ui->lumaCombo->item(i)->data(Qt::UserRole).toString() == resource)
                     row = i;
         }

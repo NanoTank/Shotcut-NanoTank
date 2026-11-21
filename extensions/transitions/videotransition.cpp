@@ -9,13 +9,18 @@
 #include <QDebug>
 
 namespace Extensions {
+bool isCustomVideoTransition(const QString &service)
+{
+    return service == "speedzoom_transition" || service == "fade_through_white";
+}
+
 std::unique_ptr<Mlt::Transition> videoTransition(Mlt::Producer &producer)
 {
     std::unique_ptr<Mlt::Service> service(producer.producer());
     while (service && service->is_valid()) {
         if (service->type() == mlt_service_transition_type) {
             const QString name = QString::fromUtf8(service->get("mlt_service"));
-            if (name == "luma" || name == "movit.luma_mix" || name == "speedzoom_transition")
+            if (name == "luma" || name == "movit.luma_mix" || isCustomVideoTransition(name))
                 return std::unique_ptr<Mlt::Transition>(new Mlt::Transition(*service));
         }
         service.reset(service->producer());
@@ -64,7 +69,7 @@ State readState(Mlt::Producer &producer)
 bool applyState(Mlt::Producer &producer, Mlt::Profile &profile, const State &state)
 {
     if (state.service != "luma" && state.service != "movit.luma_mix"
-        && state.service != "speedzoom_transition")
+        && !isCustomVideoTransition(state.service))
         return false;
     Mlt::Tractor tractor(producer);
     auto old = videoTransition(producer);

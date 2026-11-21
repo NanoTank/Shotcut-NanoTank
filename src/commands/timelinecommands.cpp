@@ -2015,7 +2015,7 @@ void RemoveTransitionByTrimInCommand::undo()
                     << m_delta;
 #ifdef SHOTCUT_OWN_EXTENSIONS
         Mlt::Producer saved(MLT.profile(), "xml-string", m_xml.toUtf8().constData());
-        if (Extensions::readState(saved).service == "speedzoom_transition") {
+        if (Extensions::isCustomVideoTransition(Extensions::readState(saved).service)) {
             if (!m_model.restoreClipTransition(m_trackIndex, m_clipIndex, saved, true))
                 LOG_ERROR() << "Could not restore serialized custom transition";
             return;
@@ -2090,7 +2090,7 @@ void RemoveTransitionByTrimOutCommand::undo()
                     << m_delta;
 #ifdef SHOTCUT_OWN_EXTENSIONS
         Mlt::Producer saved(MLT.profile(), "xml-string", m_xml.toUtf8().constData());
-        if (Extensions::readState(saved).service == "speedzoom_transition") {
+        if (Extensions::isCustomVideoTransition(Extensions::readState(saved).service)) {
             if (!m_model.restoreClipTransition(m_trackIndex, m_clipIndex, saved, false))
                 LOG_ERROR() << "Could not restore serialized custom transition";
             return;

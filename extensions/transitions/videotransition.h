@@ -16,6 +16,7 @@ struct State
     QString service;
     QMap<QString, QString> properties;
 };
+bool isCustomVideoTransition(const QString &service);
 std::unique_ptr<Mlt::Transition> videoTransition(Mlt::Producer &producer);
 State readState(Mlt::Producer &producer);
 // Caller must quiesce all consumers of this tractor before replacing services.

@@ -61,6 +61,28 @@ for n in range(75):
     red,green,blue=rgb[n*3:n*3+3]
     good=(red>200 and blue<30) if n<30 else (blue>200 and red<30)
     if not good:raise RuntimeError(f'Wrong exported frame {n}: {(red,green,blue)}')
+white_project = Path(str(project) + '.white.mlt')
+white_output = work / 'export-white.mkv'
+with (work/'render-white.log').open('wb') as log:
+    workspace.run([str(melt), str(white_project), '-consumer', f'avformat:{white_output}',
+                   'vcodec=ffv1', 'pix_fmt=bgr0', 'acodec=pcm_s16le', 'real_time=-1', 'threads=1'],
+                  env=renderenv, stdout=log, stderr=subprocess.STDOUT, timeout=60, check=True)
+# Crop to inspect native RGB pixels without a scaling/color conversion round trip.
+white_rgb = workspace.run([ffmpeg, '-v', 'error', '-i', str(white_output), '-map', '0:v:0',
+                           '-vf', 'crop=2:2', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
+                          stdout=subprocess.PIPE, check=True).stdout
+size = 2 * 2 * 3
+assert len(white_rgb) == 75 * size
+assert white_rgb[25 * size:26 * size] == white_rgb[:size], 'Wrong white transition start'
+before_peak = white_rgb[36 * size:37 * size]
+after_peak = white_rgb[37 * size:38 * size]
+target = bytes.fromhex('4287D2')
+assert before_peak != after_peak
+for frame in [before_peak, after_peak]:
+    assert frame != target * 4
+    assert all(abs(channel - target[i % 3]) <= 5 for i, channel in enumerate(frame))
+assert white_rgb[49 * size:50 * size] == white_rgb[-size:], 'Wrong white transition end'
+print('PASS: real Shotcut Fade Through Color properties, undo/redo, project reopen and export')
 print('PASS: real Shotcut properties, both trim-removal directions, undo/redo, save/reopen, preview start/stop and full timeline export')
 print('Artifacts:',work)
 
@@ -80,6 +102,6 @@ for priority in ['normal','low']:
     queued.append((video,audio))
 assert queued[0] == queued[1], 'Priority changed video/audio export'
 print('PASS: real JobQueue normal/low-priority exports, exact decoded video and audio match')
-(work/'passed.json').write_text(json.dumps({'application':True,'queued_exports':True})+'\n')
+(work/'passed.json').write_text(json.dumps({'application':True,'queued_exports':True,'fade_through_white':True})+'\n')
 workspace.success()
 print('Cleanup reports:',workspace.report_path)

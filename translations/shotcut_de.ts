@@ -5007,6 +5007,22 @@ auf einen Auftrag öffnet ein Menü zum Anhalten eines laufenden Auftrags.</tran
 <context>
     <name>LumaMixTransition</name>
     <message>
+        <source>Fade color</source>
+        <translation>Blendenfarbe</translation>
+    </message>
+    <message>
+        <source>Choose Color…</source>
+        <translation>Farbe auswählen…</translation>
+    </message>
+    <message>
+        <source>Fade Through Color</source>
+        <translation>Blende über Farbe</translation>
+    </message>
+    <message>
+        <source>Requires CPU processing and the native Fade Through Color module.</source>
+        <translation>Erfordert CPU-Verarbeitung und das native Modul für Blende über Farbe.</translation>
+    </message>
+    <message>
         <location filename="../src/widgets/lumamixtransition.ui" line="14"/>
         <source>Form</source>
         <translation>Formular</translation>
@@ -8999,6 +9015,10 @@ p, li { white-space: pre-wrap; }
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>This project requires the native Fade Through Color transition module.</source>
+        <translation>Dieses Projekt benötigt das native Modul für Blende über Farbe.</translation>
+    </message>
     <message>
         <location filename="../src/commands/playlistcommands.cpp" line="38"/>
         <source>Append playlist item %1</source>

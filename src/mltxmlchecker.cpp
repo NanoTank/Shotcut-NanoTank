@@ -513,7 +513,14 @@ void MltXmlChecker::checkCpuEffects(const QString &mlt_service)
             m_xml.raiseError(
                 QObject::tr("This project requires the native SpeedZoom transition module."));
     }
+    if (mlt_service == "fade_through_white") {
+        Mlt::Transition probe(MLT.profile(), "fade_through_white");
+        if (!probe.is_valid())
+            m_xml.raiseError(
+                QObject::tr("This project requires the native Fade Through Color transition module."));
+    }
     const bool isCpuOnlyService = mlt_service == "speedzoom_transition"
+                                  || mlt_service == "fade_through_white"
                                   || mlt_service.startsWith("qtblend")
                                   || mlt_service.startsWith("frei0r.cairoblend")
                                   || mlt_service.startsWith("choppy");

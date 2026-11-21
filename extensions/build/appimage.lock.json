@@ -32,7 +32,7 @@
       "sha256": "7541ff40635c82b4d669185debb84c54c333a50a63b39917e0bb542a1f44459a"
     }
   ],
-  "shotcut_version": "26.10.22",
+  "shotcut_version": "26.11.15",
   "appimagetool_asset": "appimagetool-1.9.1-x86_64.AppImage",
   "appimage_runtime_asset": "runtime-20251108-x86_64"
 }

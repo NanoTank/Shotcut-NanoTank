@@ -1,3 +1,41 @@
+# Blende über Farbe für Shotcut 26.11.15 manuell abgenommen
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat die Farbblende vollständig abgenommen und den lokalen Merge
+nach `main` sowie den finalen lokalen AppImage-Bau freigegeben.
+Die bestehende Weißblende unterstützt jetzt eine deckende Zielfarbe.
+Der Qt-Farbpicker und die validierte Hex-Eingabe teilen den gespeicherten
+Wert. Neue Übergänge verwenden `#FEFEFE`, alte Projekte ohne Farbproperty
+behalten `#FFFFFF` und die bisherige Weißdarstellung. Die Kurve und die
+Audioüberblendung folgen weiterhin der bestehenden Übergangsdauer.
+30 Medienfälle einschließlich Full HD, UHD 4K und Altprojektvergleich
+bestanden. Shotcut-Anwendungstest und 17 lokale CTest-Fälle bestanden.
+[Abnahme und Nachweise](extensions/docs/FADE-THROUGH-WHITE.md).
+
+---
+
+# Blende über Weiß auf feature/fade-through-white
+
+Copyright (C) 2026 NanoTank.
+
+Offizieller Upstream-Tag `v26.11.15` (`a95318e7`) lokal integriert
+(`3f1c98d0`). Workflow-Baum bytegleich zum bisherigen Fork-Stand. Host-Build
+mit 17 CTest-Fällen und gepinnter SDK-Build mit 11 CTest-Fällen bestanden.
+SpeedZoom, ScrollText, neue 8×-RIFE-Interpolation, Cleanup und FrameRepair
+wurden lokal geprüft. Der Timeremap-Overlay-Test meldete null Fehler.
+
+Eigener CPU-Videodienst im vorhandenen Übergangsobjekt mit separater
+Audio-Überblendung. Lokaler MLT-Test mit XML-Roundtrip, Undo/Redo und
+Vorschau-Seeks bestanden. Der Scheitel liegt jetzt zwischen zwei Frames.
+18 Medienfälle bei 25, 30, 50 und 60 fps einschließlich Full HD und UHD 4K
+bestanden ohne erzeugtes Vollweiß oder wiederholte Übergangsbilder bei den
+Testclips. PCM zur Standardüberblendung bitgleich. Shotcut-Anwendungstest
+und alle 17 Host-CTest-Fälle nach der Korrektur erneut bestanden.
+[Bedienung, Architektur und lokale Abnahme](extensions/docs/FADE-THROUGH-WHITE.md).
+
+---
+
 # NanoTank Cleanup Phase 2C – manuell abgenommen und lokal abgeschlossen
 
 Copyright (C) 2026 NanoTank.

@@ -79,6 +79,11 @@ private:
     Mlt::Producer m_producer;
     int m_maxStockIndex;
 #ifdef SHOTCUT_OWN_EXTENSIONS
+    int m_fadeThroughColorIndex;
+    QWidget *m_fadeColorPanel;
+    class QLineEdit *m_fadeColorHex;
+    class QPushButton *m_fadeColorButton;
+    void setFadeColor(const QString &hex);
     int m_speedZoomIndex;
     class QComboBox *m_warpPreset;
     class QComboBox *m_warpEdge;

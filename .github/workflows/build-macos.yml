@@ -2,9 +2,6 @@ name: build-shotcut-macos
 
 on:
   workflow_dispatch:
-  schedule:
-    # nightly
-    - cron: '0 12 * * *'
 
 jobs:
   build:

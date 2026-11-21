@@ -612,6 +612,8 @@ void MainWindow::setupAndConnectDocks()
     ui->menuTimeline->addAction(Actions["timelineRectangleSelectAction"]);
     ui->menuTimeline->addAction(Actions["timelineShowWaveformsAction"]);
     ui->menuTimeline->addAction(Actions["timelineShowThumbnailsAction"]);
+    ui->menuTimeline->addAction(Actions["timelineRoundedCornersAction"]);
+    ui->menuTimeline->addAction(Actions["timelineSyncZoomKeyframesAction"]);
     auto submenu = ui->menuTimeline->addMenu(tr("Scrolling"));
     auto *group = new QActionGroup(this);
     submenu->addAction(Actions["timelineScrollingCenterPlayhead"]);
@@ -778,6 +780,22 @@ void MainWindow::setupAndConnectDocks()
             &FilterController::undoOrRedo,
             m_keyframesDock,
             &KeyframesDock::reload);
+    connect(m_timelineDock->model(), &MultitrackModel::scaleFactorChanged, this, [this]() {
+        syncTimelineKeyframesZoom(m_timelineDock->model()->scaleFactor());
+    });
+    connect(m_keyframesDock, &KeyframesDock::timeScaleChanged, this, [this]() {
+        syncTimelineKeyframesZoom(m_keyframesDock->timeScale());
+    });
+    connect(&Settings, &ShotcutSettings::timelineSyncZoomKeyframesChanged, this, [this]() {
+        if (!Settings.timelineSyncZoomKeyframes())
+            return;
+        if (m_keyframesDock->isVisible() && !m_timelineDock->isVisible())
+            syncTimelineKeyframesZoom(m_keyframesDock->timeScale());
+        else
+            syncTimelineKeyframesZoom(m_timelineDock->model()->scaleFactor());
+    });
+    if (Settings.timelineSyncZoomKeyframes())
+        syncTimelineKeyframesZoom(m_timelineDock->model()->scaleFactor());
 
     m_historyDock = new QDockWidget(tr("History"), this);
     m_historyDock->hide();
@@ -1215,7 +1233,6 @@ void MainWindow::setupSettingsMenu()
 #if defined(Q_OS_WIN)
     group->addAction(submenu->addAction("DirectSound"))->setData("directsound");
     group->addAction(submenu->addAction("WASAPI"))->setData("wasapi");
-    group->addAction(submenu->addAction("Waveform Audio"))->setData("winmm");
 #else
     group->addAction(submenu->addAction("ALSA"))->setData("alsa");
     group->addAction(submenu->addAction("ESound"))->setData("esd");
@@ -1229,7 +1246,7 @@ void MainWindow::setupSettingsMenu()
         if (data == Settings.playerAudioDriver())
             a->setChecked(true);
         if ((data == "directsound" && Settings.playerAudioChannels() > 2)
-            || (data == "winmm" && Settings.playerAudioChannels() <= 2) || (data == "pulseaudio")) {
+            || (data == "wasapi" && Settings.playerAudioChannels() <= 2) || data == "pulseaudio") {
             a->setText(a->text() + QString::fromLatin1(" (%1)").arg(tr("default")));
         }
     }
@@ -2895,6 +2912,7 @@ void MainWindow::setupActions()
     addAction(Actions["timelineMergeWithNextAction"]);
     addAction(Actions["timelineDetachAudioAction"]);
     addAction(Actions["timelineAlignToReferenceAction"]);
+    addAction(Actions["timelineAudioMixingAssistantAction"]);
     addAction(Actions["timelineUpdateThumbnailsAction"]);
     addAction(Actions["timelineRebuildAudioWaveformAction"]);
     addAction(Actions["keyframesTypePrevHoldAction"]);
@@ -3934,6 +3952,25 @@ void MainWindow::onFiltersDockTriggered(bool checked)
         m_filtersDock->show();
         m_filtersDock->raise();
     }
+}
+
+void MainWindow::syncTimelineKeyframesZoom(double scale)
+{
+    if (!Settings.timelineSyncZoomKeyframes() || m_syncingZoom || !m_timelineDock
+        || !m_keyframesDock)
+        return;
+    const double clamped = qBound(0.01, scale, 27.01);
+    const bool timelineDiffers = qAbs(m_timelineDock->model()->scaleFactor() - clamped) >= 1e-6;
+    const bool keyframesDiffer = qAbs(m_keyframesDock->timeScale() - clamped) >= 1e-6;
+    if (!timelineDiffers && !keyframesDiffer)
+        return;
+    // setZoomScale emits the other panel's zoom change before it returns.
+    m_syncingZoom = true;
+    if (timelineDiffers)
+        m_timelineDock->setZoomScale(clamped);
+    if (keyframesDiffer)
+        m_keyframesDock->setZoomScale(clamped);
+    m_syncingZoom = false;
 }
 
 void MainWindow::onKeyframesDockTriggered(bool checked)

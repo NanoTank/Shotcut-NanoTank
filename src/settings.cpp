@@ -70,6 +70,10 @@ ShotcutSettings &ShotcutSettings::singleton()
         } else {
             instance.reset(new ShotcutSettings(appDataForSession));
         }
+#if defined(Q_OS_WIN)
+        if (instance->settings.value("player/audioDriver").toString() == "winmm")
+            instance->setPlayerAudioDriver("wasapi");
+#endif
     }
     return *instance;
 }
@@ -936,7 +940,7 @@ void ShotcutSettings::setPlayerJumpSeconds(double i)
 QString ShotcutSettings::playerAudioDriver() const
 {
 #if defined(Q_OS_WIN)
-    auto s = playerAudioChannels() > 2 ? "directsound" : "winmm";
+    auto s = playerAudioChannels() > 2 ? "directsound" : "wasapi";
 #else
     auto s = "pulseaudio";
 #endif
@@ -1114,6 +1118,38 @@ void ShotcutSettings::setTimelineShowThumbnails(bool b)
 {
     settings.setValue("timeline/thumbnails", b);
     emit timelineShowThumbnailsChanged();
+}
+
+/*!
+    \qmlproperty bool Settings::timelineRoundedCorners
+    \brief Whether timeline clips are drawn with rounded corners.
+*/
+
+bool ShotcutSettings::timelineRoundedCorners() const
+{
+    return settings.value("timeline/roundedCorners", true).toBool();
+}
+
+void ShotcutSettings::setTimelineRoundedCorners(bool b)
+{
+    settings.setValue("timeline/roundedCorners", b);
+    emit timelineRoundedCornersChanged();
+}
+
+/*!
+    \qmlproperty bool Settings::timelineSyncZoomKeyframes
+    \brief Whether Timeline and Keyframes use the same horizontal zoom. Defaults to off.
+*/
+
+bool ShotcutSettings::timelineSyncZoomKeyframes() const
+{
+    return settings.value("timeline/syncZoomKeyframes", false).toBool();
+}
+
+void ShotcutSettings::setTimelineSyncZoomKeyframes(bool b)
+{
+    settings.setValue("timeline/syncZoomKeyframes", b);
+    emit timelineSyncZoomKeyframesChanged();
 }
 
 /*!

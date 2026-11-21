@@ -20,7 +20,7 @@ if [[ ! -f .local-sdk/mlt-config/src/framework/mlt_export.h ]]; then
     -DCLANG_FORMAT=OFF -DBUILD_TESTING=OFF "${SZ_MLT_OPTIONS[@]}"
 fi
 cmake -S . -B build/integration-sdk -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-  -DSHOTCUT_VERSION=26.10.26 -DCLANG_FORMAT=OFF -DCMAKE_PREFIX_PATH="$SZ_QT" \
+  -DSHOTCUT_VERSION=26.11.15 -DCLANG_FORMAT=OFF -DCMAKE_PREFIX_PATH="$SZ_QT" \
   -DCMAKE_C_FLAGS=-I/work/.local-sdk/mlt-config/src/framework \
   -DCMAKE_CXX_FLAGS=-I/work/.local-sdk/mlt-config/src/framework \
   -DCMAKE_INSTALL_PREFIX=/work/build/integration-install \

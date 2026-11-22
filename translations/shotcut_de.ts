@@ -9912,6 +9912,94 @@ Wenn ja, wählen Sie unten ein Format und klicken Sie dann auf OK, um einen Date
 <context>
     <name>QmlFilter</name>
     <message>
+        <source>Remove other time filters from this clip before applying a source-time ramp.</source>
+        <translation>Vor dem Anwenden der Quellzeitrampe andere Zeitfilter vom Clip entfernen.</translation>
+    </message>
+    <message>
+        <source>Source-time ramps need speeds from 1 to 30× and a peak at least as high as both endpoints.</source>
+        <translation>Quellzeitrampen benötigen Geschwindigkeiten von 1 bis 30×. Das Maximum muss mindestens so hoch wie Start- und Endgeschwindigkeit sein.</translation>
+    </message>
+    <message>
+        <source>Select one timeline clip for a source-time ramp.</source>
+        <translation>Für die Quellzeitrampe einen einzelnen Timeline-Clip auswählen.</translation>
+    </message>
+    <message>
+        <source>Unlock the clip track before applying a source-time ramp.</source>
+        <translation>Die Spur vor dem Anwenden der Quellzeitrampe entsperren.</translation>
+    </message>
+    <message>
+        <source>A source-time ramp cannot resize a clip attached to a transition.</source>
+        <translation>Ein Clip mit angrenzendem Übergang kann nicht automatisch gekürzt werden.</translation>
+    </message>
+    <message>
+        <source>The source ramp clip was trimmed or its frame rate changed. Undo that change before recalculating.</source>
+        <translation>Der Clip wurde zugeschnitten oder die Bildrate geändert. Diese Änderung vor dem Neuberechnen rückgängig machen.</translation>
+    </message>
+    <message>
+        <source>These speeds and phases cannot fit the output frame grid. Use a longer source range or lower speeds.</source>
+        <translation>Diese Geschwindigkeiten und Phasen passen nicht zum Ausgabe-Frameraster. Einen längeren Quellbereich oder geringere Geschwindigkeiten wählen.</translation>
+    </message>
+    <message>
+        <source>Ungroup the clip before applying a source-time ramp.</source>
+        <translation>Die Clipgruppe vor dem Anwenden der Quellzeitrampe auflösen.</translation>
+    </message>
+    <message>
+        <source>Apply source-time speed ramp</source>
+        <translation>Quellzeitrampe anwenden</translation>
+    </message>
+    <message>
+        <source>There is not enough space to extend the clip. Make room on the timeline first.</source>
+        <translation>Auf der Timeline ist zu wenig Platz, um den Clip zu verlängern.</translation>
+    </message>
+    <message>
+        <source>Use speeds from 0 to 30×. The peak must be at least as high as both endpoints.</source>
+        <translation>Geschwindigkeiten von 0 bis 30× eingeben. Das Maximum muss mindestens so hoch wie Start- und Endgeschwindigkeit sein.</translation>
+    </message>
+    <message>
+        <source>The clip is too short for these ramp times. Each phase needs at least one frame.</source>
+        <translation>Der Clip ist für diese Rampenzeiten zu kurz. Für jede Phase ist mindestens ein Frame erforderlich.</translation>
+    </message>
+    <message>
+        <source>Apply speed ramp</source>
+        <translation>Geschwindigkeitsrampe anwenden</translation>
+    </message>
+    <message>
+        <source>Use a speed from 0 to 30×.</source>
+        <translation>Eine Geschwindigkeit von 0 bis 30× eingeben.</translation>
+    </message>
+    <message>
+        <source>The keyframe time must be inside the clip.</source>
+        <translation>Die Keyframe-Zeit muss innerhalb des Clips liegen.</translation>
+    </message>
+    <message>
+        <source>Select an existing keyframe.</source>
+        <translation>Einen vorhandenen Keyframe auswählen.</translation>
+    </message>
+    <message>
+        <source>There is already a keyframe at that frame.</source>
+        <translation>An dieser Position liegt bereits ein Keyframe.</translation>
+    </message>
+    <message>
+        <source>The keyframe could not be saved.</source>
+        <translation>Der Keyframe konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Edit speed keyframe</source>
+        <translation>Geschwindigkeits-Keyframe bearbeiten</translation>
+    </message>
+    <message>
+        <source>The source range of this clip could not be determined.</source>
+        <translation>Der Quellbereich dieses Clips konnte nicht ermittelt werden.</translation>
+    </message>
+    <message>
+        <source>The curve exceeds 0–30× between keyframes. Adjust the interpolation.</source>
+        <translation>Die Kurve verlässt zwischen Keyframes den Bereich von 0 bis 30×. Interpolation anpassen.</translation>
+    </message>
+    <message>
+        <source>The ramp exceeds the available source. Shorten the clip or reduce the speed.</source>
+        <translation>Die Rampe reicht über das verfügbare Quellmaterial hinaus. Den Clip kürzen oder die Geschwindigkeit verringern.</translation>
+    </message>
+    <message>
         <location filename="../src/qmltypes/qmlfilter.cpp" line="606"/>
         <source>(defaults)</source>
         <translation>(Standardeinstellungen)</translation>
@@ -24001,6 +24089,105 @@ Click to select, drag to change position</source>
         <location filename="../src/qml/extensions/whispermodel.qml" line="148"/>
         <source>Large multilingual model quantized 5_0</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ForwardSpeedEditor</name>
+    <message>
+        <source>Phase timing</source>
+        <translation>Phasendauer in</translation>
+    </message>
+    <message>
+        <source>Source time</source>
+        <translation>Quellzeit</translation>
+    </message>
+    <message>
+        <source>Output time</source>
+        <translation>Ausgabezeit</translation>
+    </message>
+    <message>
+        <source>Current output: %1</source>
+        <translation>Aktuelle Ausgabe: %1</translation>
+    </message>
+    <message>
+        <source>%1 s (%2 frames)</source>
+        <translation>%1 s (%2 Frames)</translation>
+    </message>
+    <message>
+        <source>Speed Ramp</source>
+        <translation>Geschwindigkeitsrampe</translation>
+    </message>
+    <message>
+        <source>Keyframe</source>
+        <translation>Keyframe</translation>
+    </message>
+    <message>
+        <source>Start speed (×)</source>
+        <translation>Startgeschwindigkeit (×)</translation>
+    </message>
+    <message>
+        <source>Start speed</source>
+        <translation>Startgeschwindigkeit</translation>
+    </message>
+    <message>
+        <source>Peak speed (×)</source>
+        <translation>Maximalgeschwindigkeit (×)</translation>
+    </message>
+    <message>
+        <source>Peak speed</source>
+        <translation>Maximalgeschwindigkeit</translation>
+    </message>
+    <message>
+        <source>Acceleration (s)</source>
+        <translation>Beschleunigungsdauer (s)</translation>
+    </message>
+    <message>
+        <source>Acceleration</source>
+        <translation>Beschleunigung</translation>
+    </message>
+    <message>
+        <source>Braking (s)</source>
+        <translation>Bremsdauer (s)</translation>
+    </message>
+    <message>
+        <source>Braking</source>
+        <translation>Abbremsen</translation>
+    </message>
+    <message>
+        <source>End speed (×)</source>
+        <translation>Endgeschwindigkeit (×)</translation>
+    </message>
+    <message>
+        <source>End speed</source>
+        <translation>Endgeschwindigkeit</translation>
+    </message>
+    <message>
+        <source>Acceleration %1 · braking %2</source>
+        <translation>Beschleunigung %1 · Abbremsen %2</translation>
+    </message>
+    <message>
+        <source>Apply Ramp</source>
+        <translation>Rampe anwenden</translation>
+    </message>
+    <message>
+        <source>Time in clip</source>
+        <translation>Zeit im Clip</translation>
+    </message>
+    <message>
+        <source>Speed (×)</source>
+        <translation>Geschwindigkeit (×)</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Geschwindigkeit</translation>
+    </message>
+    <message>
+        <source>Frame %1 · %2</source>
+        <translation>Frame %1 · %2</translation>
+    </message>
+    <message>
+        <source>Apply Keyframe</source>
+        <translation>Keyframe übernehmen</translation>
     </message>
 </context>
 </TS>

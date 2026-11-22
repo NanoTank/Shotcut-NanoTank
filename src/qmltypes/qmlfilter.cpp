@@ -19,6 +19,7 @@
 
 #include "Logger.h"
 #include "commands/filtercommands.h"
+#include "docks/timelinedock.h"
 #include "controllers/filtercontroller.h"
 #include "jobqueue.h"
 #include "jobs/encodejob.h"
@@ -29,12 +30,20 @@
 #include "shotcut_mlt_properties.h"
 #include "util.h"
 
+#include <MltChain.h>
 #include <MltProducer.h>
+#include <cmath>
+#include <cstdlib>
+#include <vector>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIODevice>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
 #include <QTemporaryFile>
 #include <QtXml>
 
@@ -973,6 +982,413 @@ Mlt::Animation QmlFilter::getAnimation(const QString &name)
 int QmlFilter::keyframeCount(const QString &name)
 {
     return getAnimation(name).key_count();
+}
+
+namespace {
+constexpr auto speedMap = "speed_map";
+constexpr double maximumForwardSpeed = 30.0;
+
+bool validForwardSpeed(double speed)
+{
+    return speed >= 0.0 && speed <= maximumForwardSpeed;
+}
+
+QString speedText(double speed, QChar decimalPoint)
+{
+    return QString::number(speed, 'g', QLocale::FloatingPointShortest)
+        .replace(QLatin1Char('.'), decimalPoint);
+}
+
+int availableSourceFrames(Mlt::Producer &producer)
+{
+    if (!producer.is_valid())
+        return 0;
+    // The chain normally retains the physical length. Some features, such
+    // as Freeze Frame, set an artificial length for the chain.
+    const int length = producer.get_length();
+    Mlt::Chain chain(producer);
+    auto source = chain.get_source();
+    const auto resource = QString::fromUtf8(source.get("resource"));
+    if (!QString::fromUtf8(source.get("mlt_service")).startsWith("avformat")
+        || !QFileInfo(resource).isFile())
+        return length;
+    Mlt::Producer original(MLT.profile(), "avformat", qUtf8Printable(resource));
+    return original.is_valid() ? qMin(length, original.get_length()) : 0;
+}
+}
+
+bool QmlFilter::isForwardSpeed()
+{
+    return m_metadata && m_metadata->objectName() == QStringLiteral("speedForward")
+           && m_service.type() == mlt_service_link_type;
+}
+
+QVariantList QmlFilter::forwardSpeedKeyframes()
+{
+    QVariantList result;
+    if (isForwardSpeed()) {
+        auto animation = getAnimation(speedMap);
+        for (int i = 0; i < animation.key_count(); ++i) {
+            const int frame = animation.key_get_frame(i);
+            if (frame >= 0 && frame < duration())
+                result.append(QVariantMap{{"frame", frame}, {"speed", getDouble(speedMap, frame)}});
+        }
+    }
+    return result;
+}
+
+QString QmlFilter::applyForwardSpeedRamp(double start,
+                                        double peak,
+                                        int acceleration,
+                                        int braking,
+                                        double end)
+{
+    if (!isForwardSpeed() || !validForwardSpeed(start) || !validForwardSpeed(peak)
+        || !validForwardSpeed(end) || peak < qMax(start, end)) {
+        return tr("Use speeds from 0 to 30×. The peak must be at least as high as both endpoints.");
+    }
+
+    const int last = duration() - 1;
+    if (acceleration < 1 || braking < 1 || acceleration >= last || braking > last - acceleration)
+        return tr("The clip is too short for these ramp times. Each phase needs at least one frame.");
+
+    const int brakeStart = last - braking;
+    const auto decimalPoint = MLT.decimalPoint();
+    // MLT's sinusoidal in/out marker (c) eases each segment without overshoot.
+    const auto peakText = speedText(peak, decimalPoint);
+    auto map = QStringLiteral("0c=%1;%2c=%3").arg(speedText(start, decimalPoint))
+                   .arg(acceleration).arg(peakText);
+    if (brakeStart > acceleration)
+        map += QStringLiteral(";%1c=%2").arg(brakeStart).arg(peakText);
+    map += QStringLiteral(";%1=%2").arg(last).arg(speedText(end, decimalPoint));
+    return applyForwardSpeedMap(map, tr("Apply speed ramp"));
+}
+
+namespace {
+constexpr auto sourceRampProperty = "shotcut:forwardSourceRamp";
+
+// Integrate dt = ds / v(s) for a speed that is linear in source position.
+struct SourcePhase
+{
+    long double frames;
+    long double start;
+    long double slope;
+
+    long double output() const
+    {
+        return slope == 0 ? frames / start : std::log1p(frames * slope / start) / slope;
+    }
+
+    long double source(long double time) const
+    {
+        return slope == 0 ? start * time : start * std::expm1(slope * time) / slope;
+    }
+};
+
+std::vector<double> sourceRampSamples(int sourceFrames,
+                                      double start,
+                                      double peak,
+                                      int acceleration,
+                                      int braking,
+                                      double end)
+{
+    const SourcePhase up{static_cast<long double>(acceleration),
+                         start,
+                         (static_cast<long double>(peak) - start) / acceleration};
+    const SourcePhase down{static_cast<long double>(braking),
+                           peak,
+                           (static_cast<long double>(end) - peak) / braking};
+    const int plateauFrames = sourceFrames - acceleration - braking;
+    const long double upEnd = up.output();
+    const long double downStart = upEnd + plateauFrames / static_cast<long double>(peak);
+    const long double output = downStart + down.output();
+
+    const auto sourceAt = [&](long double t) {
+        if (t < upEnd)
+            return up.source(t);
+        if (t < downStart)
+            return acceleration + peak * (t - upEnd);
+        return acceleration + plateauFrames + down.source(t - downStart);
+    };
+    // Preserve the endpoints and peak where the quantized duration permits it.
+    const int minimumFrames = qMax(3, 2 + int(std::ceil((sourceFrames - start - end) / peak)));
+    const int frames = qMax(minimumFrames, int(std::round(output)));
+    if (frames > sourceFrames || sourceFrames + 1e-10 < start + end)
+        return {};
+
+    const long double step = output / frames;
+    std::vector<double> speeds(frames);
+    std::vector<bool> plateau(frames, false);
+    long double sum = 0;
+    for (int i = 0; i < frames; ++i) {
+        const long double t = i * step;
+        plateau[i] = t >= upEnd && t + step <= downStart;
+        speeds[i] = plateau[i] ? peak
+                              : qBound(1.0, double(sourceAt(t + step) - sourceAt(t)), peak);
+    }
+    speeds.front() = start;
+    speeds.back() = end;
+    for (const auto speed : speeds)
+        sum += speed;
+
+    // MLT sums one speed sample per output frame. Allocate the sub-frame
+    // quantization residual over the ramp before altering any plateau.
+    long double remaining = sourceFrames - sum;
+    for (const bool adjustPlateau : {false, true}) {
+        long double capacity = 0;
+        const auto room = [&](int i) -> long double {
+            return remaining > 0 ? peak - speeds[i] : speeds[i] - 1.0;
+        };
+        for (int i = 1; i < frames - 1; ++i)
+            if (plateau[i] == adjustPlateau)
+                capacity += room(i);
+        if (capacity == 0)
+            continue;
+        const long double applied = std::copysign(qMin(std::abs(remaining), capacity), remaining);
+        for (int i = 1; i < frames - 1; ++i)
+            if (plateau[i] == adjustPlateau)
+                speeds[i] += double(applied * room(i) / capacity);
+        remaining -= applied;
+    }
+    if (std::abs(remaining) > 1e-8)
+        return {};
+
+    // For speeds representable on this binary grid, keep an exact native
+    // integral. Even a tiny negative error before the last frame would
+    // make timeremap select the preceding source frame.
+    constexpr qint64 unit = 1 << 20;
+    const auto integralSpeed = [](double speed) { return speed * unit == std::round(speed * unit); };
+    if (integralSpeed(start) && integralSpeed(peak) && integralSpeed(end)) {
+        qint64 residual = sourceFrames * unit;
+        for (auto &speed : speeds) {
+            const qint64 units = std::llround(speed * unit);
+            speed = double(units) / unit;
+            residual -= units;
+        }
+        const qint64 limit = std::llround(peak * unit);
+        for (const bool adjustPlateau : {false, true}) {
+            for (int i = 1; i < frames - 1 && residual; ++i) {
+                if (plateau[i] != adjustPlateau)
+                    continue;
+                const auto current = qint64(speeds[i] * unit);
+                const auto correction = qBound(unit - current, residual, limit - current);
+                speeds[i] = double(current + correction) / unit;
+                residual -= correction;
+            }
+        }
+        if (residual)
+            return {};
+    }
+    return speeds;
+}
+}
+
+QVariantMap QmlFilter::sourceSpeedRampParameters()
+{
+    return QJsonDocument::fromJson(get(sourceRampProperty).toUtf8()).object().toVariantMap();
+}
+
+QString QmlFilter::applySourceSpeedRamp(double start,
+                                        double peak,
+                                        int acceleration,
+                                        int braking,
+                                        double end)
+{
+    if (!isForwardSpeed() || !validForwardSpeed(start) || !validForwardSpeed(peak)
+        || !validForwardSpeed(end) || start < 1 || end < 1 || peak < qMax(start, end))
+        return tr("Source-time ramps need speeds from 1 to 30× and a peak at least as high as both endpoints.");
+
+    auto dock = MAIN.timelineDock();
+    if (dock->selection().size() != 1)
+        return tr("Select one timeline clip for a source-time ramp.");
+    const auto selection = dock->selection().first();
+    const int track = selection.y();
+    const int index = selection.x();
+    auto model = dock->model();
+    auto clip = model->getClipInfo(track, index);
+    // XML links gain their profile lazily at the first frame request.
+    m_service.set_profile(MLT.profile());
+    if (!clip || clip->producer->get_producer() != m_producer.get_producer()
+        || clip->frame_in != m_service.get_int("in") || clip->frame_count != duration())
+        return tr("Select one timeline clip for a source-time ramp.");
+    if (dock->isTrackLocked(track))
+        return tr("Unlock the clip track before applying a source-time ramp.");
+    Mlt::Chain chain(m_producer);
+    for (int i = 0; i < chain.link_count(); ++i) {
+        std::unique_ptr<Mlt::Link> link(chain.link(i));
+        if (Util::isUserLink(link.get()) && link->get_service() != m_service.get_service())
+            return tr("Remove other time filters from this clip before applying a source-time ramp.");
+    }
+    const auto trackIndex = model->index(track);
+    const auto isTransition = [&](int row) {
+        return model->index(row, 0, trackIndex).data(MultitrackModel::IsTransitionRole).toBool();
+    };
+    if (isTransition(index - 1) || isTransition(index + 1))
+        return tr("A source-time ramp cannot resize a clip attached to a transition.");
+
+    auto &profile = MLT.profile();
+    const auto previous = sourceSpeedRampParameters();
+    const int sourceFrames = previous.isEmpty() ? clip->frame_count : previous.value("source").toInt();
+    if (!previous.isEmpty()
+        && (previous.value("in").toInt() != clip->frame_in
+            || previous.value("output").toInt() != clip->frame_count
+            || previous.value("fpsNum").toInt() != profile.frame_rate_num()
+            || previous.value("fpsDen").toInt() != profile.frame_rate_den()))
+        return tr("The source ramp clip was trimmed or its frame rate changed. Undo that change before recalculating.");
+    if (acceleration < 1 || braking < 1 || acceleration >= sourceFrames
+        || braking > sourceFrames - acceleration)
+        return tr("The clip is too short for these ramp times. Each phase needs at least one frame.");
+
+    if (sourceFrames > availableSourceFrames(m_producer) - clip->frame_in)
+        return tr("The source range of this clip could not be determined.");
+
+    const auto speeds = sourceRampSamples(sourceFrames, start, peak, acceleration, braking, end);
+    if (speeds.empty())
+        return tr("These speeds and phases cannot fit the output frame grid. Use a longer source range or lower speeds.");
+
+    const int frames = int(speeds.size());
+    if (clip->cut->property_exists(kShotcutGroupProperty))
+        return tr("Ungroup the clip before applying a source-time ramp.");
+
+    auto map = QStringList();
+    const auto decimalPoint = MLT.decimalPoint();
+    for (int i = 0; i < frames; ++i) {
+        if (i > 0 && i + 1 < frames && speeds[i - 1] == speeds[i] && speeds[i] == speeds[i + 1])
+            continue;
+        map.append(QString::number(i) + QLatin1Char('=') + speedText(speeds[i], decimalPoint));
+    }
+    const QVariantMap params{{"in", clip->frame_in},
+                             {"source", sourceFrames},
+                             {"output", frames},
+                             {"fpsNum", profile.frame_rate_num()},
+                             {"fpsDen", profile.frame_rate_den()},
+                             {"start", start},
+                             {"peak", peak},
+                             {"acceleration", acceleration},
+                             {"braking", braking},
+                             {"end", end}};
+    Mlt::Producer replacement(MLT.profile(), "xml-string", qUtf8Printable(MLT.XML(clip->producer)));
+    std::unique_ptr<Mlt::Link> link(MLT.getLink("speedForward", &replacement));
+    if (!link || !link->is_valid())
+        return tr("The source range of this clip could not be determined.");
+    const int out = clip->frame_in + frames - 1;
+    const int delta = clip->frame_out - out;
+    if (delta)
+        MLT.adjustClipFilters(replacement, clip->frame_in, clip->frame_out, 0, delta, 0);
+    replacement.set_in_and_out(clip->frame_in, out);
+    link->set_profile(MLT.profile());
+    link->set_in_and_out(clip->frame_in, out);
+    link->set(kShotcutAnimInProperty, 0);
+    link->set(kShotcutAnimOutProperty, 0);
+    link->set_string(speedMap, qUtf8Printable(map.join(QLatin1Char(';'))));
+    link->set_string(sourceRampProperty,
+                     QJsonDocument(QJsonObject::fromVariantMap(params)).toJson(QJsonDocument::Compact).constData());
+    if (!dock->applyClipDurationReplacement(track, index, replacement, tr("Apply source-time speed ramp")))
+        return tr("There is not enough space to extend the clip. Make room on the timeline first.");
+    return {};
+}
+
+QString QmlFilter::editForwardSpeedKeyframe(int oldFrame, int frame, double speed)
+{
+    if (!isForwardSpeed() || !validForwardSpeed(speed))
+        return tr("Use a speed from 0 to 30×.");
+    if (frame < 0 || frame >= duration())
+        return tr("The keyframe time must be inside the clip.");
+
+    Mlt::Link draft("timeremap");
+    draft.set_profile(MLT.profile());
+    draft.set_lcnumeric(m_service.get_lcnumeric());
+    draft.set_string(speedMap, m_service.get(speedMap));
+    const int length = m_service.get_int("length");
+    draft.anim_get_double(speedMap, oldFrame, length);
+    Mlt::Animation animation(draft.get_animation(speedMap));
+    const int index = keyframeIndex(animation, oldFrame);
+    if (oldFrame < 0 || oldFrame >= duration() || index < 0)
+        return tr("Select an existing keyframe.");
+    if (frame != oldFrame && animation.is_key(frame))
+        return tr("There is already a keyframe at that frame.");
+    const auto type = animation.key_get_type(index);
+    if (frame != oldFrame)
+        animation.remove(oldFrame);
+
+    // Keep the value as text. MLT's double-to-string keyframe serializer uses %g.
+    auto value = mlt_property_init();
+    mlt_property_set_string(value, qUtf8Printable(speedText(speed, MLT.decimalPoint())));
+    mlt_animation_item_s item{1, frame, value, type};
+    mlt_animation_insert(animation.get_animation(), &item);
+    mlt_property_close(value);
+    animation.interpolate();
+    std::unique_ptr<char, decltype(&std::free)> serialized(animation.serialize_cut(mlt_time_frames),
+                                                            &std::free);
+    if (!serialized)
+        return tr("The keyframe could not be saved.");
+    return applyForwardSpeedMap(QString::fromUtf8(serialized.get()), tr("Edit speed keyframe"));
+}
+
+QString QmlFilter::applyForwardSpeedMap(const QString &map, const QString &description)
+{
+    m_service.set_profile(MLT.profile());
+    const int linkIn = m_service.get_int("in");
+    const int frames = duration();
+    int sourceLength = availableSourceFrames(m_producer);
+    const auto sourceRamp = sourceSpeedRampParameters();
+    if (!sourceRamp.isEmpty())
+        sourceLength = qMin(sourceLength, sourceRamp.value("in").toInt() + sourceRamp.value("source").toInt());
+    if (linkIn < 0 || linkIn != in() || frames < 1 || sourceLength <= linkIn)
+        return tr("The source range of this clip could not be determined.");
+
+    Mlt::Link draft("timeremap");
+    draft.set_profile(MLT.profile());
+    draft.set_lcnumeric(m_service.get_lcnumeric());
+    draft.set_string(speedMap, qUtf8Printable(map));
+
+    // timeremap samples the speed at the beginning of each output frame.
+    // Include the final frame's interval because MLT also reads its audio.
+    const int length = m_service.get_int("length");
+    long double sourcePosition = linkIn;
+    for (int frame = 0; frame < frames; ++frame) {
+        const double speed = draft.anim_get_double(speedMap, frame, length);
+        if (!std::isfinite(speed) || speed < -1e-12 || speed > maximumForwardSpeed + 1e-12)
+            return tr("The curve exceeds 0–30× between keyframes. Adjust the interpolation.");
+        if (sourcePosition >= sourceLength)
+            return tr("The ramp exceeds the available source. Shorten the clip or reduce the speed.");
+        sourcePosition += speed;
+        if (sourcePosition > sourceLength + 1e-9L)
+            return tr("The ramp exceeds the available source. Shorten the clip or reduce the speed.");
+    }
+
+    const bool clearIn = animateIn() != 0;
+    const bool clearOut = animateOut() != 0;
+    if (map == get(speedMap) && !clearIn && !clearOut)
+        return {};
+
+    const bool trackUndo = m_previousState.count() > 0;
+    if (trackUndo) {
+        startUndoTracking();
+        MAIN.undoStack()->beginMacro(description);
+    }
+
+    if (clearIn)
+        m_service.set(kShotcutAnimInProperty, 0);
+    if (clearOut)
+        m_service.set(kShotcutAnimOutProperty, 0);
+    m_service.set_string(speedMap, qUtf8Printable(map));
+    if (trackUndo) {
+        MAIN.undoStack()->push(new Filter::UndoParameterCommand(m_metadata->name(),
+                                                                MAIN.filterController(),
+                                                                MAIN.filterController()->currentIndex(),
+                                                                m_previousState,
+                                                                description));
+        MAIN.undoStack()->endMacro();
+        startUndoTracking();
+    }
+
+    if (clearIn)
+        emit animateInChanged();
+    if (clearOut)
+        emit animateOutChanged();
+    emit changed(QString::fromLatin1(speedMap));
+    return {};
 }
 
 /*!

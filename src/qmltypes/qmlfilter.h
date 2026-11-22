@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013-2024 Meltytech, LLC
+ * Copyright (c) 2013-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -122,6 +122,19 @@ public:
     Q_INVOKABLE void clearSimpleAnimation(const QString &name);
     Mlt::Animation getAnimation(const QString &name);
     Q_INVOKABLE int keyframeCount(const QString &name);
+    Q_INVOKABLE QVariantList forwardSpeedKeyframes();
+    Q_INVOKABLE QString applyForwardSpeedRamp(double start,
+                                             double peak,
+                                             int acceleration,
+                                             int braking,
+                                             double end);
+    Q_INVOKABLE QVariantMap sourceSpeedRampParameters();
+    Q_INVOKABLE QString applySourceSpeedRamp(double start,
+                                            double peak,
+                                            int acceleration,
+                                            int braking,
+                                            double end);
+    Q_INVOKABLE QString editForwardSpeedKeyframe(int oldFrame, int frame, double speed);
     mlt_keyframe_type getKeyframeType(Mlt::Animation &animation,
                                       int position,
                                       mlt_keyframe_type defaultType);
@@ -166,6 +179,9 @@ signals:
     void propertyChanged(QString name); // Use to let QML know when a specific property has changed
 
 private:
+    bool isForwardSpeed();
+    QString applyForwardSpeedMap(const QString &map, const QString &description);
+
     const QmlMetadata *m_metadata;
     Mlt::Service m_service;
     Mlt::Producer m_producer;

@@ -88,6 +88,10 @@ public:
     Q_INVOKABLE bool isFloating() const { return QDockWidget::isFloating(); }
     Q_INVOKABLE static void openProperties();
     void emitSelectedChanged(const QVector<int> &roles);
+    bool applyClipDurationReplacement(int trackIndex,
+                                      int clipIndex,
+                                      Mlt::Producer &replacement,
+                                      const QString &description);
     void replaceClipsWithHash(const QString &hash, Mlt::Producer &producer);
     Q_INVOKABLE void recordAudio();
     Q_INVOKABLE void stopRecording();
@@ -230,7 +234,7 @@ private:
     bool isEmptyTrack(Mlt::Playlist &playlist);
     void emitNonSeekableWarning();
     void emitClipExtendStatus(int cappedOut, int requestedOut, int currentOut);
-    int limitClipOut(Mlt::Playlist &playlist, int clipIndex, int in, int frameCount, int out);
+    int limitClipOut(Mlt::Playlist &playlist, int clipIndex, int in, int frameCount, int out, bool forceNonRipple = false);
     void addTrackIfNeeded(int mltTrackIndex, Mlt::Producer *srcTrack);
     void setupActions();
     bool isMultitrackValid() { return m_model.tractor() && !m_model.trackList().empty(); }

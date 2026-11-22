@@ -755,6 +755,9 @@ void AttachedFiltersModel::doAddService(Mlt::Producer &producer, Mlt::Service &s
         Mlt::Chain chain(producer);
         int mltIndex = firstUserLinkIndex(&producer) + row;
         Mlt::Link link(service);
+        if (QString::fromUtf8(link.get(kShotcutFilterProperty)) == QStringLiteral("speedForward"))
+            // The XML writer needs the frame rate even before the first preview frame.
+            link.set_profile(MLT.profile());
         if (isProducerLoaded(producer)) {
             beginInsertRows(QModelIndex(), row, row);
             if (MLT.isSeekable())

@@ -2527,15 +2527,41 @@ bool TimelineDock::mergeClipWithNext(int trackIndex, int clipIndex, bool dryrun)
 }
 
 int TimelineDock::limitClipOut(
-    Mlt::Playlist &playlist, int clipIndex, int in, int frameCount, int out)
+    Mlt::Playlist &playlist, int clipIndex, int in, int frameCount, int out, bool forceNonRipple)
 {
-    if (!Settings.timelineRipple() && (clipIndex + 1) < playlist.count()) {
+    if ((forceNonRipple || !Settings.timelineRipple()) && (clipIndex + 1) < playlist.count()) {
         if (playlist.is_blank(clipIndex + 1))
             out = qMin(out, in + frameCount - 1 + playlist.clip_length(clipIndex + 1));
         else
             out = qMin(out, in + frameCount - 1);
     }
     return out;
+}
+
+bool TimelineDock::applyClipDurationReplacement(int trackIndex,
+                                                int clipIndex,
+                                                Mlt::Producer &replacement,
+                                                const QString &description)
+{
+    const int mltIndex = m_model.trackList().at(trackIndex).mlt_index;
+    std::unique_ptr<Mlt::Producer> track(m_model.tractor()->track(mltIndex));
+    Mlt::Playlist playlist(*track);
+    std::unique_ptr<Mlt::ClipInfo> info(playlist.clip_info(clipIndex));
+    if (!info || limitClipOut(playlist,
+                              clipIndex,
+                              replacement.get_in(),
+                              info->frame_count,
+                              replacement.get_out(),
+                              true) != replacement.get_out())
+        return false;
+
+    auto command = new Timeline::UpdateCommand(*this, trackIndex, clipIndex, info->start);
+    command->setText(description);
+    command->setXmlAfter(MLT.XML(&replacement));
+    command->disableRipple();
+    setSelection();
+    MAIN.undoStack()->push(command);
+    return true;
 }
 
 void TimelineDock::onProducerChanged(Mlt::Producer *after)

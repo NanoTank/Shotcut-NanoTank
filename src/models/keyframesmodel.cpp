@@ -1099,11 +1099,13 @@ void KeyframesModel::onFilterChanged(const QString &property)
         endInsertRows();
         emit dataChanged(index(i), index(i), QVector<int>() << LowestValueRole << HighestValueRole);
     } else {
-        // Keyframe count is unchanged. A value must have changed.
+        // An atomic edit can move a keyframe without changing the count.
         emit dataChanged(index(i), index(i), QVector<int>() << LowestValueRole << HighestValueRole);
         emit dataChanged(index(0, 0, index(i)),
                          index(m_keyframeCounts[i] - 1, 0, index(i)),
-                         QVector<int>() << NumericValueRole << NameRole);
+                         QVector<int>() << NumericValueRole << NameRole << FrameNumberRole
+                                        << KeyframeTypeRole << PrevKeyframeTypeRole
+                                        << MinimumFrameRole << MaximumFrameRole);
     }
 }
 

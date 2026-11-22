@@ -26,7 +26,7 @@ Metadata {
                 isCurve: true
                 rangeType: Parameter.MinMax
                 minimum: 0
-                maximum: 10
+                maximum: 50
                 units: 'x'
             }
         ]

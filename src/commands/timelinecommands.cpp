@@ -2562,6 +2562,14 @@ void UpdateCommand::setRippleAllTracks(bool ripple)
     m_rippleAllTracks = ripple;
 }
 
+void UpdateCommand::disableRipple()
+{
+    m_ripple = false;
+    m_rippleAllTracks = false;
+    m_undoHelper.recordBeforeState({m_trackIndex});
+    m_undoHelper.setText(text());
+}
+
 void UpdateCommand::redo()
 {
     LOG_DEBUG() << "trackIndex" << m_trackIndex << "clipIndex" << m_clipIndex << "position"

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 NanoTank
 import QtQuick 2.0
 import org.shotcut.qml 1.0
 
@@ -26,7 +27,7 @@ Metadata {
                 isCurve: true
                 rangeType: Parameter.MinMax
                 minimum: 0
-                maximum: 10
+                maximum: 30
                 units: 'x'
             }
         ]

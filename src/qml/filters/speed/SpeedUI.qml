@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025 Meltytech, LLC
+ * Copyright (c) 2023-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,6 +21,7 @@ import Shotcut.Controls as Shotcut
 
 Item {
     id: root
+    property bool numericEditor: false
     property bool blockUpdate: true
     property double min: -10
     property double max: 10
@@ -84,7 +85,7 @@ Item {
     }
 
     width: 200
-    height: 225
+    height: Math.max(225, controls.implicitHeight + 16)
     Component.onCompleted: {
         if (filter.isNew) {
             // Set default parameter values
@@ -100,6 +101,7 @@ Item {
     }
 
     GridLayout {
+        id: controls
         columns: 3
         anchors.fill: parent
         anchors.margins: 8
@@ -208,6 +210,14 @@ Item {
 
         Shotcut.UndoButton {
             onClicked: pitchCheckbox.checked = false
+        }
+
+        Loader {
+            active: root.numericEditor
+            visible: active
+            Layout.fillWidth: true
+            Layout.columnSpan: parent.columns
+            source: active ? "ForwardSpeedEditor.qml" : ""
         }
 
         Item {

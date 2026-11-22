@@ -1,3 +1,94 @@
+# Quellzeitbasierte SpeedRamp mit automatischer Clipverkürzung
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat die Quellzeit-SpeedRamp im unten dokumentierten Abnahmeumfang
+interaktiv geprüft und vollständig abgenommen. Freigegeben für den lokalen
+Merge nach `main` und den finalen lokalen AppImage-Bau.
+
+`Quellzeit` ist die Vorgabe für den Rampengenerator. Die Geschwindigkeit
+steigt und fällt linear über die gewählten Abschnitte des ursprünglichen
+Quellbereichs. Aus `dt = ds / v(s)` wird die Ausgabedauer berechnet. Die
+inverse Abbildung liefert die pro Ausgabeframe von MLT verwendeten
+Geschwindigkeiten. Die Rundung verteilt den Rest über die Rampenintervalle
+und erhält die Gesamtlänge der durchlaufenen Quelle. Bei darstellbaren
+Geschwindigkeiten ist die Summe binär exakt. Der ursprüngliche Quellschnitt
+und die Rampenparameter sind zusammen mit der nativen `speed_map` gespeichert.
+
+Für die Daueränderung wird der vorhandene `Timeline::UpdateCommand` aus
+`Eigenschaften → Geschwindigkeit` mit deaktiviertem Ripple verwendet.
+Die Lücke kann anschließend manuell gelöscht werden. Eine spätere Verlängerung
+nutzt nur verfügbaren Platz. Gesperrte oder gruppierte Clips, angrenzende
+Übergänge und weitere Zeitfilter lehnt der Generator ab. `Ausgabezeit`
+bleibt als Modus für vorhandene Keyframe-Workflows verfügbar.
+
+Der synthetische Test schneidet 60 Sekunden bei 10 und 50 Sekunden und
+berechnet 40 Sekunden Quelle bei 25 fps auf 77 Ausgabeframes (3,08 s).
+Er prüft Undo/Redo, erneutes Öffnen, erneute Berechnung, die stehen gelassene
+Lücke und den Export nach ihrem manuellen Schließen. Der vorhandene gepinnte
+MLT-Core-Patch wurde weiterverwendet.
+
+Der gepinnte SDK-Build bestand 11/11 CTest-Fälle. Die separate
+MLT-Overlay-Regression bestand 11/11 Fälle. Der GUI-Test bestand mit
+25 und 30000/1001 fps im SDK und im AppImage auf dem Desktop. Bei 25 fps
+wurde der gesamte 577-Frame-Export nach manuellem Schließen der Lücke
+gegen die ursprünglichen Quellframe-Kennungen verglichen. Auch bei
+aktivem Timeline-Ripple blieb die Lücke erhalten. Nach Entfernen der
+Lücke wurde eine kollidierende Verlängerung atomar abgelehnt.
+Der Pakettest für SpeedZoom, Farbblende und JobQueue-Exporte sowie die
+gemeinsame Qt-Regression mit ScrollText und tatsächlicher 8×-RIFE-Interpolation
+bestanden ebenfalls.
+
+AppImage `out/speed-ramp-quellzeit/Shotcut-NanoTank-0eb6afce-wip-29f60df2-x86_64.AppImage`.
+SHA-256 `9e658087dc9f6641b3692211ddabeca4f0ef171c72cf51eeaa4cb10d4fa5e2bd`.
+Versionsausgabe `Shotcut 26.11.15`. GUI-Test mit isolierter Konfiguration und
+alter Videoausgabe, Start über AppImage-Extraktion. Die vorhandene Abnahme-AppImage
+aus der vorherigen Phase stimmt mit ihrer Prüfsumme überein. Das hier
+aufgeführte AppImage ist das manuell abgenommene Vorabpaket.
+
+---
+
+# Numerische SpeedRamp bis 30× für „Geschwindigkeit: nur vorwärts“
+
+Copyright (C) 2026 NanoTank.
+
+Lokale Entwicklung auf `feature/numeric-speed-ramp` ab `0eb6afce`.
+Die numerische Rampe schreibt die native MLT-`speed_map` mit monotoner
+Sinus-Ease-in/out-Interpolation. Die Zeitfelder beziehen sich auf Frames der
+Ausgabe. Die Bremsdauer endet am letzten Ausgabeframe. Eine Plateauphase ergibt
+sich aus der verbleibenden Cliplänge. Die Prüfung summiert die native Kurve
+inklusive des letzten Audiointervalls. Sie verwirft Anträge, deren Kurve über
+die verfügbare Quelle hinausreicht. Bei Bedarf den Clip vor dem Anwenden
+manuell kürzen. Die numerischen Aktionen ändern die Timeline-Geometrie nicht.
+
+Der numerische Keyframe-Editor bearbeitet Position und Geschwindigkeit gemeinsam
+in einem Undo-Schritt. Die Projektdatei enthält den gewählten Frame, den
+Geschwindigkeitswert mit Double-Roundtrip-Präzision und die MLT-Interpolation.
+Die grafischen Keyframes bleiben der normale Bearbeitungspfad.
+
+Gepinnter SDK-Build mit 11/11 CTest-Fällen, separater MLT-Overlay-Regression
+mit 11/11 Fällen und Qt-Test im installierten SDK-Stand bestanden. Der Qt-Test
+prüft 25 und 30000/1001 fps, 1–20–1, 30×, ungültige Werte und Quellgrenzen,
+einen 10×-Altprojekt-Roundtrip, numerische Präzision, Undo/Redo und Vorschau.
+Der 25-fps-FFV1/PCM-Export verglich alle 351 Quellframe-Abtastungen, 12
+nachfolgende Frames und die native Audiostummschaltung oberhalb 10×.
+Automatische Tests unter `extensions/tests/forward_speed.py`.
+
+Das AppImage zur manuellen Abnahme liegt unter
+`out/speed-ramp-30x-abnahme/Shotcut-NanoTank-0eb6afce-wip-c2fbb1ad-x86_64.AppImage`.
+SHA-256 `5e255f44e825e860ff9a26930622d5537b3fc32a52a30af2b6e841dd075f6451`.
+Version `Shotcut 26.11.15`, Start per AppImage-Extraktion, bytegleiche QML-Dateien
+und Desktop-Qt-Test einschließlich Vorschau und FFV1/PCM-Export bestanden.
+Der Desktop-Test verwendete ein isoliertes Profil mit alter Videoausgabe.
+Der Pakettest für SpeedZoom, Farbblende und JobQueue-Exporte bestand.
+Auch die gemeinsame Qt-Regression für SpeedZoom, ScrollText und tatsächliche
+8×-RIFE-Interpolation bestand im Abnahmepaket. Der vorangehende Paketstand
+durchlief zusätzlich den gemeinsamen FFV1/PCM-Export mit und ohne ScrollText.
+Die frühere lokale AppImage stimmt weiterhin mit ihrer vorhandenen SHA-Datei
+überein. Der Arbeitsstand ist uncommittet, alle Aktionen erfolgten lokal.
+
+---
+
 # Blende über Farbe für Shotcut 26.11.15 manuell abgenommen
 
 Copyright (C) 2026 NanoTank.

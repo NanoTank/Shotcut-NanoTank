@@ -2063,6 +2063,10 @@ oder lassen Sie ihn leer, um die Zwischenablage zu verwenden:</translation>
 </context>
 <context>
     <name>EditMarkerWidget</name>
+    <message><source>Absolute timeline position</source><translation>Absolute Timeline-Position</translation></message>
+    <message><source>Anchor to clip</source><translation>An Clip verankern</translation></message>
+    <message><source>Position binding</source><translation>Positionsbindung</translation></message>
+    <message><source>Export as chapter marker</source><translation>Als Kapitelmarke exportieren</translation></message>
     <message>
         <location filename="../src/widgets/editmarkerwidget.cpp" line="46"/>
         <source>Set the name for this marker.</source>
@@ -2179,6 +2183,10 @@ oder lassen Sie ihn leer, um die Zwischenablage zu verwenden:</translation>
 </context>
 <context>
     <name>EncodeDock</name>
+    <message><source>Embed chapter markers</source><translation>Kapitelmarken einbetten</translation></message>
+    <message><source>Chapter markers are available for timeline exports.</source><translation>Kapitelmarken sind beim Export der Timeline verfügbar.</translation></message>
+    <message><source>Chapter embedding requires a Matroska, MP4, or MOV container.</source><translation>Zum Einbetten von Kapitelmarken ist ein Matroska-, MP4- oder MOV-Container erforderlich.</translation></message>
+    <message><source>Embed active markers selected for chapter export.</source><translation>Aktive Marker mit Kapitelkennzeichnung einbetten.</translation></message>
     <message>
         <location filename="../src/docks/encodedock.ui" line="17"/>
         <source>Export</source>
@@ -3000,6 +3008,10 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
 </context>
 <context>
     <name>EncodeJob</name>
+    <message><source>Could not prepare chapter embedding.</source><translation>Das Einbetten der Kapitelmarken konnte nicht vorbereitet werden.</translation></message>
+    <message><source>Embedding chapter markers.</source><translation>Kapitelmarken werden eingebettet.</translation></message>
+    <message><source>Could not replace the exported file with the chapter version.</source><translation>Die Exportdatei konnte nicht durch die Datei mit Kapitelmarken ersetzt werden.</translation></message>
+    <message><source>Chapter embedding failed. The original export is available.</source><translation>Das Einbetten der Kapitelmarken ist fehlgeschlagen. Der ursprüngliche Export ist verfügbar.</translation></message>
     <message>
         <location filename="../src/jobs/encodejob.cpp" line="51"/>
         <source>Open</source>
@@ -7138,6 +7150,7 @@ Möchten Sie jetzt neu starten?</translation>
 </context>
 <context>
     <name>MarkersModel</name>
+    <message><source>No suitable video clip covers this marker.</source><translation>Kein geeigneter Videoclip deckt diese Marke ab.</translation></message>
     <message>
         <location filename="../src/models/markersmodel.cpp" line="879"/>
         <source>Color</source>

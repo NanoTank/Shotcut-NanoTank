@@ -109,35 +109,6 @@ void storeFlashes(Mlt::Producer &producer, const QJsonObject &flashes)
         producer.set(clipFlashesProperty, QJsonDocument(flashes).toJson(QJsonDocument::Compact).constData());
 }
 
-template<typename Visitor>
-void visitClips(MultitrackModel &model, std::optional<int> position, Visitor visit)
-{
-    const auto tractor = model.tractor();
-    if (!tractor)
-        return;
-    for (int track = 0; track < model.trackList().size(); ++track) {
-        const auto row = model.trackList().at(track);
-        if (row.type != VideoTrackType && row.type != PlaylistTrackType)
-            continue;
-        const std::unique_ptr<Mlt::Producer> producer(tractor->track(row.mlt_index));
-        if (!producer || !producer->is_valid())
-            continue;
-        Mlt::Playlist playlist(*producer);
-        const int first = position ? playlist.get_clip_index_at(*position) : 0;
-        const int end = position ? qMin(first + 1, playlist.count()) : playlist.count();
-        for (int index = qMax(0, first); index < end; ++index) {
-            if (playlist.is_blank(index) || model.isTransition(playlist, index))
-                continue;
-            const std::unique_ptr<Mlt::ClipInfo> clip(playlist.clip_info(index));
-            if (clip && (!position || (*position >= clip->start
-                                       && *position - clip->start < clip->frame_count))) {
-                if (visit(*clip, track, index))
-                    return;
-            }
-        }
-    }
-}
-
 QString clipName(Mlt::Producer &producer)
 {
     const QString caption = QString::fromUtf8(producer.get(kShotcutCaptionProperty));
@@ -168,7 +139,7 @@ QList<Flash> flashes(MultitrackModel &model)
         }
     }
     QHash<QString, int> resolvedIds;
-    visitClips(model, std::nullopt, [&](Mlt::ClipInfo &clip, int, int) {
+    ClipAnchor::visitClips(model, std::nullopt, [&](Mlt::ClipInfo &clip, int, int) {
         const auto stored = storedFlashes(*clip.producer);
         if (stored.isEmpty())
             return false;
@@ -226,7 +197,7 @@ QList<ClipChoice> choices(TimelineDock &timeline, int peak)
 {
     QList<ClipChoice> result;
     const auto selected = timeline.selection();
-    visitClips(*timeline.model(), peak, [&](Mlt::ClipInfo &clip, int track, int index) {
+    ClipAnchor::visitClips(*timeline.model(), peak, [&](Mlt::ClipInfo &clip, int track, int index) {
         if (clip.producer->get_int("set.test_image")
             || (clip.producer->property_exists("video_index") && clip.producer->get_int("video_index") < 0))
             return false;
@@ -251,7 +222,7 @@ QList<ClipChoice> choices(TimelineDock &timeline, int peak)
     for (const auto &choice : std::as_const(result))
         counts.insert(choice.producer, 0);
     if (!counts.isEmpty()) {
-        visitClips(*timeline.model(), std::nullopt, [&](Mlt::ClipInfo &clip, int, int) {
+        ClipAnchor::visitClips(*timeline.model(), std::nullopt, [&](Mlt::ClipInfo &clip, int, int) {
             const auto match = counts.find(clip.producer->get_producer());
             if (match != counts.end())
                 ++*match;
@@ -299,7 +270,7 @@ public:
 private:
     void changeClip(const Flash &flash, bool add)
     {
-        visitClips(m_model, std::nullopt, [&](Mlt::ClipInfo &clip, int, int) {
+        ClipAnchor::visitClips(m_model, std::nullopt, [&](Mlt::ClipInfo &clip, int, int) {
             auto id = ClipAnchor::identity(*clip.producer);
             if (id.isEmpty())
                 id = MLT.uuid(*clip.producer).toString(QUuid::WithoutBraces);

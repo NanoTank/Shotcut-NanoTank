@@ -16,6 +16,7 @@
  */
 
 #include "encodedock.h"
+#include "timelinedock.h"
 #include "ui_encodedock.h"
 
 #include "Logger.h"
@@ -91,6 +92,7 @@ EncodeDock::EncodeDock(QWidget *parent)
     LOG_DEBUG() << "begin";
     initSpecialCodecLists();
     ui->setupUi(this);
+    connect(ui->advancedTextEdit, &QPlainTextEdit::textChanged, this, &EncodeDock::updateChapterOption);
     Util::setColorsToHighlight(ui->resampleWarningLabel);
     hideResampleWarning(true);
     // TODO: Reframe does not work--even affine filter
@@ -446,6 +448,7 @@ void EncodeDock::loadPresetFromProperties(Mlt::Properties &preset, bool isDefaul
     }
     filterCodecParams(vcodec, other);
     ui->advancedTextEdit->setPlainText(other.join("\n"));
+    updateChapterOption();
 
     // normalize the quality settings
     // quality depends on codec
@@ -502,6 +505,7 @@ void EncodeDock::loadPresetFromProperties(Mlt::Properties &preset, bool isDefaul
     if (m_extension.isEmpty()) {
         defaultFormatExtension();
     }
+    updateChapterOption();
 }
 
 bool EncodeDock::isExportInProgress() const
@@ -531,10 +535,9 @@ void EncodeDock::onProducerOpened()
         ui->fromCombo->addItem(tr("Source"), "clip");
     }
     if (MAIN.isMultitrackValid()) {
-        MarkersModel markersModel;
-        markersModel.load(MAIN.multitrack());
+        auto markersModel = MAIN.timelineDock()->markersModel();
         const auto markerStr = tr("Marker");
-        auto ranges = markersModel.ranges();
+        auto ranges = markersModel->ranges();
         for (auto i = ranges.constBegin(); i != ranges.constEnd(); ++i) {
             QString comboText;
             if (i.value().startsWith(markerStr)) {
@@ -1532,7 +1535,8 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
                                    const QString &target,
                                    int realtime,
                                    int pass,
-                                   const QThread::Priority priority)
+                                   const QThread::Priority priority,
+                                   bool embedChapters)
 {
     QString caption = tr("Export Video/Audio");
     if (Util::warnIfNotWritable(target, this, caption))
@@ -1638,18 +1642,23 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
         delete tmp;
     }
 
-    const auto &from = ui->fromCombo->currentData().toString();
-    if (MAIN.isMultitrackValid() && from.startsWith("marker:")) {
-        bool ok = false;
-        int index = from.mid(7).toInt(&ok);
-        if (ok) {
-            MarkersModel markersModel;
-            markersModel.load(MAIN.multitrack());
-            auto marker = markersModel.getMarker(index);
-            if (marker.end > marker.start) {
-                job->setInAndOut(marker.start, marker.end - 1);
+    const auto from = ui->fromCombo->currentData().toString();
+    if (MAIN.isMultitrackValid() && (from == "timeline" || from.startsWith("marker:"))) {
+        int first = 0;
+        int pastEnd = MAIN.multitrack()->get_length();
+        if (from.startsWith("marker:")) {
+            const auto marker = MAIN.timelineDock()->markersModel()->getMarker(from.mid(7).toInt());
+            if (!marker.active || marker.end <= marker.start) {
+                delete job;
+                return nullptr;
             }
+            first = marker.start;
+            pastEnd = qMin(marker.end, pastEnd);
+            job->setInAndOut(first, pastEnd - 1);
         }
+        const auto container = chapterContainer(target);
+        if (pass != 1 && embedChapters && !container.isEmpty())
+            static_cast<EncodeJob *>(job)->setChapters(container, chapterMetadata(container, first, pastEnd));
     }
     return job;
 }
@@ -1764,11 +1773,17 @@ void EncodeDock::enqueueMelt(const QStringList &targets, int realtime)
             }
         }
     } else {
-        MeltJob *job = createMeltJob(service, targets[0], realtime, pass);
+        const bool embedChapters = ui->embedChaptersCheckBox->isEnabled()
+                                   && ui->embedChaptersCheckBox->isChecked();
+        const auto create = [&](int pass) {
+            return createMeltJob(service, targets[0], realtime, pass, Settings.jobPriority(),
+                                 embedChapters);
+        };
+        MeltJob *job = create(pass);
         if (job) {
             JOBS.add(job);
             if (pass) {
-                job = createMeltJob(service, targets[0], realtime, 2);
+                job = create(2);
                 if (job)
                     JOBS.add(job);
             }
@@ -2121,6 +2136,13 @@ void EncodeDock::on_encodeButton_clicked()
         return;
     }
 
+    if (ui->embedChaptersCheckBox->isEnabled() && ui->embedChaptersCheckBox->isChecked()
+        && chapterContainer(m_outputFilenames[0]).isEmpty()) {
+        QMessageBox::warning(this, windowTitle(),
+                             tr("Chapter embedding requires a Matroska, MP4, or MOV container."));
+        return;
+    }
+
     if (Util::warnIfLowDiskSpace(m_outputFilenames[0])) {
         MAIN.showStatusMessage(tr("Export canceled"));
         return;
@@ -2207,6 +2229,7 @@ void EncodeDock::onReframeChanged()
 {
     auto producer = fromProducer();
     ui->reframeButton->setEnabled(producer && producer == MAIN.multitrack());
+    updateChapterOption();
 
     auto reframe = getReframeFilter(producer);
     if (reframe.is_valid()) {
@@ -2521,12 +2544,89 @@ void EncodeDock::openCaptureFile()
     MAIN.open(m_outputFilenames[0]);
 }
 
+QString EncodeDock::configuredContainer() const
+{
+    Mlt::Properties advanced;
+    for (const auto &line : ui->advancedTextEdit->toPlainText().split('\n'))
+        advanced.parse(qUtf8Printable(line));
+    auto format = QString::fromUtf8(advanced.get("f"));
+    if (format.isEmpty() && ui->formatCombo->currentIndex() > 0)
+        format = ui->formatCombo->currentText();
+    return format;
+}
+
+QString EncodeDock::chapterContainer(const QString &target) const
+{
+    return EncodeJob::chapterContainer(configuredContainer(), target);
+}
+
+void EncodeDock::updateChapterOption()
+{
+    const auto from = ui->fromCombo->currentData().toString();
+    const bool timeline = from == "timeline" || from.startsWith("marker:");
+    // With Automatic, the final suffix can still be changed in the file dialog.
+    const auto configured = configuredContainer();
+    const bool format = (configured.isEmpty() && m_extension.isEmpty())
+                        || !EncodeJob::chapterContainer(configured, "export." + m_extension).isEmpty();
+    auto checkbox = ui->embedChaptersCheckBox;
+    checkbox->setEnabled(timeline && format);
+    if (!timeline)
+        checkbox->setToolTip(tr("Chapter markers are available for timeline exports."));
+    else if (!format)
+        checkbox->setToolTip(tr("Chapter embedding requires a Matroska, MP4, or MOV container."));
+    else
+        checkbox->setToolTip(tr("Embed active markers selected for chapter export."));
+}
+
+QByteArray EncodeDock::chapterMetadata(const QString &container, int first, int pastEnd) const
+{
+    const auto profile = MAIN.multitrack()->get_profile();
+    if (!profile || profile->frame_rate_num <= 0 || profile->frame_rate_den <= 0 || first >= pastEnd)
+        return {};
+    const int ticksPerSecond = container == "matroska" ? 1000000000 : 1000;
+    const auto ticks = [&](int frame) {
+        return qint64(std::round(static_cast<long double>(frame) * profile->frame_rate_den
+                                 * ticksPerSecond / profile->frame_rate_num));
+    };
+    QMap<qint64, QString> chapters;
+    const auto markers = MAIN.timelineDock()->markersModel()->getMarkers();
+    for (const auto &marker : markers) {
+        if (marker.active && marker.chapter && marker.start >= first && marker.start < pastEnd) {
+            const auto tick = ticks(marker.start - first);
+            const auto existing = chapters.constFind(tick);
+            if (tick < ticks(pastEnd - first)
+                && (existing == chapters.cend() || marker.text < *existing))
+                chapters.insert(tick, marker.text);
+        }
+    }
+    if (chapters.isEmpty())
+        return {};
+    if (!chapters.contains(0))
+        chapters.insert(0, tr("Start"));
+
+    QString metadata = QStringLiteral(";FFMETADATA1\n");
+    for (auto it = chapters.cbegin(); it != chapters.cend(); ++it) {
+        const auto next = std::next(it);
+        auto title = it.value();
+        title.replace("\r\n", "\n").replace('\r', '\n');
+        title.replace("\\", "\\\\").replace("=", "\\=").replace(";", "\\;")
+             .replace("#", "\\#").replace("\n", "\\\n");
+        metadata += QStringLiteral("[CHAPTER]\nTIMEBASE=1/%1\nSTART=%2\nEND=%3\ntitle=%4\n")
+                        .arg(ticksPerSecond)
+                        .arg(it.key())
+                        .arg(next == chapters.cend() ? ticks(pastEnd - first) : next.key())
+                        .arg(title);
+    }
+    return metadata.toUtf8();
+}
+
 void EncodeDock::on_formatCombo_currentIndexChanged(int index)
 {
     Q_UNUSED(index);
     m_extension.clear();
     if (index > 0)
         defaultFormatExtension();
+    updateChapterOption();
 }
 
 void EncodeDock::on_videoBufferDurationChanged()
@@ -2549,6 +2649,7 @@ void EncodeDock::on_fromCombo_currentIndexChanged(int index)
     Q_UNUSED(index)
     auto producer = fromProducer();
     ui->reframeButton->setEnabled(producer && producer == MAIN.multitrack());
+    updateChapterOption();
     if (MLT.isSeekable(producer))
         ui->encodeButton->setText(tr("Export Video/Audio"));
     else

@@ -46,9 +46,14 @@ static void click(QWidget *widget, QPoint p = {})
 extern void cleanupSelfTest(MainWindow *window);
 extern void frameRepairSelfTest(MainWindow *window);
 extern void forwardSpeedSelfTest(MainWindow *window);
+extern void chapterMarkersSelfTest(MainWindow *window);
 extern void cameraFlashSelfTest(MainWindow *window);
 void integrationSelfTest(MainWindow *window)
 {
+    if (qEnvironmentVariableIsSet("NANOTANK_CHAPTER_MARKERS_SELFTEST")) {
+        chapterMarkersSelfTest(window);
+        return;
+    }
     if (qEnvironmentVariableIsSet("NANOTANK_CAMERA_FLASH_SELFTEST")) {
         cameraFlashSelfTest(window);
         return;

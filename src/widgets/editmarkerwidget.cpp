@@ -24,6 +24,8 @@
 #include "util.h"
 #include "widgets/timespinbox.h"
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDebug>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -69,7 +71,7 @@ EditMarkerWidget::EditMarkerWidget(
     grid->addWidget(new QLabel(tr("End")), 3, 0, Qt::AlignRight);
     m_endSpinner = new TimeSpinBox();
     m_endSpinner->setMinimum(start);
-    m_endSpinner->setMaximum(maxEnd);
+    m_endSpinner->setMaximum(qMax(maxEnd, end));
     m_endSpinner->setValue(end);
     m_endSpinner->setToolTip(tr("Set the end time for this marker."));
     connect(m_endSpinner, SIGNAL(valueChanged(int)), this, SLOT(on_endSpinner_valueChanged(int)));
@@ -79,6 +81,22 @@ EditMarkerWidget::EditMarkerWidget(
     m_durationLabel = new QLabel();
     updateDuration();
     grid->addWidget(m_durationLabel, 4, 1);
+
+    m_binding = new QComboBox;
+    m_binding->addItem(tr("Absolute timeline position"));
+    m_binding->addItem(tr("Anchor to clip"));
+    auto bindingLabel = new QLabel(tr("Position binding"));
+    bindingLabel->setBuddy(m_binding);
+    grid->addWidget(bindingLabel, 5, 0, Qt::AlignRight);
+    grid->addWidget(m_binding, 5, 1);
+#ifndef SHOTCUT_OWN_EXTENSIONS
+    bindingLabel->hide();
+    m_binding->hide();
+#endif
+    m_chapter = new QCheckBox(tr("Export as chapter marker"));
+    grid->addWidget(m_chapter, 6, 0, 1, 2);
+    connect(m_binding, &QComboBox::currentIndexChanged, this, &EditMarkerWidget::valuesChanged);
+    connect(m_chapter, &QCheckBox::toggled, this, &EditMarkerWidget::valuesChanged);
 }
 
 EditMarkerWidget::~EditMarkerWidget() {}
@@ -103,6 +121,23 @@ int EditMarkerWidget::getEnd()
     return m_endSpinner->value();
 }
 
+bool EditMarkerWidget::clipBound() const
+{
+    return m_binding->currentIndex() == 1;
+}
+
+bool EditMarkerWidget::chapter() const
+{
+    return m_chapter->isChecked();
+}
+
+void EditMarkerWidget::setOptions(bool clipBound, bool chapter)
+{
+    const QSignalBlocker blocker(this);
+    m_binding->setCurrentIndex(clipBound ? 1 : 0);
+    m_chapter->setChecked(chapter);
+}
+
 void EditMarkerWidget::setValues(
     const QString &text, const QColor &color, int start, int end, int maxEnd)
 {
@@ -118,7 +153,7 @@ void EditMarkerWidget::setValues(
     m_startSpinner->setMaximum(end);
     m_startSpinner->setValue(start);
     m_endSpinner->setMinimum(start);
-    m_endSpinner->setMaximum(maxEnd);
+    m_endSpinner->setMaximum(qMax(maxEnd, end));
     m_endSpinner->setValue(end);
     updateDuration();
     emit valuesChanged();

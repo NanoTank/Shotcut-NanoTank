@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2022 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -33,6 +33,9 @@ Repeater {
         end: model.end
         markerColor: model.color
         text: model.text
+        clipBound: model.clipBound
+        chapter: model.chapter
+        active: model.active
         index: model.index
         onExited: markerbar.exited()
         onMouseStatusChanged: (mouseX, mouseY, text, start, end) => markerbar.mouseStatusChanged(mouseX, mouseY, text, start, end)

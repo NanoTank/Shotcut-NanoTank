@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2023 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,6 +23,8 @@
 #include <QColor>
 #include <QString>
 
+class TimelineDock;
+
 namespace Markers {
 
 class Marker
@@ -32,6 +34,15 @@ public:
     int start{-1};
     int end{-1};
     QColor color;
+    bool chapter = false;
+    bool clipBound = false;
+    bool active = true;
+    QString clipId;
+    int sourceStart = -1;
+    int sourceEnd = -1;
+    int outputStart = -1;
+    int outputEnd = -1;
+    bool range = false;
 };
 
 } // namespace Markers
@@ -47,12 +58,16 @@ public:
         StartRole,
         EndRole,
         ColorRole,
+        ChapterRole,
+        ClipBoundRole,
+        ActiveRole,
     };
 
     explicit MarkersModel(QObject *parent = 0);
     virtual ~MarkersModel();
 
-    void load(Mlt::Producer *producer);
+    void load(Mlt::Producer *producer, TimelineDock *timeline);
+    void refreshAnchors();
     Markers::Marker getMarker(int markerIndex);
     int uniqueKey() const;
     int markerIndexForPosition(int position);
@@ -104,7 +119,9 @@ private:
     Mlt::Properties *getMarkerProperties(int markerIndex);
     void updateRecentColors(const QColor &color);
 
+    void bind(Markers::Marker &marker);
     Mlt::Producer *m_producer;
+    TimelineDock *m_timeline = nullptr;
     QList<int> m_keys;
     QMap<QRgb, QString> m_recentColors;
 };

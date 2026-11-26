@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2022 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,6 +29,10 @@ Item {
     property var markerColor: 'black'
     property var text: ""
     property var index: 0
+    property bool clipBound: false
+    property bool chapter: false
+    property bool active: true
+    opacity: active ? 1 : 0.45
 
     signal exited
     signal mouseStatusChanged(int mouseX, int mouseY, var text, int start, int end)
@@ -50,6 +54,14 @@ Item {
     }
     onEndChanged: {
         updatePosition();
+    }
+
+    Text {
+        x: markerStart.x + markerStart.width + 1
+        y: 0
+        color: activePalette.windowText
+        font.pixelSize: 10
+        text: (root.chapter ? "▤" : "") + (root.clipBound ? (root.active ? "↔" : "×") : "")
     }
 
     SystemPalette {

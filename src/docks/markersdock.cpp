@@ -293,6 +293,7 @@ void MarkersDock::onSelectionChanged(QModelIndex &index)
             enableButtons(true);
             m_editMarkerWidget->setVisible(true);
             QSignalBlocker editBlocker(m_editMarkerWidget);
+            m_editMarkerWidget->setOptions(marker.clipBound, marker.chapter);
             m_editMarkerWidget->setValues(marker.text,
                                           marker.color,
                                           marker.start,
@@ -406,6 +407,7 @@ void MarkersDock::onDataChanged(const QModelIndex &topLeft,
                 Markers::Marker marker = m_model->getMarker(realIndex.row());
                 m_editMarkerWidget->setVisible(true);
                 QSignalBlocker editBlocker(m_editMarkerWidget);
+                m_editMarkerWidget->setOptions(marker.clipBound, marker.chapter);
                 m_editMarkerWidget->setValues(marker.text,
                                               marker.color,
                                               marker.start,
@@ -429,9 +431,16 @@ void MarkersDock::onValuesChanged()
                 marker.color = m_editMarkerWidget->getColor();
                 marker.start = m_editMarkerWidget->getStart();
                 marker.end = m_editMarkerWidget->getEnd();
+                marker.clipBound = m_editMarkerWidget->clipBound();
+                marker.chapter = m_editMarkerWidget->chapter();
                 m_editInProgress = true;
                 m_model->update(realIndex.row(), marker);
                 m_editInProgress = false;
+                const auto updated = m_model->getMarker(realIndex.row());
+                m_editMarkerWidget->setOptions(updated.clipBound, updated.chapter);
+                const QSignalBlocker blocker(m_editMarkerWidget);
+                m_editMarkerWidget->setValues(updated.text, updated.color, updated.start, updated.end,
+                                              MAIN.multitrack()->get_length() - 1);
             }
         }
     }

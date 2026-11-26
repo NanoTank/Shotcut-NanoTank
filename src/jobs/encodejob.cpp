@@ -38,6 +38,7 @@
 #include <QTemporaryFile>
 #include <QTextStream>
 #include <QUrl>
+#include <filesystem>
 
 #include "Logger.h"
 
@@ -75,6 +76,100 @@ EncodeJob::EncodeJob(const QString &name,
     action = new QAction(tr("Embed Markers as Chapters..."), this);
     connect(action, SIGNAL(triggered()), this, SLOT(onEmbedChapters()));
     m_successActions << action;
+    connect(this, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (m_remuxing && error == QProcess::FailedToStart) {
+            appendToLog(errorString() + '\n');
+            finishChapterRemux(1, QProcess::CrashExit);
+        }
+    });
+}
+
+QString EncodeJob::chapterContainer(const QString &format, const QString &target)
+{
+    const auto container = format.isEmpty() ? QFileInfo(target).suffix().toLower() : format;
+    if (container == "mkv" || container == "mka" || container == "matroska")
+        return "matroska";
+    if (container == "mp4" || container == "mov")
+        return container;
+    return {};
+}
+
+void EncodeJob::setChapters(QString container, QByteArray metadata)
+{
+    m_chapterContainer = std::move(container);
+    m_chapterMetadata = std::move(metadata);
+}
+
+static QStringList chapterRemuxArguments(const QString &source, const QString &metadata)
+{
+    return {"-nostdin", "-i", source, "-f", "ffmetadata", "-i", metadata,
+            "-map_metadata", "0", "-map_chapters", "1", "-c", "copy"};
+}
+
+void EncodeJob::startChapterRemux()
+{
+    if (stopped()) {
+        MeltJob::onFinished(1, QProcess::NormalExit);
+        return;
+    }
+    const QFileInfo target(objectName());
+    m_chapterDirectory = std::make_unique<QTemporaryDir>(
+        target.absolutePath() + QStringLiteral("/.shotcut-chapters-XXXXXX"));
+    const auto metadataPath = m_chapterDirectory->filePath("chapters.txt");
+    QFile metadata(metadataPath);
+    m_remuxing = true;
+    if (!m_chapterDirectory->isValid() || !target.isFile() || target.isSymLink()
+        || !metadata.open(QIODevice::WriteOnly) || metadata.write(m_chapterMetadata) != m_chapterMetadata.size()
+        || !metadata.flush()) {
+        appendToLog(tr("Could not prepare chapter embedding.") + '\n');
+        metadata.close();
+        finishChapterRemux(1, QProcess::NormalExit);
+        return;
+    }
+    metadata.close();
+    m_chapterOutput = m_chapterDirectory->filePath("video");
+    auto args = chapterRemuxArguments(target.absoluteFilePath(), metadataPath);
+    args << "-map" << "0" << "-f" << m_chapterContainer << m_chapterOutput;
+    appendToLog(tr("Embedding chapter markers.") + '\n');
+    QProcess::start(QDir(qApp->applicationDirPath()).filePath("ffmpeg"), args);
+}
+
+void EncodeJob::finishChapterRemux(int exitCode, QProcess::ExitStatus exitStatus)
+{
+    if (!stopped() && exitCode == 0 && exitStatus == QProcess::NormalExit) {
+        const QFileInfo target(objectName());
+        std::error_code error;
+        if (QFileInfo(m_chapterOutput).size() > 0
+            && QFile::setPermissions(m_chapterOutput, QFile::permissions(target.absoluteFilePath()))) {
+#ifdef Q_OS_WIN
+            std::filesystem::rename(m_chapterOutput.toStdWString(),
+                                    target.absoluteFilePath().toStdWString(), error);
+#else
+            std::filesystem::rename(QFile::encodeName(m_chapterOutput).constData(),
+                                    QFile::encodeName(target.absoluteFilePath()).constData(), error);
+#endif
+        } else {
+            error = std::make_error_code(std::errc::io_error);
+        }
+        if (error) {
+            appendToLog(tr("Could not replace the exported file with the chapter version.") + '\n');
+            appendToLog(QString::fromStdString(error.message()) + '\n');
+            exitCode = 1;
+        }
+    }
+    if (!stopped() && (exitCode != 0 || exitStatus != QProcess::NormalExit))
+        appendToLog(tr("Chapter embedding failed. The original export is available.") + '\n');
+    m_remuxing = false;
+    m_chapterDirectory.reset();
+    AbstractJob::onFinished(exitCode, exitStatus);
+}
+
+void EncodeJob::onReadyRead()
+{
+    if (m_remuxing)
+        AbstractJob::onReadyRead();
+    else
+        MeltJob::onReadyRead();
 }
 
 void EncodeJob::onVideoQualityTriggered()
@@ -265,12 +360,10 @@ void EncodeJob::onEmbedChapters()
                     tempFile->write(result.toString().toUtf8());
                     tempFile->close();
 
-                    QStringList args;
-                    args << "-i" << objectName() << "-i" << tempFile->fileName() << "-map_metadata"
-                         << "1"
-                         << "-c"
-                         << "copy"
-                         << "-y" << filePath;
+                    auto args = chapterRemuxArguments(objectName(), tempFile->fileName());
+                    // Keep manual export's stream selection. MOV can expose an
+                    // existing QuickTime chapter track as non-remuxable data.
+                    args << "-y" << filePath;
                     auto job = new FfmpegJob(filePath, args, false);
                     job->setLabel(filePath);
                     tempFile->setParent(job);
@@ -289,6 +382,17 @@ void EncodeJob::onEmbedChapters()
 
 void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
+    if (m_remuxing) {
+        finishChapterRemux(exitCode, exitStatus);
+        return;
+    }
+    if (!stopped() && exitStatus == QProcess::NormalExit && exitCode == 0
+        && !m_chapterMetadata.isEmpty()) {
+        appendToLog(QString::fromLocal8Bit(readAllStandardError()));
+        emit progressUpdated(m_item, 99);
+        startChapterRemux();
+        return;
+    }
     if (exitStatus != QProcess::NormalExit && exitCode != 0 && !stopped()) {
         LOG_INFO() << "job failed with" << exitCode;
         appendToLog(QStringLiteral("Failed with exit code %1\n").arg(exitCode));
@@ -327,5 +431,8 @@ void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
             return;
         }
     }
-    MeltJob::onFinished(exitCode, exitStatus);
+    if (m_chapterMetadata.isEmpty())
+        MeltJob::onFinished(exitCode, exitStatus);
+    else
+        AbstractJob::onFinished(exitCode, exitStatus);
 }

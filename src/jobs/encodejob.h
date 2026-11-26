@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2025 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,6 +21,8 @@
 #include "meltjob.h"
 
 #include <QThread>
+#include <QTemporaryDir>
+#include <memory>
 
 class EncodeJob : public MeltJob
 {
@@ -32,6 +34,9 @@ public:
               int frameRateDen,
               const QThread::Priority priority);
 
+    static QString chapterContainer(const QString &format, const QString &target);
+    void setChapters(QString container, QByteArray metadata);
+
 private slots:
     void onVideoQualityTriggered();
     void onSpatialMediaTriggered();
@@ -39,6 +44,17 @@ private slots:
 
 protected slots:
     void onFinished(int exitCode, QProcess::ExitStatus exitStatus) override;
+    void onReadyRead() override;
+
+private:
+    void startChapterRemux();
+    void finishChapterRemux(int exitCode, QProcess::ExitStatus exitStatus);
+
+    QString m_chapterContainer;
+    QByteArray m_chapterMetadata;
+    std::unique_ptr<QTemporaryDir> m_chapterDirectory;
+    QString m_chapterOutput;
+    bool m_remuxing = false;
 };
 
 #endif // ENCODEJOB_H

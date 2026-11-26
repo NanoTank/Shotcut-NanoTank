@@ -492,6 +492,7 @@ TimelineDock::TimelineDock(QWidget *parent)
     });
 
     connect(&m_model, &MultitrackModel::aboutToClose, this, [&]() {
+        m_markersModel.load(nullptr, this);
         setSelection();
         disconnect(&m_model,
                    &MultitrackModel::modified,
@@ -1924,6 +1925,7 @@ void TimelineDock::refreshCameraFlashes()
 {
 #ifdef SHOTCUT_OWN_EXTENSIONS
     CameraFlash::synchronize(m_model);
+    m_markersModel.refreshAnchors();
     emit cameraFlashesChanged();
 #endif
 }
@@ -3728,12 +3730,15 @@ void TimelineDock::editMarker(int markerIndex)
                             marker.start,
                             marker.end,
                             m_model.tractor()->get_length() - 1);
+    dialog.setOptions(marker.clipBound, marker.chapter);
     dialog.setWindowModality(QmlApplication::dialogModality());
     if (dialog.exec() == QDialog::Accepted) {
         marker.text = dialog.getText();
         marker.color = dialog.getColor();
         marker.start = dialog.getStart();
         marker.end = dialog.getEnd();
+        marker.clipBound = dialog.clipBound();
+        marker.chapter = dialog.chapter();
         m_markersModel.update(markerIndex, marker);
     }
 }
@@ -4662,7 +4667,7 @@ void TimelineDock::onMultitrackClosed()
 
 void TimelineDock::reloadTimelineModels()
 {
-    m_markersModel.load(m_model.tractor());
+    m_markersModel.load(m_model.tractor(), this);
     m_subtitlesModel.load(m_model.tractor());
 }
 

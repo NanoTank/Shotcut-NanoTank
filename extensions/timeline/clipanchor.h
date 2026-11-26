@@ -3,7 +3,8 @@
 #ifndef CLIPANCHOR_H
 #define CLIPANCHOR_H
 
-#include <QString>
+#include <QStringList>
+#include <functional>
 #include <QUuid>
 #include <memory>
 #include <optional>
@@ -11,9 +12,15 @@
 namespace Mlt {
 class Producer;
 class Link;
+class ClipInfo;
 }
 
+class MultitrackModel;
+
 namespace ClipAnchor {
+void visitClips(MultitrackModel &model, std::optional<int> position,
+                const std::function<bool(Mlt::ClipInfo &, int, int)> &visit);
+QStringList identities(Mlt::Producer &producer);
 QString identity(Mlt::Producer &producer);
 QString ensureIdentity(Mlt::Producer &producer);
 void rekey(Mlt::Producer &producer, const QUuid &copy);

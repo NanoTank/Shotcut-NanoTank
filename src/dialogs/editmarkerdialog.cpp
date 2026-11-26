@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -62,6 +62,21 @@ int EditMarkerDialog::getStart()
 int EditMarkerDialog::getEnd()
 {
     return m_sWidget->getEnd();
+}
+
+bool EditMarkerDialog::clipBound() const
+{
+    return m_sWidget->clipBound();
+}
+
+bool EditMarkerDialog::chapter() const
+{
+    return m_sWidget->chapter();
+}
+
+void EditMarkerDialog::setOptions(bool clipBound, bool chapter)
+{
+    m_sWidget->setOptions(clipBound, chapter);
 }
 
 void EditMarkerDialog::clicked(QAbstractButton *button)

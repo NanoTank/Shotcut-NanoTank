@@ -1,3 +1,24 @@
+# Timeline-Marker und Kapitelmarken manuell abgenommen
+
+Copyright (C) 2026 NanoTank.
+
+Entwickelt auf `feature/chapter-markers` ab `51f9d1ca8736b90303eadfaf69850f7ed057a017`.
+Phase 1 führt Clipbindung über das Foto-Blitz-Modul und eine Kapitelkennzeichnung
+im Marker-Editor ein. Phase 2 übernimmt gekennzeichnete aktive Marker beim
+Timeline-Export in Matroska, MP4 und MOV. Der normale Exportauftrag schließt
+erst nach der Kapiteleinbettung ab. Die manuelle Funktion bleibt verfügbar.
+SDK 11/11 sowie Kapiteltests mit dem paketierten ffprobe bei 25 und
+30000/1001 fps bestanden. Foto-Blitz, Farbblende, SpeedRamp, SpeedZoom und
+JobQueue im Test-AppImage geprüft. NanoTank hat die erweiterte Markerfunktion
+und den Kapitelmarkenexport manuell abgenommen und für main freigegeben.
+Hardwareencoding steht in der automatisierten Testumgebung weiterhin aus.
+
+Test-AppImage `out/Shotcut-NanoTank-51f9d1ca-wip-dc7f019e-x86_64.AppImage`.
+SHA-256 `399282fa48eb6ee939272fc62395da0f2772f29aea64f97deb3bb0c9718f643f`.
+[Implementierung, Bereichsregeln und Prüfberichte](extensions/docs/CHAPTER-MARKERS.md).
+
+---
+
 # Foto-Blitz mit Positionsbindung manuell abgenommen
 
 Copyright (C) 2026 NanoTank.

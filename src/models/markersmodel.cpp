@@ -20,6 +20,10 @@
 #include "Logger.h"
 #include "commands/markercommands.h"
 #include "mainwindow.h"
+#include "docks/timelinedock.h"
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/timeline/clipanchor.h"
+#endif
 #include "settings.h"
 #include "shotcut_mlt_properties.h"
 
@@ -36,6 +40,14 @@ static void markerToProperties(const Markers::Marker &marker,
                                Mlt::Properties *properties,
                                Mlt::Producer *producer)
 {
+    properties->set("chapter", int(marker.chapter));
+    properties->set("clipId", qUtf8Printable(marker.clipId));
+    properties->set("active", int(marker.active));
+    properties->set("sourceStart", marker.sourceStart);
+    properties->set("sourceEnd", marker.sourceEnd);
+    properties->set("outputStart", marker.outputStart);
+    properties->set("outputEnd", marker.outputEnd);
+    properties->set("anchorRange", int(marker.range));
     properties->set("text", qUtf8Printable(marker.text));
     properties->set("start", producer->frames_to_time(marker.start, mlt_time_clock));
     properties->set("end", producer->frames_to_time(marker.end, mlt_time_clock));
@@ -51,6 +63,17 @@ static void propertiesToMarker(Mlt::Properties *properties,
                                Mlt::Producer *producer)
 {
     if (properties && properties->is_valid()) {
+        marker.chapter = properties->get_int("chapter");
+        marker.clipId = QString::fromUtf8(properties->get("clipId"));
+        marker.clipBound = !marker.clipId.isEmpty();
+        marker.active = !marker.clipBound || properties->get_int("active");
+        if (marker.clipBound) {
+            marker.sourceStart = properties->get_int("sourceStart");
+            marker.sourceEnd = properties->get_int("sourceEnd");
+            marker.outputStart = properties->get_int("outputStart");
+            marker.outputEnd = properties->get_int("outputEnd");
+            marker.range = properties->get_int("anchorRange");
+        }
         marker.text = QString::fromUtf8(properties->get("text"));
         marker.start = producer->time_to_frames(properties->get("start"));
         marker.end = producer->time_to_frames(properties->get("end"));
@@ -100,10 +123,160 @@ MarkersModel::MarkersModel(QObject *parent)
 
 MarkersModel::~MarkersModel() {}
 
-void MarkersModel::load(Mlt::Producer *producer)
+void MarkersModel::bind(Markers::Marker &marker)
+{
+    marker.clipId.clear();
+    marker.active = true;
+    marker.range = marker.end > marker.start;
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (marker.clipBound && m_timeline) {
+        const auto selection = m_timeline->selection();
+        int priority = -1;
+        mlt_producer chosen = nullptr;
+        ClipAnchor::visitClips(*m_timeline->model(), marker.start,
+                              [&](Mlt::ClipInfo &clip, int track, int index) {
+            const int rank = selection.contains(QPoint(index, track)) ? 1 : 0;
+            auto &producer = *clip.producer;
+            const int lastFrame = marker.range ? marker.end - 1 : marker.start;
+            if (rank <= priority || lastFrame - clip.start >= clip.frame_count
+                || producer.get_int("set.test_image")
+                || (producer.property_exists("video_index") && producer.get_int("video_index") < 0))
+                return false;
+            ClipAnchor::Mapping mapping(producer);
+            const int first = clip.frame_in + marker.start - clip.start;
+            const int last = clip.frame_in + lastFrame - clip.start;
+            const auto start = mapping.sourceFrame(first);
+            const auto end = mapping.sourceFrame(last);
+            if (start && end) {
+                priority = rank;
+                chosen = producer.get_producer();
+                marker.sourceStart = *start;
+                marker.sourceEnd = *end;
+                marker.outputStart = first;
+                marker.outputEnd = last;
+            }
+            return false;
+        });
+        if (chosen) {
+            int occurrences = 0;
+            ClipAnchor::visitClips(*m_timeline->model(), {}, [&](Mlt::ClipInfo &clip, int, int) {
+                occurrences += clip.producer->get_producer() == chosen;
+                return occurrences > 1;
+            });
+            if (occurrences == 1) {
+                Mlt::Producer producer(chosen);
+                marker.clipId = ClipAnchor::ensureIdentity(producer);
+            }
+        }
+    }
+#endif
+    marker.clipBound = !marker.clipId.isEmpty();
+}
+
+void MarkersModel::refreshAnchors()
+{
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (!m_producer || !m_timeline || m_keys.isEmpty())
+        return;
+    const auto timeline = m_timeline->model();
+    if (timeline->tractor() != m_producer || timeline->isBulkUpdating())
+        return;
+
+    struct Pending {
+        int row;
+        Markers::Marker marker;
+        std::optional<int> start;
+        std::optional<int> end;
+        int startMatches = 0;
+        int endMatches = 0;
+        bool preferredStart = false;
+        bool preferredEnd = false;
+    };
+    QList<Pending> pending;
+    QMultiHash<QString, int> byClip;
+    for (int row = 0; row < m_keys.size(); ++row) {
+        const auto marker = getMarker(row);
+        if (marker.clipBound) {
+            byClip.insert(marker.clipId, pending.size());
+            pending.append(Pending{row, marker, {}, {}});
+        }
+    }
+    if (pending.isEmpty())
+        return;
+
+    ClipAnchor::visitClips(*m_timeline->model(), {}, [&](Mlt::ClipInfo &clip, int, int) {
+        const auto ids = ClipAnchor::identities(*clip.producer);
+        for (const auto &id : ids) {
+            const auto matches = byClip.values(id);
+            if (matches.isEmpty())
+                continue;
+            ClipAnchor::Mapping mapping(*clip.producer);
+            for (int i : matches) {
+                auto &item = pending[i];
+                const auto &marker = item.marker;
+                const auto start = mapping.outputFrame(marker.sourceStart, clip.frame_in,
+                                                       clip.frame_out, marker.outputStart);
+                if (start) {
+                    const bool preferred = *start == marker.outputStart;
+                    if (!item.preferredStart || preferred) {
+                        if (preferred && !item.preferredStart)
+                            item.startMatches = 0;
+                        item.start = clip.start + *start - clip.frame_in;
+                        ++item.startMatches;
+                        item.preferredStart = preferred;
+                    }
+                } else if (id == ids.first() && !item.start) {
+                    const auto first = mapping.sourceFrame(clip.frame_in);
+                    item.marker.start = clip.start;
+                    if (first && marker.sourceStart > *first)
+                        item.marker.start += clip.frame_count - 1;
+                }
+                if (marker.range) {
+                    const auto end = mapping.outputFrame(marker.sourceEnd, clip.frame_in,
+                                                         clip.frame_out, marker.outputEnd);
+                    if (end) {
+                        const bool preferred = *end == marker.outputEnd;
+                        if (!item.preferredEnd || preferred) {
+                            if (preferred && !item.preferredEnd)
+                                item.endMatches = 0;
+                            item.end = clip.start + *end - clip.frame_in + 1;
+                            ++item.endMatches;
+                            item.preferredEnd = preferred;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    });
+
+    bool changed = false;
+    for (auto &item : pending) {
+        auto &marker = item.marker;
+        marker.active = item.startMatches == 1
+                        && (!marker.range || (item.endMatches == 1 && *item.end > *item.start));
+        marker.start = qBound(0, item.start.value_or(marker.start), qMax(0, m_producer->get_length() - 1));
+        marker.end = marker.active && marker.range ? *item.end : marker.start;
+        QScopedPointer<Mlt::Properties> properties(getMarkerProperties(item.row));
+        Markers::Marker before;
+        propertiesToMarker(properties.get(), before, m_producer);
+        if (before.start != marker.start || before.end != marker.end || before.active != marker.active) {
+            markerToProperties(marker, properties.get(), m_producer);
+            emit dataChanged(index(item.row, 0), index(item.row, COLUMN_COUNT - 1),
+                             {Qt::DisplayRole, StartRole, EndRole, ActiveRole});
+            changed |= marker.end > marker.start || before.end > before.start;
+        }
+    }
+    if (changed)
+        emit rangesChanged();
+#endif
+}
+
+void MarkersModel::load(Mlt::Producer *producer, TimelineDock *timeline)
 {
     beginResetModel();
     m_producer = producer;
+    m_timeline = timeline;
     m_keys.clear();
     if (m_producer && m_producer->is_valid()) {
         Mlt::Properties *markerList = m_producer->get_props(kShotcutMarkersProperty);
@@ -125,6 +298,7 @@ void MarkersModel::load(Mlt::Producer *producer)
         delete markerList;
     }
     endResetModel();
+    refreshAnchors();
 }
 
 Markers::Marker MarkersModel::getMarker(int markerIndex)
@@ -136,6 +310,7 @@ Markers::Marker MarkersModel::getMarker(int markerIndex)
         delete markerProperties;
     } else {
         propertiesToMarker(markerProperties, retMarker, m_producer);
+        delete markerProperties;
     }
     return retMarker;
 }
@@ -240,7 +415,10 @@ void MarkersModel::append(const Markers::Marker &marker)
         LOG_ERROR() << "No producer";
         return;
     }
-    Markers::AppendCommand *command = new Markers::AppendCommand(*this, marker, markerCount());
+    auto anchored = marker;
+    anchored.clipBound = true;
+    bind(anchored);
+    Markers::AppendCommand *command = new Markers::AppendCommand(*this, anchored, markerCount());
     MAIN.undoStack()->push(command);
 }
 
@@ -286,8 +464,26 @@ void MarkersModel::update(int markerIndex, const Markers::Marker &marker)
     Markers::Marker oldMarker;
     propertiesToMarker(markerProperties, oldMarker, m_producer);
 
+    auto edited = marker;
+    if (edited.clipBound != oldMarker.clipBound
+        || (edited.clipBound && (edited.start != oldMarker.start || edited.end != oldMarker.end))) {
+        bind(edited);
+        if (marker.clipBound && !edited.clipBound) {
+            MAIN.showStatusMessage(tr("No suitable video clip covers this marker."));
+            edited = oldMarker;
+            edited.text = marker.text;
+            edited.color = marker.color;
+            edited.chapter = marker.chapter;
+            if (edited.text == oldMarker.text && edited.color == oldMarker.color
+                && edited.chapter == oldMarker.chapter) {
+                delete markerProperties;
+                emit dataChanged(index(markerIndex), index(markerIndex, COLUMN_COUNT - 1));
+                return;
+            }
+        }
+    }
     Markers::UpdateCommand *command
-        = new Markers::UpdateCommand(*this, marker, oldMarker, markerIndex);
+        = new Markers::UpdateCommand(*this, edited, oldMarker, markerIndex);
     MAIN.undoStack()->push(command);
     delete markerProperties;
 }
@@ -316,12 +512,12 @@ void MarkersModel::doUpdate(int markerIndex, const Markers::Marker &marker)
     emit dataChanged(startIndex,
                      endIndex,
                      QVector<int>()
-                         << Qt::DisplayRole << TextRole << StartRole << EndRole << ColorRole);
-    if ((markerBefore.end == markerBefore.start && marker.end > marker.start)
-        || (markerBefore.end != markerBefore.start && marker.end == marker.start)
-        || (markerBefore.text != marker.text)) {
+                         << Qt::DisplayRole << TextRole << StartRole << EndRole << ColorRole
+                         << ChapterRole << ClipBoundRole << ActiveRole);
+    if ((markerBefore.end > markerBefore.start || marker.end > marker.start)
+        && (markerBefore.start != marker.start || markerBefore.end != marker.end
+            || markerBefore.active != marker.active || markerBefore.text != marker.text))
         emit rangesChanged();
-    }
     emit modified();
 }
 
@@ -381,11 +577,11 @@ void MarkersModel::doShift(int shiftPosition, int shiftAmount)
             if (markerProperties && markerProperties->is_valid()) {
                 Markers::Marker marker;
                 propertiesToMarker(markerProperties.data(), marker, m_producer);
-                if (marker.start >= shiftPosition) {
+                if (!marker.clipBound && marker.start >= shiftPosition) {
                     marker.start += shiftAmount;
                     marker.end += shiftAmount;
                     markerToProperties(marker, markerProperties.data(), m_producer);
-                    int markerIndex = m_keys[i];
+                    int markerIndex = keyIndex(i);
                     if (minIndex == -1 || markerIndex < minIndex)
                         minIndex = markerIndex;
                     if (maxIndex == -1 || markerIndex > maxIndex)
@@ -426,9 +622,8 @@ void MarkersModel::move(int markerIndex, int start, int end)
     newMarker.start = start;
     newMarker.end = end;
 
-    Markers::UpdateCommand *command
-        = new Markers::UpdateCommand(*this, newMarker, oldMarker, markerIndex);
-    MAIN.undoStack()->push(command);
+    delete markerProperties;
+    update(markerIndex, newMarker);
 }
 
 /*!
@@ -449,9 +644,8 @@ void MarkersModel::setColor(int markerIndex, const QColor &color)
     Markers::Marker newMarker = oldMarker;
     newMarker.color = color;
 
-    Markers::UpdateCommand *command
-        = new Markers::UpdateCommand(*this, newMarker, oldMarker, markerIndex);
-    MAIN.undoStack()->push(command);
+    delete markerProperties;
+    update(markerIndex, newMarker);
 }
 
 /*!
@@ -672,7 +866,7 @@ QMap<int, QString> MarkersModel::ranges()
             if (marker && marker->is_valid()) {
                 Markers::Marker m;
                 propertiesToMarker(marker.get(), m, m_producer);
-                if (m.end > m.start) {
+                if (m.active && m.end > m.start) {
                     result[keyIndex(i)] = m.text;
                 }
             }
@@ -859,6 +1053,15 @@ QVariant MarkersModel::data(const QModelIndex &index, int role) const
     case EndRole:
         result = marker.end;
         break;
+    case ChapterRole:
+        result = marker.chapter;
+        break;
+    case ClipBoundRole:
+        result = marker.clipBound;
+        break;
+    case ActiveRole:
+        result = marker.active;
+        break;
     case ColorRole:
         result = marker.color;
         break;
@@ -913,5 +1116,8 @@ QHash<int, QByteArray> MarkersModel::roleNames() const
     roles[StartRole] = "start";
     roles[EndRole] = "end";
     roles[ColorRole] = "color";
+    roles[ChapterRole] = "chapter";
+    roles[ClipBoundRole] = "clipBound";
+    roles[ActiveRole] = "active";
     return roles;
 }

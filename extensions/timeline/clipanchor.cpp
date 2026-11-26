@@ -2,12 +2,15 @@
 // Copyright (C) 2026 NanoTank.
 #include "clipanchor.h"
 #include "mltcontroller.h"
+#include "models/multitrackmodel.h"
+#include <MltTractor.h>
 
 #include <MltChain.h>
 #include <cmath>
 #include <limits>
 
 namespace {
+constexpr auto ancestorsProperty = "shotcut:clipAnchorAncestors";
 constexpr auto identityProperty = "shotcut:clipAnchorId";
 
 std::optional<int> frameIndex(long double value)
@@ -16,6 +19,43 @@ std::optional<int> frameIndex(long double value)
         return {};
     return static_cast<int>(value);
 }
+}
+
+void ClipAnchor::visitClips(MultitrackModel &model, std::optional<int> position,
+                            const std::function<bool(Mlt::ClipInfo &, int, int)> &visit)
+{
+    const auto tractor = model.tractor();
+    if (!tractor)
+        return;
+    for (int track = 0; track < model.trackList().size(); ++track) {
+        const auto row = model.trackList().at(track);
+        if (row.type != VideoTrackType && row.type != PlaylistTrackType)
+            continue;
+        const std::unique_ptr<Mlt::Producer> producer(tractor->track(row.mlt_index));
+        if (!producer || !producer->is_valid())
+            continue;
+        Mlt::Playlist playlist(*producer);
+        const int first = position ? playlist.get_clip_index_at(*position) : 0;
+        const int end = position ? qMin(first + 1, playlist.count()) : playlist.count();
+        for (int index = qMax(0, first); index < end; ++index) {
+            if (playlist.is_blank(index) || model.isTransition(playlist, index))
+                continue;
+            const std::unique_ptr<Mlt::ClipInfo> clip(playlist.clip_info(index));
+            if (clip && (!position || (*position >= clip->start
+                                       && *position - clip->start < clip->frame_count))) {
+                if (visit(*clip, track, index))
+                    return;
+            }
+        }
+    }
+}
+
+QStringList ClipAnchor::identities(Mlt::Producer &producer)
+{
+    auto ids = QString::fromUtf8(producer.get(ancestorsProperty)).split(' ', Qt::SkipEmptyParts);
+    if (auto id = identity(producer); !id.isEmpty())
+        ids.prepend(id);
+    return ids;
 }
 
 QString ClipAnchor::identity(Mlt::Producer &producer)
@@ -35,6 +75,7 @@ QString ClipAnchor::ensureIdentity(Mlt::Producer &producer)
 
 void ClipAnchor::rekey(Mlt::Producer &producer, const QUuid &copy)
 {
+    producer.Mlt::Properties::clear(ancestorsProperty);
     const auto original = QUuid(identity(producer));
     if (!original.isNull())
         producer.set(identityProperty,
@@ -45,16 +86,20 @@ void ClipAnchor::rekey(Mlt::Producer &producer, const QUuid &copy)
 void ClipAnchor::splitIdentity(Mlt::Producer &left, int splitFrame)
 {
     const auto original = QUuid(identity(left));
-    if (!original.isNull())
+    if (!original.isNull()) {
+        left.set(ancestorsProperty, qUtf8Printable(identities(left).join(' ')));
         left.set(identityProperty, qUtf8Printable(QUuid::createUuidV5(
             original, QByteArray("split:") + QByteArray::number(splitFrame))
                                                      .toString(QUuid::WithoutBraces)));
+    }
 }
 
 void ClipAnchor::retainIdentity(Mlt::Producer &from, Mlt::Producer &to)
 {
     if (const auto id = identity(from); !id.isEmpty())
         to.set(identityProperty, qUtf8Printable(id));
+    if (const auto ancestors = from.get(ancestorsProperty))
+        to.set(ancestorsProperty, ancestors);
 }
 
 ClipAnchor::Mapping::Mapping(Mlt::Producer &producer)

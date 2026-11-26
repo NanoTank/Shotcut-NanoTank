@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,6 +21,8 @@
 #include <QWidget>
 
 class QLabel;
+class QCheckBox;
+class QComboBox;
 class QLineEdit;
 class QPushButton;
 class TimeSpinBox;
@@ -38,6 +40,9 @@ public:
     QColor getColor();
     int getStart();
     int getEnd();
+    bool clipBound() const;
+    bool chapter() const;
+    void setOptions(bool clipBound, bool chapter);
     void setValues(const QString &text, const QColor &color, int start, int end, int maxEnd);
 
 signals:
@@ -57,6 +62,8 @@ private:
     TimeSpinBox *m_startSpinner;
     TimeSpinBox *m_endSpinner;
     QLabel *m_durationLabel;
+    QComboBox *m_binding;
+    QCheckBox *m_chapter;
 };
 
 #endif // EDITMARKERWIDGET_H

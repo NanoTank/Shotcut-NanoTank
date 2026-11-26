@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,6 +35,9 @@ public:
     QColor getColor();
     int getStart();
     int getEnd();
+    bool clipBound() const;
+    bool chapter() const;
+    void setOptions(bool clipBound, bool chapter);
 
 private slots:
     void clicked(QAbstractButton *button);

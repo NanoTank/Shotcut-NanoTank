@@ -162,6 +162,10 @@ private:
     Mlt::Properties *m_presets;
     QScopedPointer<MeltJob> m_immediateJob;
     QString m_extension;
+    QString configuredContainer() const;
+    QString chapterContainer(const QString &target = {}) const;
+    void updateChapterOption();
+    QByteArray chapterMetadata(const QString &container, int first, int pastEnd) const;
     Mlt::Properties *m_profiles;
     PresetsProxyModel m_presetsModel;
     QStringList m_outputFilenames;
@@ -192,7 +196,8 @@ private:
                            const QString &target,
                            int realtime,
                            int pass = 0,
-                           const QThread::Priority priority = Settings.jobPriority());
+                           const QThread::Priority priority = Settings.jobPriority(),
+                           bool embedChapters = false);
     void runMelt(const QString &target, int realtime = -1);
     void enqueueAnalysis();
     void enqueueMelt(const QStringList &targets, int realtime);

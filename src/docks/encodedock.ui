@@ -190,6 +190,16 @@
               </property>
              </widget>
             </item>
+            <item row="6" column="1">
+             <widget class="QCheckBox" name="embedChaptersCheckBox">
+              <property name="text">
+               <string>Embed chapter markers</string>
+              </property>
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+             </widget>
+            </item>
             <item row="5" column="1">
              <layout class="QHBoxLayout" name="horizontalLayout_14">
               <item>

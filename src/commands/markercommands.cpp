@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Meltytech, LLC
+ * Copyright (c) 2021-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,7 +69,8 @@ UpdateCommand::UpdateCommand(MarkersModel &model,
     , m_oldMarker(oldMarker)
     , m_index(index)
 {
-    if (m_newMarker.text == m_oldMarker.text && m_newMarker.color == m_oldMarker.color) {
+    if (m_newMarker.text == m_oldMarker.text && m_newMarker.color == m_oldMarker.color
+        && m_newMarker.chapter == m_oldMarker.chapter && m_newMarker.clipBound == m_oldMarker.clipBound) {
         setText(QObject::tr("Move marker: %1").arg(m_oldMarker.text));
     } else {
         setText(QObject::tr("Edit marker: %1").arg(m_oldMarker.text));
@@ -92,8 +93,13 @@ bool UpdateCommand::mergeWith(const QUndoCommand *other)
     LOG_DEBUG() << "this index" << m_index << "that index" << that->m_index;
     if (that->id() != id() || that->m_index != m_index)
         return false;
+    if (m_newMarker.chapter != that->m_newMarker.chapter
+        || m_newMarker.clipBound != that->m_newMarker.clipBound
+        || m_newMarker.chapter != m_oldMarker.chapter || m_newMarker.clipBound != m_oldMarker.clipBound)
+        return false;
     bool merge = false;
-    if (that->m_newMarker.text == m_oldMarker.text && that->m_newMarker.color == m_oldMarker.color) {
+    if (that->m_newMarker.text == m_oldMarker.text && that->m_newMarker.color == m_oldMarker.color
+        && m_newMarker.chapter == m_oldMarker.chapter && m_newMarker.clipBound == m_oldMarker.clipBound) {
         // Only start/end change. Merge with previous move command.
         merge = true;
     } else if (that->m_newMarker.end == m_oldMarker.end

@@ -48,6 +48,8 @@ class TimelineDock : public QDockWidget
     Q_PROPERTY(bool isRecording READ isRecording NOTIFY isRecordingChanged)
     Q_PROPERTY(int loopStart READ loopStart NOTIFY loopChanged)
     Q_PROPERTY(int loopEnd READ loopEnd NOTIFY loopChanged)
+    Q_PROPERTY(int cameraFlashLastFrame READ cameraFlashLastFrame NOTIFY cameraFlashesChanged)
+    Q_PROPERTY(QVariantList cameraFlashes READ cameraFlashes NOTIFY cameraFlashesChanged)
 
 public:
     explicit TimelineDock(QWidget *parent = 0);
@@ -61,6 +63,10 @@ public:
     SubtitlesSelectionModel *subtitlesSelectionModel() { return &m_subtitlesSelectionModel; }
     int position() const { return m_position; }
     void setPosition(int position);
+    QVariantList cameraFlashes();
+    void refreshCameraFlashes();
+    int cameraFlashLastFrame();
+    Q_INVOKABLE QString cameraFlashAction(const QString &id, const QString &action, int frame = 0);
     Mlt::Producer producerForClip(int trackIndex, int clipIndex);
     int clipIndexAtPlayhead(int trackIndex = -1);
     int clipIndexAtPosition(int trackIndex, int position);
@@ -108,6 +114,7 @@ signals:
     void seeked(int position);
     void positionChanged(int position);
     void loopChanged();
+    void cameraFlashesChanged();
     void clipOpened(Mlt::Producer *producer);
     void dragging(const QPointF &pos, int duration);
     void dropped();

@@ -17,6 +17,10 @@
 
 #include "timelinedock.h"
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/camera-flash/cameraflashdialog.h"
+#endif
+
 #include "Logger.h"
 #include "abstractproducerwidget.h"
 #include "actions.h"
@@ -326,6 +330,22 @@ TimelineDock::TimelineDock(QWidget *parent)
     m_clipMenu->addAction(Actions["timelineRebuildAudioWaveformAction"]);
     m_clipMenu->addAction(Actions["timelinePropertiesAction"]);
     Actions.loadFromMenu(m_clipMenu);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    for (auto menu : {m_mainMenu, m_clipMenu}) {
+        menu->addSeparator();
+        auto insert = menu->addAction(tr("Insert Camera Flash…"), this,
+                                      [this] { CameraFlash::insert(*this); });
+        auto manage = menu->addAction(tr("Camera Flashes…"), this,
+                                      [this] { CameraFlash::manage(*this); });
+        insert->setObjectName("timelineInsertCameraFlash");
+        manage->setObjectName("timelineManageCameraFlashes");
+        connect(menu, &QMenu::aboutToShow, this, [this, insert, manage] {
+            insert->setEnabled(isMultitrackValid());
+            manage->setEnabled(isMultitrackValid());
+        });
+    }
+#endif
+
 
     QVBoxLayout *vboxLayout = new QVBoxLayout();
     vboxLayout->setSpacing(0);
@@ -443,6 +463,14 @@ TimelineDock::TimelineDock(QWidget *parent)
         }
     });
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    connect(&m_model, &MultitrackModel::created, this, &TimelineDock::refreshCameraFlashes);
+    connect(&m_model, &MultitrackModel::closed, this, &TimelineDock::cameraFlashesChanged);
+    connect(&m_model, &MultitrackModel::modelReset, this, &TimelineDock::refreshCameraFlashes);
+    connect(&m_model, &MultitrackModel::modified, this, &TimelineDock::refreshCameraFlashes);
+    connect(&m_model, &MultitrackModel::durationChanged, this, &TimelineDock::cameraFlashesChanged);
+    connect(&m_model, &MultitrackModel::bulkUpdateFinished, this, &TimelineDock::refreshCameraFlashes);
+#endif
     connect(&m_model, &MultitrackModel::created, this, [&]() {
         connect(&m_model, &MultitrackModel::modified, this, &TimelineDock::clearSelectionIfInvalid);
         connect(&m_model, &MultitrackModel::appended, this, &TimelineDock::selectClip);
@@ -1885,6 +1913,40 @@ void TimelineDock::getSelectionRange(int *start, int *end)
             }
         }
     }
+}
+
+int TimelineDock::cameraFlashLastFrame()
+{
+    return m_model.tractor() ? qMax(0, m_model.tractor()->get_length() - 1) : 0;
+}
+
+void TimelineDock::refreshCameraFlashes()
+{
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    CameraFlash::synchronize(m_model);
+    emit cameraFlashesChanged();
+#endif
+}
+
+QVariantList TimelineDock::cameraFlashes()
+{
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    return CameraFlash::timelineItems(*this);
+#else
+    return {};
+#endif
+}
+
+QString TimelineDock::cameraFlashAction(const QString &id, const QString &action, int frame)
+{
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    return CameraFlash::timelineAction(*this, id, action, frame);
+#else
+    Q_UNUSED(id)
+    Q_UNUSED(action)
+    Q_UNUSED(frame)
+    return {};
+#endif
 }
 
 void TimelineDock::setPosition(int position)
@@ -3721,6 +3783,7 @@ void TimelineDock::seekPrevMarker()
 
 void TimelineDock::onFilterModelChanged()
 {
+    refreshCameraFlashes();
     if (m_updateCommand) {
         m_updateCommand->setPosition(-1, -1, -1);
     }

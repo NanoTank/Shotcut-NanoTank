@@ -1,3 +1,76 @@
+# Foto-Blitz mit Positionsbindung manuell abgenommen
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat die abschließende manuelle Abnahme erfolgreich abgeschlossen
+und die lokale Übernahme nach `main` mit anschließendem Push freigegeben.
+
+Neue Blitze beziehen sich standardmäßig auf einen geeigneten Videoclip.
+Absolute Positionen bleiben wählbar und ältere Projekte werden als
+absolut geladen. Der gespeicherte Clipanker folgt dem Quellbild bei
+Timeline-Bearbeitungen. Die Timeline-Leiste kennzeichnet Bindung und
+inaktive Quellframes. Clip-ID und Quellframeabbildung liegen getrennt
+vom Foto-Blitz in `extensions/timeline/clipanchor`. [Architektur und Bedienung](extensions/docs/CAMERA-FLASH.md).
+
+SDK 11/11 und Paketprüfungen für Foto-Blitz, Bloom, Timeline-Leiste,
+Farbblende und numerische SpeedRamp bestanden. Geprüft sind Clip-/Spurwechsel,
+Ripple-Bearbeitung, echte Erweiterung nach Trim, Split, Clip-Kopie und
+Quellzeit-SpeedRamp. 27 Frames Clipverschiebung verschoben beide
+Shutters bei 25 fps und 48 kHz samplegleich um 51.840 Samples.
+
+AppImage `out/camera-flash-positionsbindung/Shotcut-NanoTank-943f57ab-wip-475edddc-x86_64.AppImage`.
+SHA-256 `0ce83383acd966e36da5e7f52b69b7b560c4d75d11421f4ee818ab59830034c0`.
+
+---
+
+# Foto-Blitz: Bloom und Timeline-Leiste
+
+Copyright (C) 2026 NanoTank.
+
+Die manuelle Abnahme des ersten AppImages führte zu zwei Nachbesserungen.
+Bloom extrahiert Highlights vor dem Clipping und mischt einen engen Kern
+und einen breiteren Lichtsaum nach der Belichtung ein. Der Standard bleibt
+25 %. Die globale Timeline-Leiste zeigt die Peak-Position und bei genügend
+Zoom die Dauer. Sie verwendet den vorhandenen Editor und dieselben
+Undo-Kommandos für Bild und Shutter. Der Feature-Branch ist die Basis der
+neuen lokalen Abnahme. [Bedienung und Prüfbericht](extensions/docs/CAMERA-FLASH.md).
+
+SDK 11/11, Foto-Blitz-Pakettest und Paket-Regressionen für Farbblende
+und numerische SpeedRamp bestanden. Alle fünf Bloom-Stufen
+sind im Export messbar und auf Vergleichsbildern sichtbar. Die
+Timeline-Prüfung deckte Zoom, Scrollen, Maus-Editor, Kontextmenü, Undo/Redo
+und erneutes Öffnen ab. Der Drag um drei Frames verschob den Shutter
+exakt um 5.760 Samples bei 48 kHz und 25 fps. 1080p-/2160p-Laufzeiten und
+Previewvergleich sind im Prüfbericht dokumentiert.
+
+AppImage `out/camera-flash-nachbesserung/Shotcut-NanoTank-943f57ab-wip-90ca1104-x86_64.AppImage`.
+SHA-256 `c2fe5abdca542ff22b35e4ccc80a6760e4b235d07493c78dd09fc8faadcc80d2`.
+
+---
+
+# Foto-Blitz zur lokalen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+Entwicklung auf `feature/camera-flash` ab `943f57ab`. Der native
+`nanotank_camera_flash`-Filter arbeitet auf der bereits zusammengesetzten
+Timeline und verwaltet Bild, Shutter und absolute Position als einen
+undo-fähigen Eintrag. Die PCM-Aufnahme ist bytegleich im Modul eingebettet.
+Die Zeitachse und die vorhandene Farbblende sowie SpeedRamp bleiben intakt.
+Reproduzierbarer Prüfablauf, Bedienung und Grenzen stehen unter
+[Foto-Blitz](extensions/docs/CAMERA-FLASH.md).
+
+SDK 11/11 bestanden. Der Pakettest prüfte alle Dauern und Kurven,
+Audio-Sync bei acht Frameraten, Komposition, Projektgrenzen, Dialoge,
+Undo/Redo, erneutes Öffnen und Export. Die bestehenden Paket-Regressionen
+für Farbblende und numerische SpeedRamp bestanden. 1080p und 2160p wurden im Kurzexport
+gemessen. Die visuelle und akustische Abnahme mit echtem Material steht aus.
+
+AppImage `out/camera-flash-abnahme/Shotcut-NanoTank-943f57ab-wip-cbd261d5-x86_64.AppImage`.
+SHA-256 `f8108024934f5848381bbb3b24ea5d8a03df96318ddb037a0a3308099b9910ca`.
+
+---
+
 # Quellzeitbasierte SpeedRamp mit automatischer Clipverkürzung
 
 Copyright (C) 2026 NanoTank.

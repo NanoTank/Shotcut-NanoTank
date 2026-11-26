@@ -4,14 +4,17 @@ enable_language(C)
 include(GNUInstallDirs)
 pkg_check_modules(MLT_EXT REQUIRED IMPORTED_TARGET mlt-framework-7>=7.36)
 add_library(shotcut_mlt_extensions MODULE mlt/factory.c mlt/speedzoom/transition_speedzoom.c mlt/speedzoom/warp_v2.c
-    mlt/transition_fade_through_white.c mlt/scrolltext/producer_scrolltext.cpp)
+    mlt/transition_fade_through_white.c mlt/scrolltext/producer_scrolltext.cpp
+    camera-flash/filter_camera_flash.c)
 set_target_properties(shotcut_mlt_extensions PROPERTIES OUTPUT_NAME mltnanotank
     INSTALL_RPATH "$ORIGIN/.." C_STANDARD 11)
 target_link_libraries(shotcut_mlt_extensions PRIVATE PkgConfig::MLT_EXT Qt6::Widgets m)
 target_compile_options(shotcut_mlt_extensions PRIVATE -Wall -Wextra -Werror)
 install(TARGETS shotcut_mlt_extensions LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/mlt-7)
 add_library(shotcut_extensions STATIC transitions/videotransition.cpp)
-target_sources(shotcut PRIVATE scrolltext/scrolltextproducerwidget.cpp
+target_sources(shotcut PRIVATE timeline/clipanchor.cpp timeline/clipanchor.h
+    camera-flash/cameraflashdialog.cpp camera-flash/cameraflashdialog.h
+    scrolltext/scrolltextproducerwidget.cpp
     scrolltext/scrolltextproducerwidget.h)
 target_include_directories(shotcut_extensions PUBLIC "${PROJECT_SOURCE_DIR}")
 target_link_libraries(shotcut_extensions PUBLIC Qt6::Widgets PkgConfig::mlt++)
@@ -28,7 +31,7 @@ target_sources(shotcut PRIVATE rife/rifedialog.cpp rife/rifedialog.h rife/rife.q
 option(SHOTCUT_EXTENSIONS_TESTS "Build and run native extension integration tests" OFF)
 if(SHOTCUT_EXTENSIONS_TESTS)
     target_sources(shotcut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_selftest.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cleanup_media_selftest.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/framerepair_gui_selftest.cpp" tests/forward_speed_selftest.cpp)
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/framerepair_gui_selftest.cpp" tests/forward_speed_selftest.cpp tests/camera_flash_selftest.cpp)
     target_compile_definitions(shotcut PRIVATE NANOTANK_INTEGRATION_SELFTEST)
     target_sources(shotcut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/rife_selftest.cpp")
     target_compile_definitions(shotcut PRIVATE RIFE_ENABLE_SELFTEST)

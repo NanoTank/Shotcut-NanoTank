@@ -658,6 +658,13 @@ void MainWindow::setupAndConnectDocks()
             SIGNAL(filterChanged(Mlt::Service *)),
             m_timelineDock->model(),
             SLOT(onFilterChanged(Mlt::Service *)));
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    connect(m_filterController, &FilterController::filterChanged, m_timelineDock,
+            [this](Mlt::Service *filter) {
+        if (filter && !qstrcmp(filter->get("mlt_service"), "timeremap"))
+            m_timelineDock->refreshCameraFlashes();
+    });
+#endif
     connect(m_filterController->attachedModel(),
             SIGNAL(changed()),
             m_timelineDock,

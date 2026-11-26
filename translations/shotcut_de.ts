@@ -11805,6 +11805,14 @@ Entfernen Sie den Untertitelfilter, bevor Sie diese Spur entfernen.</translation
 <context>
     <name>TimelineDock</name>
     <message>
+        <source>Insert Camera Flash…</source>
+        <translation>Foto-Blitz einfügen…</translation>
+    </message>
+    <message>
+        <source>Camera Flashes…</source>
+        <translation>Foto-Blitze…</translation>
+    </message>
+    <message>
         <location filename="../src/docks/timelinedock.cpp" line="232"/>
         <location filename="../src/docks/timelinedock.cpp" line="243"/>
         <location filename="../src/docks/timelinedock.cpp.orig" line="232"/>
@@ -24188,6 +24196,238 @@ Click to select, drag to change position</source>
     <message>
         <source>Apply Keyframe</source>
         <translation>Keyframe übernehmen</translation>
+    </message>
+</context>
+<context>
+    <name>CameraFlash</name>
+    <message>
+        <source>Position Binding</source>
+        <translation>Positionsbindung</translation>
+    </message>
+    <message>
+        <source>Anchor to Clip</source>
+        <translation>An Clip verankern</translation>
+    </message>
+    <message>
+        <source>Absolute Timeline Position</source>
+        <translation>Absolute Timeline-Position</translation>
+    </message>
+    <message>
+        <source>Anchor Clip</source>
+        <translation>Bezugsclip</translation>
+    </message>
+    <message>
+        <source>Video clip</source>
+        <translation>Videoclip</translation>
+    </message>
+    <message>
+        <source>Anchored to %1 · Source frame %2</source>
+        <translation>An %1 verankert · Quellframe %2</translation>
+    </message>
+    <message>
+        <source>Inactive · Source frame unavailable</source>
+        <translation>Deaktiviert · Quellframe nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Select a frame with an eligible video clip or use an absolute position.</source>
+        <translation>Wähle einen Frame mit geeignetem Videoclip oder eine absolute Position.</translation>
+    </message>
+    <message>
+        <source>The flash stayed anchored. The destination has no eligible video clip.</source>
+        <translation>Der Blitz bleibt verankert. Am Ziel befindet sich kein geeigneter Videoclip.</translation>
+    </message>
+    <message>
+        <source>Move Camera Flash</source>
+        <translation>Foto-Blitz verschieben</translation>
+    </message>
+    <message>
+        <source>Frame %1 — %2
+%3 frames · %4% · Shutter %5</source>
+        <translation>Frame %1 — %2
+%3 Frames · %4 % · Shutter %5</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>an</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>aus</translation>
+    </message>
+    <message>
+        <source>Paste Camera Flash</source>
+        <translation>Foto-Blitz einsetzen</translation>
+    </message>
+    <message>
+        <source>Paste…</source>
+        <translation>Einfügen…</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Peak frame</source>
+        <translation>Frame des Blitzmaximums</translation>
+    </message>
+    <message>
+        <source>The Camera Flash service is unavailable.</source>
+        <translation>Der Foto-Blitz-Dienst ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Save…</source>
+        <translation>Speichern…</translation>
+    </message>
+    <message>
+        <source>Delete Preset</source>
+        <translation>Vorgabe löschen</translation>
+    </message>
+    <message>
+        <source>Preset</source>
+        <translation>Vorgabe</translation>
+    </message>
+    <message>
+        <source>Realistic Overexposure</source>
+        <translation>Realistische Überbelichtung</translation>
+    </message>
+    <message>
+        <source>White Flash</source>
+        <translation>Weißblitz</translation>
+    </message>
+    <message>
+        <source>Flash mode</source>
+        <translation>Blitzmodus</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>Dauer</translation>
+    </message>
+    <message>
+        <source> frames</source>
+        <translation> Frames</translation>
+    </message>
+    <message>
+        <source>Intensity</source>
+        <translation>Blitzintensität</translation>
+    </message>
+    <message>
+        <source>Asymmetric</source>
+        <translation>Asymmetrisch</translation>
+    </message>
+    <message>
+        <source>Symmetric</source>
+        <translation>Symmetrisch</translation>
+    </message>
+    <message>
+        <source>Flash curve</source>
+        <translation>Blitzverlauf</translation>
+    </message>
+    <message>
+        <source>Bloom</source>
+        <translation>Bloom</translation>
+    </message>
+    <message>
+        <source>Bloom intensity</source>
+        <translation>Bloom-Intensität</translation>
+    </message>
+    <message>
+        <source>Camera shutter</source>
+        <translation>Kamera-Shutter</translation>
+    </message>
+    <message>
+        <source>Shutter volume</source>
+        <translation>Shutter-Lautstärke</translation>
+    </message>
+    <message>
+        <source>Shutter offset</source>
+        <translation>Shutter-Zeitversatz</translation>
+    </message>
+    <message>
+        <source>Choose a preset</source>
+        <translation>Vorgabe auswählen</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>Natürlich</translation>
+    </message>
+    <message>
+        <source>Transition</source>
+        <translation>Transition</translation>
+    </message>
+    <message>
+        <source>Cinematic</source>
+        <translation>Cinematic</translation>
+    </message>
+    <message>
+        <source>Save Preset</source>
+        <translation>Vorgabe speichern</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>Overwrite this preset?</source>
+        <translation>Diese Vorgabe überschreiben?</translation>
+    </message>
+    <message>
+        <source>The preset could not be saved.</source>
+        <translation>Die Vorgabe konnte nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Delete this preset?</source>
+        <translation>Diese Vorgabe löschen?</translation>
+    </message>
+    <message>
+        <source>Apply and Preview</source>
+        <translation>Anwenden und wiedergeben</translation>
+    </message>
+    <message>
+        <source>Insert Camera Flash</source>
+        <translation>Foto-Blitz einfügen</translation>
+    </message>
+    <message>
+        <source>Camera Flashes</source>
+        <translation>Foto-Blitze</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Bearbeiten…</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>Duplizieren…</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Vorschau</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>Frame %1 — %2</source>
+        <translation>Frame %1 — %2</translation>
+    </message>
+    <message>
+        <source>Edit Camera Flash</source>
+        <translation>Foto-Blitz bearbeiten</translation>
+    </message>
+    <message>
+        <source>Duplicate Camera Flash</source>
+        <translation>Foto-Blitz duplizieren</translation>
+    </message>
+    <message>
+        <source>Delete Camera Flash</source>
+        <translation>Foto-Blitz löschen</translation>
+    </message>
+</context>
+<context>
+    <name>CameraFlashBar</name>
+    <message>
+        <source>%1 camera flashes</source>
+        <translation>%1 Foto-Blitze</translation>
     </message>
 </context>
 </TS>

@@ -22,6 +22,8 @@
 #include "dialogs/longuitask.h"
 #ifdef SHOTCUT_OWN_EXTENSIONS
 #include "extensions/transitions/videotransition.h"
+#include "extensions/camera-flash/cameraflashdialog.h"
+#include "extensions/timeline/clipanchor.h"
 #endif
 #include "mainwindow.h"
 #include "mltcontroller.h"
@@ -182,11 +184,17 @@ void AppendCommand::redo()
                 ProxyManager::generateIfNotExists(clip);
             clip.set_in_and_out(info->frame_in, info->frame_out);
             MLT.setUuid(clip.parent(), m_uuids[i]);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+            ClipAnchor::rekey(clip, m_uuids[i]);
+#endif
             bool lastClip = i == (count - 1);
             m_model.appendClip(m_trackIndex, clip, false, lastClip);
         }
     } else {
         MLT.setUuid(*producer, m_uuids[0]);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+        ClipAnchor::rekey(*producer, m_uuids[0]);
+#endif
         if (!m_skipProxy)
             ProxyManager::generateIfNotExists(*producer);
         m_model.appendClip(m_trackIndex, *producer, m_seek);
@@ -287,6 +295,9 @@ void InsertCommand::redo()
             ProxyManager::generateIfNotExists(clip);
             clip.set_in_and_out(info->frame_in, info->frame_out);
             MLT.setUuid(clip.parent(), m_uuids[i]);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+            ClipAnchor::rekey(clip, m_uuids[i]);
+#endif
             bool lastClip = i == 0;
             m_model.insertClip(m_trackIndex, clip, m_position, m_rippleAllTracks, false, lastClip);
             shift += info->frame_count;
@@ -294,6 +305,9 @@ void InsertCommand::redo()
     } else {
         shift = clip.get_playtime();
         MLT.setUuid(clip, m_uuids[0]);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+        ClipAnchor::rekey(clip, m_uuids[0]);
+#endif
         ProxyManager::generateIfNotExists(clip);
         m_model.insertClip(m_trackIndex, clip, m_position, m_rippleAllTracks, m_seek);
     }
@@ -420,12 +434,18 @@ void OverwriteCommand::redo()
             ProxyManager::generateIfNotExists(clip);
             clip.set_in_and_out(info->frame_in, info->frame_out);
             MLT.setUuid(clip.parent(), m_uuids[i]);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+            ClipAnchor::rekey(clip, m_uuids[i]);
+#endif
             bool lastClip = i == (n - 1);
             m_model.overwrite(m_trackIndex, clip, position, false, lastClip);
             position += info->frame_count;
         }
     } else {
         MLT.setUuid(clip, m_uuids[0]);
+#ifdef SHOTCUT_OWN_EXTENSIONS
+        ClipAnchor::rekey(clip, m_uuids[0]);
+#endif
         ProxyManager::generateIfNotExists(clip);
         m_model.overwrite(m_trackIndex, clip, m_position, m_seek);
     }
@@ -2577,6 +2597,16 @@ void UpdateCommand::redo()
     if (!m_isFirstRedo)
         m_undoHelper.recordBeforeState(m_rippleAllTracks ? QSet<int>() : QSet<int>{m_trackIndex});
     Mlt::Producer clip(MLT.profile(), "xml-string", m_xmlAfter.toUtf8().constData());
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (auto old = m_timeline.model()->getClipInfo(m_trackIndex, m_clipIndex)) {
+        if (old->producer && clip.is_valid()
+            && Util::GetFilenameFromProducer(old->producer, false)
+                   == Util::GetFilenameFromProducer(&clip, false)) {
+            ClipAnchor::retainIdentity(*old->producer, clip);
+            CameraFlash::retainAnchors(*old->producer, clip);
+        }
+    }
+#endif
     if (m_ripple) {
         m_timeline.model()->removeClip(m_trackIndex, m_clipIndex, m_rippleAllTracks);
         m_timeline.model()->insertClip(m_trackIndex, clip, m_position, m_rippleAllTracks, false);

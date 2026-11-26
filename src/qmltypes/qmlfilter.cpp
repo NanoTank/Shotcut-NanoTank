@@ -160,7 +160,7 @@ QmlFilter::QmlFilter(Mlt::Service &mltService, const QmlMetadata *metadata, QObj
     , m_metadata(metadata)
     , m_service(mltService)
     , m_producer(mlt_producer(nullptr))
-    , m_path(m_metadata->path().absolutePath().append('/'))
+    , m_path(m_metadata ? m_metadata->path().absolutePath().append('/') : QString())
     , m_isNew(false)
     , m_changeInProgress(false)
 {
@@ -1455,7 +1455,7 @@ void QmlFilter::preset(const QString &name)
             QChar decimalPoint = MLT.decimalPoint();
             for (int i = 0; i < properties->count(); i++) {
                 QString name(properties->get_name(i));
-                if (m_metadata->mlt_service() == "dynamictext" && name == "argument")
+                if (m_metadata && m_metadata->mlt_service() == "dynamictext" && name == "argument")
                     continue;
                 // Convert numeric strings to the current MLT numeric locale.
                 QString value = QString::fromUtf8(properties->get(i));
@@ -1474,6 +1474,8 @@ void QmlFilter::preset(const QString &name)
 
 QString QmlFilter::objectNameOrService()
 {
+    if (!m_metadata)
+        return QString::fromUtf8(m_service.get("mlt_service"));
     return m_metadata->objectName().isEmpty() ? m_metadata->mlt_service()
                                               : m_metadata->objectName();
 }

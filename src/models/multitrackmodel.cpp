@@ -17,6 +17,11 @@
 
 #include "multitrackmodel.h"
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
+#include "extensions/camera-flash/cameraflashdialog.h"
+#include "extensions/timeline/clipanchor.h"
+#endif
+
 #include "Logger.h"
 #include "audiolevelstask.h"
 #include "controllers/filtercontroller.h"
@@ -2011,6 +2016,10 @@ void MultitrackModel::splitClip(int trackIndex, int clipIndex, int position)
                                    "xml-string",
                                    MLT.XML(info->producer).toUtf8().constData());
             MLT.setUuid(producer, QUuid::createUuid());
+#ifdef SHOTCUT_OWN_EXTENSIONS
+            CameraFlash::splitAnchors(*info->producer, producer, in + duration);
+            ClipAnchor::splitIdentity(producer, in + duration);
+#endif
 
             // Connect a transition on the left to the new producer.
             if (isTransition(playlist, clipIndex - 1) && !playlist.is_blank(clipIndex)) {

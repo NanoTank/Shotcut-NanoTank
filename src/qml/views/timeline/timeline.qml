@@ -569,7 +569,7 @@ Rectangle {
 
                     contentX: tracksFlickable.contentX
                     width: root.width - headerWidth
-                    height: ruler.height + subtitleBar.height
+                    height: ruler.height + flashBar.height + subtitleBar.height
                     interactive: false
                     // workaround to fix https://github.com/mltframework/shotcut/issues/777
                     onContentXChanged: {
@@ -590,9 +590,26 @@ Rectangle {
                         }
                     }
 
+                    CameraFlashBar {
+                        id: flashBar
+                        anchors.top: ruler.bottom
+                        x: rulerFlickable.contentX
+                        width: tracksFlickable.width
+                        flashes: timeline.cameraFlashes
+                        timeScale: multitrack.scaleFactor
+                        scrollX: tracksFlickable.contentX
+                        accent: application.playheadColor
+                        projectEnd: timeline.cameraFlashLastFrame
+                        onFlashAction: (flashId, action, frame) => {
+                            const updatedId = timeline.cameraFlashAction(flashId, action, frame);
+                            if (action === "move" && updatedId)
+                                flashBar.selectedId = updatedId;
+                        }
+                    }
+
                     SubtitleBar {
                         id: subtitleBar
-                        anchors.top: ruler.bottom
+                        anchors.top: flashBar.bottom
                         height: subtitlesModel.trackCount > 0 ? 24 : 0
                         timeScale: multitrack.scaleFactor
                     }
@@ -600,6 +617,7 @@ Rectangle {
 
                 Flickable {
                     id: tracksFlickable
+                    objectName: "timelineTracksFlickable"
 
                     y: rulerFlickable.height
                     width: root.width - headerWidth - 16

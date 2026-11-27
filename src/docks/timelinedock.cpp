@@ -48,10 +48,7 @@
 #include "widgets/colorproducerwidget.h"
 #include "widgets/countproducerwidget.h"
 #include "widgets/docktoolbar.h"
-#include "multiaudio.h"
 #include "multiaudioimport.h"
-#include <QComboBox>
-#include <QLabel>
 #include "widgets/glaxnimateproducerwidget.h"
 #include "widgets/noisewidget.h"
 #include "widgets/textproducerwidget.h"
@@ -422,22 +419,7 @@ TimelineDock::TimelineDock(QWidget *parent)
     toolbar->addAction(Actions["timelineZoomFitAction"]);
     toolbar->addSeparator();
     toolbar->addAction(Actions["timelineRecordAudioAction"]);
-    auto audioPreviewPanel = new QWidget;
-    auto audioPreviewLayout = new QHBoxLayout(audioPreviewPanel);
-    audioPreviewLayout->setContentsMargins(4, 0, 4, 0);
-    auto audioPreview = new QComboBox(audioPreviewPanel);
-    audioPreview->setObjectName("multiAudioPreview");
-    auto audioPreviewLabel = new QLabel(tr("Audio preview"), audioPreviewPanel);
-    audioPreviewLabel->setBuddy(audioPreview);
-    audioPreviewLayout->addWidget(audioPreviewLabel);
-    audioPreviewLayout->addWidget(audioPreview);
-    auto audioPreviewStatus = new QLabel(audioPreviewPanel);
-    audioPreviewStatus->setObjectName("multiAudioPreviewStatus");
-    audioPreviewStatus->setWordWrap(true);
-    audioPreviewLayout->addWidget(audioPreviewStatus, 1);
-    MultiAudio::setupPreview(m_model, audioPreview, audioPreviewPanel, audioPreviewStatus);
     vboxLayout->setMenuBar(toolbar);
-    vboxLayout->addWidget(audioPreviewPanel);
 
     qmlRegisterType<MultitrackModel>("Shotcut.Models", 1, 0, "MultitrackModel");
     qmlRegisterType<MarkersModel>("Shotcut.Models", 1, 0, "MarkersModel");

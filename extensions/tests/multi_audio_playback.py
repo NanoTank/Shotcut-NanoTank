@@ -13,7 +13,7 @@ TONES = (440, 1451, 947, 1213, 1531, 1877)
 
 
 def exercise(args, count):
-    workspace = Workspace("multi-audio-playback", f"{'baseline' if args.baseline else 'review'}-{count}",
+    workspace = Workspace("multi-audio-playback", f"normal-mix-{count}",
                           manual=args.keep_for_review)
     work = workspace.path
     movie = work / "voices.mkv"
@@ -33,6 +33,8 @@ def exercise(args, count):
                    f"-disposition:a:{i}", "default" if i == 0 else "0"]
     workspace.run([*source, movie], check=True, timeout=30)
 
+    workspace.run([*ffmpeg, "-f", "lavfi", "-i", "sine=frequency=2003:sample_rate=48000:duration=35",
+                   "-c:a", "pcm_s16le", work / "music.wav"], check=True, timeout=30)
     data = work / "appdata"
     data.mkdir()
     (data / "shotcut.ini").write_text(
@@ -42,15 +44,13 @@ def exercise(args, count):
                SHOTCUT_NANOTANK_APPDATA=str(data), NANOTANK_INTEGRATION_WORK=str(work),
                NANOTANK_INTEGRATION_SELFTEST="1", NANOTANK_MULTI_AUDIO_PLAYBACK_SELFTEST="1",
                NANOTANK_MULTI_AUDIO_STREAMS=str(count))
-    if args.baseline:
-        env["NANOTANK_MULTI_AUDIO_BASELINE"] = "1"
     launcher = args.appdir.resolve() / "AppRun" if args.appdir else ROOT / "extensions/build/run-local.sh"
     with (work / "application.log").open("wb") as log:
         workspace.run([launcher], env=env, stdout=log, stderr=log, check=True, timeout=65)
     report_path = work / "playback-report.json"
     report = json.loads(report_path.read_text())
-    assert report["progress_while_choosing"] == args.baseline
-    assert len(report["outputs"]) == len(report["normal_mix_solos"]) == count
+    assert not report["progress_while_choosing"]
+    assert len(report["normal_mix_solos"]) == count
     report["platform"] = env["QT_QPA_PLATFORM"]
     report_path.write_text(json.dumps(report, indent=2))
     workspace.success()
@@ -61,7 +61,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--appdir", type=Path)
     parser.add_argument("--shotcut-export", type=Path, help="Reuse the distinct tracks of the five-stream acceptance export")
-    parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--keep-for-review", action="store_true")
     parser.add_argument("--streams", type=int, choices=(2, 3, 6), nargs="+", default=(2, 3, 6))

@@ -2184,36 +2184,16 @@ oder lassen Sie ihn leer, um die Zwischenablage zu verwenden:</translation>
 <context>
     <name>EncodeDock</name>
     <message>
-        <source>Audio Output Tracks</source>
-        <translation>Audio-Ausgabespuren</translation>
-    </message>
-    <message>
-        <source>Edit Audio Track…</source>
-        <translation>Audiotrack bearbeiten…</translation>
-    </message>
-    <message>
-        <source>Remove Audio Track</source>
-        <translation>Audiotrack entfernen</translation>
-    </message>
-    <message>
-        <source>+ Add Audio Track</source>
-        <translation>+ Audiotrack hinzufügen</translation>
+        <source>Select at least one timeline track for %1.</source>
+        <translation>Wählen Sie mindestens eine Timeline-Spur für %1 aus.</translation>
     </message>
     <message>
         <source>Could not prepare audio output tracks.</source>
         <translation>Die Audio-Ausgabespuren konnten nicht vorbereitet werden.</translation>
     </message>
     <message>
-        <source>No audible timeline tracks selected for %1.</source>
-        <translation>Für %1 sind keine hörbaren Timeline-Spuren ausgewählt.</translation>
-    </message>
-    <message>
         <source>Custom audio output tracks require a Matroska, MP4, or MOV container.</source>
         <translation>Individuelle Audio-Ausgabespuren benötigen einen Matroska-, MP4- oder MOV-Container.</translation>
-    </message>
-    <message>
-        <source>Select at least one audible timeline track for %1.</source>
-        <translation>Wählen Sie mindestens eine hörbare Timeline-Spur für %1 aus.</translation>
     </message>
     <message>
         <source>Turn off dual-pass encoding to export custom audio output tracks.</source>
@@ -11933,10 +11913,6 @@ Entfernen Sie den Untertitelfilter, bevor Sie diese Spur entfernen.</translation
 </context>
 <context>
     <name>TimelineDock</name>
-    <message>
-        <source>Audio preview</source>
-        <translation>Audio-Vorschau</translation>
-    </message>
     <message>
         <source>Insert Camera Flash…</source>
         <translation>Foto-Blitz einfügen…</translation>
@@ -24566,8 +24542,40 @@ Click to select, drag to change position</source>
 <context>
     <name>MultiAudio</name>
     <message>
-        <source>All timeline tracks in this mix are muted or missing. Choose the normal mix to hear other unmuted tracks.</source>
-        <translation>Alle Timeline-Spuren in diesem Mix sind stummgeschaltet oder fehlen. Wählen Sie den normalen Mix, um andere hörbare Spuren abzuspielen.</translation>
+        <source>Audio Output Tracks</source>
+        <translation>Audio-Ausgabespuren</translation>
+    </message>
+    <message>
+        <source>+ Add Audio Track</source>
+        <translation>+ Audiotrack hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove Audio Track</source>
+        <translation>Audiotrack entfernen</translation>
+    </message>
+    <message>
+        <source>%1 (Default)</source>
+        <translation>%1 (Standardtonspur)</translation>
+    </message>
+    <message>
+        <source>%1 + %2 more</source>
+        <translation>%1 + %2 weitere</translation>
+    </message>
+    <message>
+        <source>Normal timeline mix</source>
+        <translation>Normaler Timeline-Mix</translation>
+    </message>
+    <message>
+        <source>No timeline tracks assigned</source>
+        <translation>Keine Timeline-Spuren zugeordnet</translation>
+    </message>
+    <message>
+        <source>Assign a timeline track to %1.</source>
+        <translation>Ordnen Sie %1 eine Timeline-Spur zu.</translation>
+    </message>
+    <message>
+        <source>Not assigned for export: %1</source>
+        <translation>Ohne Exportzuordnung: %1</translation>
     </message>
     <message>
         <source>Edit audio output tracks</source>
@@ -24594,10 +24602,6 @@ Click to select, drag to change position</source>
         <translation>Auslösegeräusche der Foto-Blitze einbeziehen</translation>
     </message>
     <message>
-        <source>Follow the normal timeline mix</source>
-        <translation>Normalen Timeline-Mix übernehmen</translation>
-    </message>
-    <message>
         <source>Select all</source>
         <translation>Alle auswählen</translation>
     </message>
@@ -24608,14 +24612,6 @@ Click to select, drag to change position</source>
     <message>
         <source>%1 (muted)</source>
         <translation>%1 (stummgeschaltet)</translation>
-    </message>
-    <message>
-        <source>All tracks (normal mix)</source>
-        <translation>Alle Spuren (normaler Mix)</translation>
-    </message>
-    <message>
-        <source>Audio preview</source>
-        <translation>Audio-Vorschau</translation>
     </message>
 </context>
 <context>

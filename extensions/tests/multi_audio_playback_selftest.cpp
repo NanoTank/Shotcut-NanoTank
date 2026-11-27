@@ -2,6 +2,8 @@
 // Copyright (C) 2026 NanoTank.
 #include "docks/timelinedock.h"
 #include "mainwindow.h"
+#include "multiaudio.h"
+#include <MltChain.h>
 #include "mltcontroller.h"
 #include "sharedframe.h"
 #include "videowidget.h"
@@ -16,7 +18,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QMimeData>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -49,7 +50,7 @@ void key(QWidget *widget, int code)
     QApplication::sendEvent(widget, &up);
 }
 
-constexpr int tones[] = {440, 1451, 947, 1213, 1531, 1877};
+constexpr int tones[] = {440, 1451, 947, 1213, 1531, 1877, 2003};
 }
 
 void multiAudioPlaybackSelfTest(MainWindow *window)
@@ -57,14 +58,12 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
     QTimer::singleShot(600, window, [window] {
         try {
             const auto work = qEnvironmentVariable("NANOTANK_INTEGRATION_WORK");
-            const bool baseline = qEnvironmentVariableIsSet("NANOTANK_MULTI_AUDIO_BASELINE");
             const int count = qEnvironmentVariableIntValue("NANOTANK_MULTI_AUDIO_STREAMS");
             require(count == 2 || count == 3 || count == 6, "fixture stream count");
             auto dock = window->timelineDock();
             auto model = dock->model();
-            auto preview = dock->findChild<QComboBox *>("multiAudioPreview");
             auto view = dock->findChild<QQuickWidget *>();
-            require(preview && view, "timeline QuickWidget and preview control");
+            require(view && !dock->findChild<QWidget *>("multiAudioPreview"), "original timeline layout");
             window->resize(1000, 740);
             dock->show();
             dock->raise();
@@ -108,8 +107,6 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
                 sawProgress |= progress && progress->windowModality() == Qt::ApplicationModal;
                 if (time.elapsed() < 2700)
                     return;
-                if (baseline && progress)
-                    progress->cancel();
                 auto mode = dialog->findChild<QComboBox *>("multiAudioImportMode");
                 if (QApplication::activeModalWidget() == dialog) {
                     key(mode, Qt::Key_Down);
@@ -119,7 +116,7 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
                         picked = true;
                         importing.quit();
                     }
-                } else if (!baseline && progress) {
+                } else if (progress) {
                     dialog->reject();
                     importing.quit();
                 }
@@ -128,12 +125,9 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
             QTimer::singleShot(10000, &importing, &QEventLoop::quit);
             importing.exec();
             look.stop();
-            require(picked && sawProgress == baseline, "import dialog independent of progress modality");
+            require(picked && !sawProgress, "import dialog independent of progress modality");
             wait(350);
             require(model->rowCount() == count + 1, "separate import onto empty timeline");
-            require(preview->currentIndex() == 1, "source default preview");
-            if (!baseline)
-                require(preview->visibleRegion().isEmpty() == false, "preview selector visible in narrow window");
             for (int row = 1; row <= count; ++row) {
                 const auto clip = model->getClipInfo(row, 0);
                 require(clip && clip->producer->get_int("audio_index") == row
@@ -162,7 +156,8 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
             QList<float> pcm;
             int sampleRate = 0;
             int frames = 0;
-            const auto capture = QObject::connect(player, &Mlt::VideoWidget::frameDisplayed, window,
+            QObject captureScope;
+            const auto capture = QObject::connect(player, &Mlt::VideoWidget::frameDisplayed, &captureScope,
                 [&](const SharedFrame &frame) {
                     if (MLT.isPaused() || !frame.is_valid() || frame.get_audio_samples() <= 0
                         || frame.get_audio_channels() <= 0)
@@ -176,15 +171,8 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
                         pcm.append(data[i * channels]);
                     ++frames;
                 });
-            const auto select = [&](int value) {
-                // Keyboard activation goes through the actual combo, including its activated signal.
-                const int change = value - preview->currentIndex();
-                for (int i = 0; i < qAbs(change); ++i)
-                    key(preview, change < 0 ? Qt::Key_Up : Qt::Key_Down);
-                require(preview->currentIndex() == value, "keyboard switches preview");
-            };
             const auto measure = [&] {
-                wait(1050); // allow SDL's queued frames from the previous mix to drain
+                wait(420); // allow SDL's in-flight device period to drain
                 pcm.clear();
                 frames = 0;
                 wait(340);
@@ -220,43 +208,17 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
             require(playingTimeline, "player shows the imported Project timeline");
             MLT.play();
             QJsonObject report{{"progress_while_choosing", sawProgress}};
-            verify(measure(), 0);
+            report["initial_mix"] = measure();
+            verify(report["initial_mix"].toArray(), -1);
             dock->toggleTrackMute(1);
-            report["muted_default"] = measure();
-            qInfo() << "Selected preview with its only track muted" << report["muted_default"]
-                    << model->index(1, 0).data(MultitrackModel::IsMuteRole);
-            verify(report["muted_default"].toArray(), -2);
-            if (!baseline) {
-                auto status = dock->findChild<QLabel *>("multiAudioPreviewStatus");
-                require(status && status->isVisible() && status->text().contains("normal mix"),
-                        "explain why selected mix is silent while another track is unmuted");
-            }
-            select(0);
-            auto unmuted = measure();
-            require(unmuted[0].toDouble() < .02, "manual mute in normal mix");
+            report["muted_first"] = measure();
+            auto unmuted = report["muted_first"].toArray();
+            require(unmuted[0].toDouble() < .02, "first stream muted during playback");
             for (int i = 1; i < count; ++i)
-                require(unmuted[i].toDouble() > .04, "other streams play in normal mix");
+                require(unmuted[i].toDouble() > .04, "other streams continue playing");
             dock->toggleTrackMute(1);
             verify(measure(), -1);
-            QJsonArray solos, outputs;
-            QJsonArray meters;
-            for (int i = 0; i < count; ++i) {
-                select(i + 1);
-                auto values = measure();
-                verify(values, i);
-                outputs.append(values);
-                QJsonArray readings;
-                for (int row = 1; row <= count; ++row) {
-                    const double db = model->index(row, 0).data(MultitrackModel::AudioLevelRole).toDouble();
-                    readings.append(db);
-                    if (!baseline && model->trackLevelIndicatorSupported())
-                        require(row == i + 1 ? db > -45.0 : db < -65.0,
-                                qUtf8Printable(QStringLiteral("preview meter, track %1 level %2")
-                                                   .arg(row).arg(db)));
-                }
-                meters.append(readings);
-            }
-            select(0);
+            QJsonArray solos, meters;
             for (int i = 0; i < count; ++i) {
                 for (int row = 1; row <= count; ++row) {
                     const bool muted = model->index(row, 0).data(MultitrackModel::IsMuteRole).toBool();
@@ -266,6 +228,14 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
                 auto values = measure();
                 verify(values, i);
                 solos.append(values);
+                QJsonArray readings;
+                for (int row = 1; row <= count; ++row) {
+                    const double db = model->index(row, 0).data(MultitrackModel::AudioLevelRole).toDouble();
+                    readings.append(db);
+                    if (model->trackLevelIndicatorSupported())
+                        require(row == i + 1 ? db > -45.0 : db < -65.0, "meter follows manual mute");
+                }
+                meters.append(readings);
             }
             MLT.pause();
             for (int row = 1; row <= count; ++row) {
@@ -273,16 +243,27 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
                     dock->toggleTrackMute(row);
                 require(dock->changeGain(row, 0, -6.0), "gain filter on each stream");
             }
+            const auto prior = MultiAudio::outputs(*model);
+            const int newRow = model->addAudioTrack();
+            Mlt::Chain added(MLT.profile(), "avformat", qUtf8Printable(work + "/music.wav"));
+            require(added.is_valid() && model->appendClip(newRow, added, false) == 0,
+                    "add ordinary music track after import");
+            const auto after = MultiAudio::outputs(*model);
+            require(after.size() == prior.size(), "new timeline track does not create an output");
+            for (int i = 0; i < prior.size(); ++i)
+                require(after[i].tracks == prior[i].tracks, "existing assignments survive new timeline track");
+            model->tractor()->set("shotcut:multiAudioImportPreview", qUtf8Printable(prior.front().id));
             const auto project = work + "/playback.mlt";
             require(window->saveXML(project), "save edited multi-audio project");
             window->setWindowModified(false);
             require(window->open(project, nullptr, false, true), "reopen edited multi-audio project");
             wait(300);
-            require(preview->currentIndex() == 1, "default preview survives reopening");
-            select(0);
+            require(!dock->findChild<QWidget *>("multiAudioPreview"), "legacy preview ignored after reopen");
             MLT.play();
             report["reopened_edited"] = measure();
             verify(report["reopened_edited"].toArray(), -1, .019);
+            require(report["reopened_edited"].toArray()[6].toDouble() > .04,
+                    "unassigned music plays alongside imported tracks");
             for (int i = 0; i < count; ++i) {
                 const double before = solos[i].toArray()[i].toDouble();
                 const double after = report["reopened_edited"].toArray()[i].toDouble();
@@ -290,9 +271,8 @@ void multiAudioPlaybackSelfTest(MainWindow *window)
             }
             MLT.pause();
             QObject::disconnect(capture);
-            report["outputs"] = outputs;
             report["normal_mix_solos"] = solos;
-            report["preview_meters_db"] = meters;
+            report["solo_meters_db"] = meters;
             report["waveforms_complete"] = true;
             QFile json(work + "/playback-report.json");
             require(json.open(QIODevice::WriteOnly), "save playback report");

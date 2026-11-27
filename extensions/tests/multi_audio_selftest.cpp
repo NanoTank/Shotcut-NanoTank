@@ -23,9 +23,14 @@
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTabWidget>
+#include <QToolButton>
 #include <QTimer>
 #include <QTranslator>
 #include <QUndoStack>
@@ -158,12 +163,29 @@ void multiAudioSelfTest(MainWindow *window)
             auto video = encode->findChild<QComboBox *>("videoCodecCombo");
             auto audio = encode->findChild<QComboBox *>("audioCodecCombo");
             auto embed = encode->findChild<QCheckBox *>("embedChaptersCheckBox");
-            auto choose = encode->findChild<QComboBox *>("audioOutputTracks");
-            auto preview = dock->findChild<QComboBox *>("multiAudioPreview");
+            auto group = encode->findChild<QWidget *>("audioOutputsGroup");
+            auto scroll = encode->findChild<QScrollArea *>("audioSettingsScroll");
+            auto tabs = encode->findChild<QTabWidget *>("tabWidget");
+            auto advancedButton = encode->findChild<QPushButton *>("advancedButton");
+            require(group && scroll && tabs && advancedButton, "audio accordion controls");
+            if (!tabs->isVisible())
+                advancedButton->click();
+            tabs->setCurrentWidget(encode->findChild<QWidget *>("audioTab"));
+            encode->setFloating(true);
+            encode->resize(335, 620);
+            const auto outputRow = [&](int i) {
+                return group->findChild<QWidget *>(QStringLiteral("audioOutputRow%1").arg(i));
+            };
+            const auto header = [&](int i) {
+                auto row = outputRow(i);
+                return row ? row->findChild<QToolButton *>("audioOutputHeader") : nullptr;
+            };
             auto start = encode->findChild<QPushButton *>("encodeButton");
-            require(format && from && video && audio && embed && choose && preview && start, "UI controls");
+            require(format && from && video && audio && embed && start, "UI controls");
             from->setCurrentIndex(from->findData("timeline"));
-            require(choose->count() == 1, "legacy default");
+            pump();
+            require(header(0) && header(0)->isChecked() && !header(1)
+                        && header(0)->isVisible(), "single standard track expanded in visible Audio tab");
 
             enum Outcome { Success, Cancelled, Failed };
             const auto run = [&](const QString &file, const char *container, const char *vcodec,
@@ -226,108 +248,74 @@ void multiAudioSelfTest(MainWindow *window)
             run("standard.mkv", "matroska", "ffv1", "pcm_s16le", "timeline");
             const auto edit = [&](int index, bool add, const QString &name, const QString &language,
                                   const QList<int> &rows, bool defaultTrack, bool shutter) {
-                choose->setCurrentIndex(index);
-                bool completed = false;
-                QTimer::singleShot(0, window, [&] {
-                    auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                    if (!dialog)
-                        return;
-                    auto fields = dialog->findChildren<QLineEdit *>();
-                    if (fields.size() != 2)
-                        return;
-                    fields[0]->setText(name);
-                    fields[1]->setText(language);
-                    button(dialog, "Select none")->click();
-                    const auto tracks = MultiAudio::tracks(*model);
-                    for (auto check : dialog->findChildren<QCheckBox *>()) {
-                        if (check->text() == "Default audio track" && check->isEnabled())
-                            check->setChecked(defaultTrack);
-                        if (check->text() == "Include camera flash shutter sounds")
-                            check->setChecked(shutter);
-                        for (int row : rows) {
-                            if (check->text() == tracks[row].name)
-                                check->setChecked(true);
-                        }
-                    }
-                    dialog->accept();
-                    completed = true;
-                });
-                button(encode, add ? "+ Add Audio Track" : "Edit Audio Track…")->click();
+                if (add) {
+                    index = MultiAudio::outputs(*model).size();
+                    button(group, "+ Add Audio Track")->click();
+                    pump();
+                    require(header(index) && header(index)->isChecked(), "new track expands automatically");
+                }
+                auto row = outputRow(index);
+                require(row && header(index), "editable accordion section");
+                if (!header(index)->isChecked())
+                    header(index)->click();
+                auto title = row->findChild<QLineEdit *>("audioOutputName");
+                auto code = row->findChild<QLineEdit *>("audioOutputLanguage");
+                title->setText(name);
+                code->setText(language);
+                QMetaObject::invokeMethod(title, "editingFinished");
                 pump();
-                require(completed, "audio dialog accepted");
+                button(row, "Select none")->click();
+                pump();
+                for (int track : rows) {
+                    auto source = row->findChild<QCheckBox *>(QStringLiteral("audioOutputSource%1").arg(track));
+                    require(source && !source->isChecked(), "explicit track selector");
+                    source->click();
+                    pump();
+                }
+                for (auto check : row->findChildren<QCheckBox *>()) {
+                    if (check->text() == "Default audio track" && defaultTrack && check->isEnabled())
+                        check->click();
+                    if (check->text() == "Include camera flash shutter sounds" && check->isChecked() != shutter)
+                        check->click();
+                }
+                pump();
             };
+            const int beforeEdit = stack->index();
             edit(0, false, "Deutsch", "deu", {0, 1}, true, true);
             require(MultiAudio::outputs(*model)[0].tracks.size() == 2, "custom single output");
-            stack->undo();
-            require(MultiAudio::isStandard(MultiAudio::outputs(*model)), "undo output edit");
-            stack->redo();
+            const int afterEdit = stack->index();
+            stack->setIndex(beforeEdit);
+            require(MultiAudio::isStandard(MultiAudio::outputs(*model)), "undo output edits");
+            stack->setIndex(afterEdit);
+            pump();
             run("single.mkv", "matroska", "ffv1", "pcm_s16le", "timeline");
             edit(0, true, "English", "eng", {0, 2}, true, false);
-            require(choose->count() == 2 && !MultiAudio::outputs(*model)[0].isDefault, "unique default");
-            const int undoCount = stack->count();
-            window->setWindowModified(false);
-            preview->setCurrentIndex(2);
-            QMetaObject::invokeMethod(preview, "activated", Q_ARG(int, 2));
-            const auto excluded = playlist(1);
-            bool mutedInPreview = false;
-            for (int i = 0; i < excluded->filter_count(); ++i) {
-                const std::unique_ptr<Mlt::Filter> filter(excluded->filter(i));
-                mutedInPreview |= filter && filter->get_int("_loader")
-                                  && filter->get_double("level") == -1000;
-            }
-            require(mutedInPreview && excluded->get_int("hide") == 1
-                        && stack->count() == undoCount && !window->isWindowModified(),
-                    "preview is transient and undo-neutral");
-            // Read real audio from the live timeline with its normal consumer parked.
-            auto consumer = MLT.consumer();
-            const int previewPosition = model->tractor()->position();
-            if (consumer)
-                consumer->stop();
-            const auto readPreview = [&] {
-                model->tractor()->seek(qRound(.62 * MLT.profile().fps()));
-                std::unique_ptr<Mlt::Frame> frame(model->tractor()->get_frame());
-                mlt_audio_format format = mlt_audio_f32le;
-                int rate = 48000;
-                int channels = 2;
-                int samples = qRound(rate / MLT.profile().fps());
-                auto audio = static_cast<const float *>(frame->get_audio(format, rate, channels, samples));
-                require(audio && format == mlt_audio_f32le && samples > 0, "decode preview audio");
-                const auto tone = [&](int frequency) {
-                    const double step = 6.283185307179586 * frequency / rate;
-                    double sine = 0;
-                    double cosine = 0;
-                    for (int i = 0; i < samples; ++i) {
-                        sine += audio[i * channels] * std::sin(i * step);
-                        cosine += audio[i * channels] * std::cos(i * step);
-                    }
-                    return 2 * std::hypot(sine, cosine) / samples;
-                };
-                return qMakePair(tone(701), tone(1039));
-            };
-            const auto selected = readPreview();
-            preview->setCurrentIndex(0);
-            QMetaObject::invokeMethod(preview, "activated", Q_ARG(int, 0));
-            const auto normal = readPreview();
-            preview->setCurrentIndex(2);
-            QMetaObject::invokeMethod(preview, "activated", Q_ARG(int, 2));
-            model->tractor()->seek(previewPosition);
-            if (consumer)
-                consumer->start();
-            require(selected.first < .01 && selected.second > .04 && normal.first > .02
-                        && normal.second > .04, "preview audio matches the selected mix");
+            require(header(0)->isChecked() && header(1)->isChecked()
+                        && !MultiAudio::outputs(*model)[0].isDefault,
+                    "two independently expanded tracks and unique default");
+            header(1)->click();
+            require(!header(1)->isChecked() && header(1)->text().contains("English")
+                        && header(1)->text().contains("Default"), "collapsed header retains name and default");
+            header(1)->click();
             run("two.mp4", "mp4", "libx264", "aac", "marker:1");
             edit(0, true, "Music", "und", {0, 3}, false, true);
             run("three.mov", "mov", "mpeg4", "pcm_s16le", "timeline");
             edit(0, true, "Original", "und", {0}, false, false);
             edit(0, true, "Music only", "fra", {3}, false, false);
-            require(choose->count() == 5, "five output tracks");
+            require(header(4) && !header(5), "five output tracks");
 
             const auto id = MultiAudio::tracks(*model)[1].id;
             model->setTrackName(1, "Renamed");
             model->moveTrack(1, 2);
             require(MultiAudio::outputs(*model)[0].tracks.contains(id)
                         && MultiAudio::tracks(*model)[2].id == id, "stable ID after moving");
-            model->addAudioTrack();
+            const int musicRow = model->addAudioTrack();
+            append(musicRow, "tone-4.wav", frames);
+            pump();
+            const auto missing = group->findChild<QLabel *>("unassignedAudioSources");
+            require(missing && missing->isVisible()
+                        && missing->toolTip().contains(MultiAudio::tracks(*model)[musicRow].name),
+                    "new track is listed as unassigned");
             require(MultiAudio::outputs(*model)[0].tracks.size() == 2, "new tracks leave custom mix unchanged");
             stack->push(new Timeline::RemoveTrackCommand(*model, 2));
             require(!MultiAudio::outputs(*model)[0].tracks.contains(id), "removed ID pruned");
@@ -335,25 +323,41 @@ void multiAudioSelfTest(MainWindow *window)
             require(MultiAudio::outputs(*model)[0].tracks.contains(id)
                         && MultiAudio::tracks(*model)[2].id == id, "undo restores ID and assignment");
 
-            choose->setCurrentIndex(4);
-            button(encode, "Remove Audio Track")->click();
+            button(outputRow(4), "Remove Audio Track")->click();
             pump();
-            require(choose->count() == 4, "remove output");
+            require(!header(4), "remove output");
             stack->undo();
             require(MultiAudio::outputs(*model).size() == 5, "undo remove output");
             const auto project = work + "/multi-audio.mlt";
             require(window->saveXML(project), "save project");
             QFile saved(project);
-            require(saved.open(QIODevice::ReadOnly) && !saved.readAll().contains("-1000dB"),
-                    "preview is omitted from project");
+            require(saved.open(QIODevice::ReadOnly) && !saved.readAll().contains("multiAudioImportPreview"),
+                    "project stores only export routing");
             saved.close();
             window->setWindowModified(false);
             require(window->open(project, nullptr, false, true), "reopen project");
             pump();
             require(MultiAudio::outputs(*model).size() == 5
                         && MultiAudio::outputs(*model)[0].tracks.contains(id)
-                        && preview->currentIndex() == 0, "round trip and cleared preview");
+                        && header(0)->isChecked() && !header(1)->isChecked(),
+                    "round trip defaults to only the first section expanded");
+            // The German mix keeps this explicit track even when it is muted for editing.
+            model->setTrackMute(2, true);
             run("five.mkv", "matroska", "ffv1", "pcm_s16le", "timeline");
+            model->setTrackMute(2, false);
+            const auto beforeAssign = stack->index();
+            for (int output : {0, 3}) {
+                if (!header(output)->isChecked())
+                    header(output)->click();
+                auto check = outputRow(output)->findChild<QCheckBox *>(
+                    QStringLiteral("audioOutputSource%1").arg(musicRow));
+                require(check && !check->isChecked(), "new track not assigned automatically");
+                check->click();
+                pump();
+            }
+            run("assigned.mkv", "matroska", "ffv1", "pcm_s16le", "timeline");
+            stack->setIndex(beforeAssign);
+            pump();
             run("cancelled.mkv", "matroska", "ffv1", "pcm_s16le", "timeline", Cancelled);
             auto advanced = encode->findChild<QPlainTextEdit *>("advancedTextEdit");
             advanced->setPlainText("acodec=nanotank_invalid_test_codec");
@@ -365,6 +369,12 @@ void multiAudioSelfTest(MainWindow *window)
                 const auto denoised = playlist(4);
                 denoised->attach(rnnoise);
                 edit(0, true, "Noise reduction", "und", {4}, false, false);
+                require(header(5) && header(5)->isChecked()
+                            && scroll->verticalScrollBar()->maximum() > 0
+                            && scroll->horizontalScrollBar()->maximum() == 0,
+                        "six sections are vertically scrollable in a narrow dock");
+                scroll->ensureWidgetVisible(header(5));
+                require(!header(5)->visibleRegion().isEmpty(), "sixth header reachable by scrolling");
                 run("denoised.mkv", "matroska", "ffv1", "pcm_s16le", "timeline");
                 denoised->detach(rnnoise);
                 run("dry.mkv", "matroska", "ffv1", "pcm_s16le", "timeline");

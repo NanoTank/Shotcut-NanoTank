@@ -27,7 +27,7 @@ def level(samples, frequency, start, end):
     return 2 * math.hypot(real, imag) / len(segment)
 
 
-def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None):
+def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None, desktop=False):
     launch = appdir / "AppRun" if appdir else ROOT / "extensions/build/run-local.sh"
     probe = appdir / "usr/bin/ffprobe" if appdir else "ffprobe"
     ffmpeg = "ffmpeg"
@@ -51,7 +51,7 @@ def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None):
     (appdata / "shotcut.ini").write_text(
         f"language=en\n[player]\nprofile={profile}\noldVideoOutput=true\n"
     )
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
+    env = dict(os.environ, QT_QPA_PLATFORM="xcb" if desktop else "offscreen", QT_QUICK_BACKEND="software",
                SDL_AUDIODRIVER="dummy", SHOTCUT_WATCHDOG="1",
                SHOTCUT_NANOTANK_APPDATA=str(appdata), NANOTANK_INTEGRATION_WORK=str(work),
                NANOTANK_INTEGRATION_SELFTEST="1", NANOTANK_MULTI_AUDIO_SELFTEST="1")
@@ -73,6 +73,10 @@ def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None):
                      ("Music", "und", 0, {0, 3}), ("Original", "und", 0, {0}),
                      ("Music only", "fra", 0, {3})],
     }
+    cases["assigned.mkv"] = [
+        (name, language, default, sources | ({4} if i in (0, 3) else set()))
+        for i, (name, language, default, sources) in enumerate(cases["five.mkv"])
+    ]
     report = {}
     decoded = {}
     for file, expected in cases.items():
@@ -179,11 +183,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--appdir", type=Path)
     parser.add_argument("--keep-for-review", action="store_true")
+    parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--hardware-encoder", help="Test an available MLT encoder (e.g. h264_nvenc)")
     args = parser.parse_args()
     for profile, fps in (("atsc_1080p_25", Fraction(25)), ("atsc_1080p_2997", Fraction(30000, 1001))):
         acceptance(args.appdir.resolve() if args.appdir else None, profile, fps,
-                   args.keep_for_review, args.hardware_encoder)
+                   args.keep_for_review, args.hardware_encoder, desktop=args.desktop)
 
 
 if __name__ == "__main__":

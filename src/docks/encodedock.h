@@ -32,6 +32,9 @@ class QTemporaryFile;
 namespace Ui {
 class EncodeDock;
 }
+namespace MultiAudio {
+class Editor;
+}
 class AbstractJob;
 class MeltJob;
 namespace Mlt {
@@ -158,10 +161,7 @@ private:
         AudioChannels4,
         AudioChannels6,
     };
-    class QGroupBox *m_audioOutputsGroup = nullptr;
-    class QComboBox *m_audioOutputs = nullptr;
-    class QLabel *m_audioOutputWarning = nullptr;
-    class QPushButton *m_removeAudioOutput = nullptr;
+    MultiAudio::Editor *m_audioOutputs = nullptr;
     Ui::EncodeDock *ui;
     Mlt::Properties *m_presets;
     QScopedPointer<MeltJob> m_immediateJob;

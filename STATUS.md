@@ -1,3 +1,28 @@
+# Multi-Audio-Bedienkonzept zur manuellen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+Fortsetzung von `1e8443ce` auf `feature/multi-audio-export`. Die Timeline
+verwendet wieder das ursprüngliche Layout und den normalen Mix. Die
+Pufferkorrektur bleibt für manuelle Stummschaltungen aktiv. Individuelle
+Ausgabespuren verwenden ihre explizite Zuordnung unabhängig vom Timeline-Mute.
+Neue unzugeordnete Spuren erscheinen als Hinweis im Audio-Accordion. Der
+normale Einzelspurpfad folgt weiterhin den Timeline-Stummschaltungen.
+
+Host-CTest 17/17 und SDK-CTest 11/11 bestanden. Das AppImage wurde am
+Desktop mit einem, zwei und sechs Accordion-Abschnitten geprüft.
+PCM-Tests mit zwei, drei und sechs importierten Streams bestätigten den
+Normalmix und die manuelle Stummschaltung während der Wiedergabe. Export-
+und Roundtrip-Tests bei 25 und 30000/1001 fps, NVENC, RNNoise, SpeedRamp,
+Foto-Blitz und Kapitelmarken bestanden.
+
+Abnahme-AppImage unter
+`out/multi-audio-accordion/abnahme/Shotcut-NanoTank-1e8443ce-wip-770a2995-x86_64.AppImage`.
+SHA-256 `6180efe7676e3fc531b90bef85f5aff5a0596accdbfd873e983e585a9aa4d391`.
+[Bedienung und aktuelle Prüfnachweise](extensions/docs/MULTI-AUDIO-EXPORT.md).
+
+---
+
 # Multi-Audio-Import und Wiedergabe nachgebessert
 
 Copyright (C) 2026 NanoTank.

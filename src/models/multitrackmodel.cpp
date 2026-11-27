@@ -4656,6 +4656,7 @@ void MultitrackModel::load()
     addBlackTrackIfNeeded();
     MLT.updateAvformatCaching(m_tractor->count());
     refreshTrackList();
+    MultiAudio::upgradeProject(*this);
     convertOldDoc();
     consolidateBlanksAllTracks();
     adjustBackgroundDuration();

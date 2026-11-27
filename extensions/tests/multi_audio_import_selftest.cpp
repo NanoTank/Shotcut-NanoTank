@@ -104,8 +104,7 @@ void multiAudioImportSelfTest(MainWindow *window)
             auto list = MultiAudio::outputs(*model);
             require(list.size() == 3 && list[1].name == "English" && list[1].language == "eng"
                         && list[1].isDefault && list[0].language == "deu", "round-trip output metadata");
-            auto preview = dock->findChild<QComboBox *>("multiAudioPreview");
-            require(preview && preview->currentIndex() == 2, "original default in preview");
+            require(!dock->findChild<QWidget *>("multiAudioPreview"), "original timeline layout");
             const auto checkStreams = [&] {
                 require(model->getClipInfo(0, 0)->producer->get_int("audio_index") == -1,
                         "video has no audio");
@@ -129,15 +128,18 @@ void multiAudioImportSelfTest(MainWindow *window)
             stack->redo();
             waitForUi();
             checkStreams();
-            require(MultiAudio::outputs(*model)[1].tracks == list[1].tracks
-                        && preview->currentIndex() == 2, "atomic import redo restores routing and preview");
+            require(MultiAudio::outputs(*model)[1].tracks == list[1].tracks,
+                    "atomic import redo restores routing");
             const auto project = work + "/imported.mlt";
-            require(window->saveXML(project), "save imported timeline");
+            model->tractor()->set("shotcut:multiAudioImportPreview", qUtf8Printable(list[1].id));
+            require(window->saveXML(project), "save a project with a legacy preview setting");
             window->setWindowModified(false);
             require(window->open(project, nullptr, false, true), "reopen imported timeline");
             waitForUi();
             checkStreams();
-            require(preview->currentIndex() == 2, "default preview restored after reopen");
+            require(!model->tractor()->get("shotcut:multiAudioImportPreview")
+                        && MultiAudio::outputs(*model)[1].tracks == list[1].tracks,
+                    "obsolete preview ignored, export routing restored");
 
             auto move = new Timeline::MoveClipCommand(*dock, 0, 5, false);
             for (int row = 0; row < 4; ++row)
@@ -202,8 +204,8 @@ void multiAudioImportSelfTest(MainWindow *window)
             require(model->rowCount() == 11, "six-stream file drop into existing project");
             const auto combined = MultiAudio::outputs(*model);
             require(combined.size() == 9 && combined[1].isDefault
-                        && combined[1].tracks == list[1].tracks && preview->currentIndex() == 5,
-                    "existing routing preserved and imported default previewed");
+                        && combined[1].tracks == list[1].tracks,
+                    "existing routing and default preserved");
             const int delayedStart = frames + 3 + qRound(.4 * MLT.profile().fps());
             const auto delayed = model->getClipInfo(6, model->clipIndex(6, delayedStart));
             require(delayed && !delayed->cut->is_blank() && delayed->start == delayedStart,

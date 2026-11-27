@@ -364,7 +364,8 @@ Result importClip(TimelineDock &dock, Mlt::Producer &source, QString &xml, int p
             if (output.automatic) {
                 output.automatic = false;
                 for (const auto &track : existing)
-                    output.tracks.insert(track.id);
+                    if (!track.muted)
+                        output.tracks.insert(track.id);
             }
         }
     }
@@ -381,7 +382,7 @@ Result importClip(TimelineDock &dock, Mlt::Producer &source, QString &xml, int p
         auto grouping = std::make_unique<Timeline::GroupCommand>(model);
         grouping->addToGroup(videoRow, model.clipIndex(videoRow, position));
 
-        int playback = -1;
+        int defaultOutput = -1;
         bool preferred = false;
         for (const auto &clip : clips) {
             auto track = new ImportTrack(model, false, clip.stream.name, clip.stream.language);
@@ -403,17 +404,17 @@ Result importClip(TimelineDock &dock, Mlt::Producer &source, QString &xml, int p
             if (list[index].id.isEmpty())
                 list[index].id = QUuid::createUuid().toString(QUuid::WithoutBraces);
             list[index].tracks.insert(track->id);
-            if (playback < 0 || (clip.stream.isDefault && !preferred)) {
-                playback = index;
+            if (defaultOutput < 0 || (clip.stream.isDefault && !preferred)) {
+                defaultOutput = index;
                 preferred = clip.stream.isDefault;
             }
         }
         if (group->isChecked())
             stack->push(grouping.release());
-        if (playback >= 0) {
+        if (defaultOutput >= 0) {
             if (!keepPrevious)
-                list[playback].isDefault = true;
-            setOutputs(model, list, list[playback].id);
+                list[defaultOutput].isDefault = true;
+            setOutputs(model, list);
         }
     }
     stack->endMacro();

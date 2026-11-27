@@ -5,27 +5,29 @@ Copyright (C) 2026 NanoTank.
 ## Bedienung
 
 Unter **Exportieren → Erweitert → Audio → Audio-Ausgabespuren** steht zunächst
-Track 1 mit dem normalen Timeline-Mix. Mit **Audiotrack bearbeiten…** lässt
-sich seine Mischung anpassen. **+ Audiotrack hinzufügen** öffnet einen neuen
-Track mit leerer Spurauswahl. Timeline-Spuren, einschließlich des Tons von
-Videospuren, können mehreren Ausgabetracks angehören. Ein Häkchen bei
-**Standardtonspur** überträgt diese Kennzeichnung auf den gewählten Track.
-Beim Entfernen der Standardtonspur erhält der erste verbleibende Track die
-Kennzeichnung. Eine vorhandene Timeline-Stummschaltung gilt für alle Mischungen.
+Track 1 mit dem normalen Timeline-Mix. Der Ausgabebereich zeigt pro Track
+einen unabhängig aufklappbaren Abschnitt. Im Kopf stehen Nummer, Name,
+Standardtonspur und eine kompakte Zusammenfassung der Zuordnung. Im
+aufgeklappten Abschnitt lassen sich diese Einstellungen direkt bearbeiten.
+Mit **+ Audiotrack hinzufügen** erscheint eine neue aufgeklappte Ausgabe.
+Der Audioreiter ist scrollbar. Mehrere Abschnitte dürfen offen bleiben.
 
-Der automatische Mix berücksichtigt neue hörbare Spuren. Eine individuelle
-Spurauswahl bleibt beim Anlegen weiterer Timeline-Spuren erhalten. Trackname,
-Sprache (dreistelliger ISO-639-2-Code), Spurauswahl, Standardtonspur und die
-Option für Foto-Blitz-Geräusche werden im Projekt gespeichert. Codec, Kanäle,
-Abtastrate, Bitrate und Qualitätsmodus verwenden die gemeinsamen Einstellungen
-des Exportdialogs. Der Dateiexport meldet leere Mischungen und weist andere
-Container als Matroska, MP4 oder MOV zurück, wenn individuelle Ausgabespuren
-konfiguriert sind.
+Solange der Standardmix unverändert ist, exportiert Shotcut alle hörbaren
+Timeline-Spuren über den bisherigen Einzelspurpfad. Neue Timeline-Spuren
+kommen automatisch dazu. Bei der ersten individuellen Bearbeitung bleiben
+die bisherigen hörbaren Spuren als explizite Zuordnung erhalten, wenn
+die Bearbeitung sie nicht direkt ändert. Danach beeinflusst die manuelle
+Timeline-Stummschaltung nur die Bearbeitung. Jede Ausgabespur exportiert
+ihre Zuordnung. Weitere Timeline-Spuren lassen sich einer oder mehreren
+Ausgaben hinzufügen. Ein Hinweis zeigt Spuren ohne Exportzuordnung an.
+Fehlt einer Ausgabe jede gültige Zuordnung, fordert Shotcut eine Auswahl an.
 
-Mit **Audio-Vorschau** über der Timeline kann die ausgewählte Mischung gehört
-werden. **Alle Spuren (normaler Mix)** stellt die übliche Wiedergabe wieder her.
-Die Vorschauauswahl gilt für die aktuelle Sitzung. Änderungen am Projektsetup
-sind über den regulären Verlauf rückgängig zu machen.
+Trackname, Sprache (dreistelliger ISO-639-2-Code), Spurauswahl,
+Standardtonspur und die Foto-Blitz-Tonoption werden im Projekt gespeichert.
+Codec, Kanäle, Abtastrate, Bitrate und Qualitätsmodus gelten gemeinsam.
+Die Timeline blendet den für die Bearbeitung normalen Mix über ihre
+vorhandenen Lautsprechersymbole ein und aus. Exportzuordnungen werden
+über den regulären Undo-/Redo-Verlauf zurückgenommen oder wiederholt.
 
 ## Architektur
 
@@ -68,16 +70,17 @@ Referenzen verwenden `shotcut:multiAudioId` an den Track-Playlists. Eine
 fehlende Konfiguration bedeutet den automatischen Altprojekt-Mix. Beim
 Entfernen eines Timeline-Tracks werden seine Referenzen aus der aktiven
 Konfiguration entfernt. Undo stellt die ID und ihre Zuordnungen wieder her.
-Die Audio-Vorschau setzt temporäre MLT-Lautstärkefilter, die der XML-Consumer
-als interne Filter auslässt. Timeline-Mute-Flags und Projektdatei behalten
-ihren regulären Zustand.
+Individuelle Renderkopien entfernen das Audio-Hide-Bit der zugeordneten
+Tracks und setzen es für die übrigen. Das Video-Hide-Bit bleibt erhalten.
+Beim Öffnen eines älteren, bereits individuellen Projekts werden
+eventuell noch vorhandene automatische Ausgaben einmalig anhand
+der gespeicherten hörbaren Timeline-Spuren in feste Zuordnungen überführt.
+Bereits explizite Zuordnungen bleiben erhalten.
 
 ## Grenzen
 
 - Ein individueller Export setzt den Einpassmodus für Video voraus. Das
   vorhandene Zweipassverfahren liest den Videographen zweimal.
-- Bei einer ausgewählten Vorschau können ausgeblendete Quellen bis zu ihrem
-  spurbezogenen Lautstärkefilter dekodiert werden. Der Normalmix läuft ohne zusätzliche Audiofilter.
 - Verlustbehaftete Audiocodecs können einen kurzen, codecbedingten Vorlauf
   beziehungsweise Padding erzeugen. Alle Mischungen verwenden dieselben
   Encoderparameter und denselben Zeitbereich.
@@ -105,7 +108,7 @@ Testsystem nutzbaren MLT-Encoders zur Verfügung.
 Der Über-Dialog wird auf Deutsch und Englisch geöffnet. Der Test prüft den
 NanoTank-Hinweis zusammen mit Programmtitel, Logo und Lizenztext.
 
-## Prüfergebnisse des Abnahme-AppImages
+## Historische Prüfergebnisse des ursprünglichen Export-AppImages
 
 - Host-CTest 17/17, SDK-CTest 11/11.
 - Host und extrahiertes AppImage bei 25 und 30000/1001 fps. Standardmix,
@@ -140,3 +143,43 @@ Die Paketregressionen sind unter `test-work/reports/` archiviert
 `692961ac353d4873adcece8353ab528a` für Kapitel,
 `1563db0ad71a44c0b4325a7839c3a7a8` für Foto-Blitz und
 `e8cb011846734d8dbb3b35adb8df2a12` für SpeedRamp).
+
+
+## Prüfung des aktuellen Bedienkonzepts
+
+Das Abnahme-AppImage lief mit sichtbarer X11-Oberfläche und isolierten
+Einstellungen. Das Accordion wurde im geöffneten Audio-Reiter mit
+einem, zwei und sechs Ausgabetracks geprüft. Der Test kontrollierte
+Startzustand, gleichzeitiges Öffnen, Inhalt der zugeklappten Köpfe,
+automatisches Öffnen neuer Abschnitte und die Erreichbarkeit des
+sechsten Abschnitts durch vertikales Scrollen im schmalen Dock.
+
+Bei 25 und 30000/1001 fps prüften ffprobe und Frequenzmessungen die
+Standard-Ausgabe mit manuell stummgeschalteter Spur, den Ausschluss
+des neu hinzugefügten Tons aus allen fünf individuellen Ausgaben,
+die nachträgliche Zuordnung zu zwei Ausgaben und den Export eines
+zugeordneten Tracks bei gesetztem Timeline-Mute. RNNoise und
+NVIDIA NVENC wurden im selben Paket ausgeführt. Die Desktop-Berichte
+und Medien liegen in diesen Testverzeichnissen.
+
+- `test-work/multi-audio/atsc_1080p_25-8s9otanh`
+- `test-work/multi-audio/atsc_1080p_2997-_m5v5e6a`
+
+Der Desktop-Playback-Test prüfte das ursprüngliche Timeline-Layout,
+Drop und Import mit zwei, drei und sechs eingebetteten Streams,
+den gleichzeitigen Mix und das Umschalten der manuellen
+Stummschaltung im laufenden Player. Die Messung verwendet PCM aus
+dessen SDL-Frames. Auch eine neue Spur ohne Exportzuordnung war im
+Player hörbar. Die zugehörigen Projekte, Medien und Messwerte stehen
+in `test-work/multi-audio-playback/normal-mix-2-bvfu09x0`,
+`normal-mix-3-jhuu_88o` und `normal-mix-6-pm2b914q`.
+
+Die Import-/Export-Roundtrips, alte Vorschauprojekt-Properties,
+Kapitelmarken, Foto-Blitz und numerische SpeedRamp bestanden. Die
+Berichts-IDs unter `test-work/reports/` lauten
+`9a1ee7c0e4954b5aac840a94cc4a64f3` und
+`66f41ace0f3b473a955cb6f5ba2d058f` für den vollständigen
+Import-/Export-Ablauf, `7b29fd8e31e94f43b8226c00f0a93b77` und
+`d199fd3daf9c49c89053341b1f57a978` für Kapitelmarken,
+`4c4dc6b3313347059d9cec342f777d0a` für Foto-Blitz und
+`18ced517b52342248bc3b05bd7dc0809` für SpeedRamp.

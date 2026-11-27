@@ -32,10 +32,11 @@ wenn die automatische Exportzuordnung beim Import aktiviert ist. Damit
 werden alternative Sprachfassungen dem bisherigen Mix nur über eine
 ausdrücklich gewählte Zuordnung hinzugefügt.
 
-Die Audio-Vorschau startet mit der importierten Standardfassung oder der
-ersten zugeordneten Fassung, falls die Standardfassung abgewählt wurde.
-Die zuletzt importierte Startvorgabe wird mit dem Projekt gespeichert.
-Ein manuelles Umschalten der Vorschau wirkt nur in der laufenden Sitzung.
+Die importierten Timeline-Spuren sind zunächst hörbar. Die
+Lautsprechersymbole der Timeline steuern die Wiedergabe. Die
+automatisch angelegten Exportzuordnungen regeln den Dateiexport.
+Alte Projekte mit einer gespeicherten Vorschauauswahl öffnen
+im normalen Timeline-Mix.
 
 ## Implementierung
 
@@ -56,9 +57,7 @@ Videogrenze.
 
 Der Import fasst die vorhandenen Track-, Clip- und Gruppierungsbefehle
 sowie die Änderung der Multi-Audio-Zuordnung in einem Undo-Schritt
-zusammen. Für Redo werden dieselben Timeline-Spur-IDs verwendet. Eine
-optionale Ausgabe-ID ermöglicht die Wahl der Vorschau nach dem Öffnen
-und hält sie bei Änderungen an anderen Ausgabetracks stabil.
+zusammen. Für Redo werden dieselben Timeline-Spur-IDs verwendet.
 
 ## Prüfung
 
@@ -112,7 +111,7 @@ für Kapitelmarken sind `2087fc7dabb24f17918d53d273f79359` und
 lauten die IDs `70727bdf03f44ea8a675a184b31117ad` und
 `ebc5137de6b1410db0f7f4f4ee77396f`.
 
-## Nachbesserung nach der manuellen Abnahme
+## Historische Nachbesserung nach der ersten manuellen Abnahme
 
 ### Blockierender Datei-Drop
 
@@ -139,7 +138,7 @@ Eingabe-Playlist bereits aufgebaut war. Im reproduzierten Fall wurden
 danach das Video und beide Audioclips mit getrennten Producer-Handles
 und den absoluten Stream-Indizes 1 und 2 angelegt.
 
-### Wiedergabe und Audiovorschau
+### Wiedergabe und damalige Audiovorschau
 
 Der Baseline-Player lieferte nach der manuellen Stummschaltung weiter
 das erste 440-Hz-Signal mit etwa 0,05 Amplitude. Die zweite Frequenz
@@ -206,3 +205,11 @@ für Kapitel, `1db0fb147d224b9eb27d345d17410aba` für Foto-Blitz und
 `d49f205bccef481f925f7dd822576613` für SpeedRamp.
 Die NVENC- und Exportregressionen bei beiden Bildraten stehen in
 `acfa2ebf4a43406ca5bf3633a9a1bf70` und `8ae1d14fed2b4680b47ab66cec2adf1a`.
+
+## Aktuelles Bedienkonzept
+
+Die zusätzliche Vorschauzeile und ihre temporären Audiofilter wurden
+entfernt. Die Korrektur der Player-Puffer für manuelle Track-Stummschaltungen
+bleibt aktiv. Die Zuordnungen im Audio-Accordion wirken ausschließlich beim
+Export. Explizit zugeordnete Spuren werden auch bei gesetztem Timeline-Mute
+exportiert.

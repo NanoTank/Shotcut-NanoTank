@@ -31,6 +31,7 @@
 #include "mltcontroller.h"
 #include "models/markersmodel.h"
 #include "multiaudio.h"
+#include "multiaudioeditor.h"
 #include "qmltypes/qmlfilter.h"
 #include "settings.h"
 #include "shotcut_mlt_properties.h"
@@ -93,42 +94,29 @@ EncodeDock::EncodeDock(QWidget *parent)
     LOG_DEBUG() << "begin";
     initSpecialCodecLists();
     ui->setupUi(this);
-    m_audioOutputsGroup = new QGroupBox(tr("Audio Output Tracks"), ui->audioTab);
-    m_audioOutputsGroup->setObjectName("audioOutputsGroup");
-    auto outputLayout = new QVBoxLayout(m_audioOutputsGroup);
-    m_audioOutputs = new QComboBox(m_audioOutputsGroup);
-    m_audioOutputs->setObjectName("audioOutputTracks");
-    outputLayout->addWidget(m_audioOutputs);
-    auto outputButtons = new QHBoxLayout;
-    auto editOutput = new QPushButton(tr("Edit Audio Track…"), m_audioOutputsGroup);
-    m_removeAudioOutput = new QPushButton(tr("Remove Audio Track"), m_audioOutputsGroup);
-    outputButtons->addWidget(editOutput);
-    outputButtons->addWidget(m_removeAudioOutput);
-    outputLayout->addLayout(outputButtons);
-    auto addOutput = new QPushButton(tr("+ Add Audio Track"), m_audioOutputsGroup);
-    outputLayout->addWidget(addOutput);
-    m_audioOutputWarning = new QLabel(m_audioOutputsGroup);
-    m_audioOutputWarning->setWordWrap(true);
-    Util::setColorsToHighlight(m_audioOutputWarning);
-    outputLayout->addWidget(m_audioOutputWarning);
-    auto audioGrid = qobject_cast<QGridLayout *>(ui->audioTab->layout());
-    audioGrid->addWidget(m_audioOutputsGroup, audioGrid->rowCount(), 0, 1, 2, Qt::AlignTop);
-    m_audioOutputsGroup->hide();
     auto model = static_cast<MainWindow *>(parent)->timelineDock()->model();
+    auto audioGrid = qobject_cast<QGridLayout *>(ui->audioTab->layout());
+    auto audioContent = new QWidget;
+    audioContent->setLayout(audioGrid);
+    auto audioScroll = new QScrollArea(ui->audioTab);
+    audioScroll->setObjectName("audioSettingsScroll");
+    audioScroll->setWidgetResizable(true);
+    audioScroll->setFrameShape(QFrame::NoFrame);
+    audioScroll->setWidget(audioContent);
+    auto audioLayout = new QVBoxLayout(ui->audioTab);
+    audioLayout->setContentsMargins(0, 0, 0, 0);
+    audioLayout->addWidget(audioScroll);
+    m_audioOutputs = new MultiAudio::Editor(*model, audioContent);
+    audioGrid->removeItem(ui->verticalSpacer_3);
+    audioGrid->addWidget(m_audioOutputs, 9, 0, 1, 2);
+    audioGrid->addItem(ui->verticalSpacer_3, 10, 0);
+    audioGrid->setRowStretch(10, 1);
+    m_audioOutputs->hide();
     connect(model, &MultitrackModel::modified, this, &EncodeDock::updateAudioOutputs,
             Qt::QueuedConnection);
     connect(model, &MultitrackModel::modelReset, this, &EncodeDock::updateAudioOutputs,
             Qt::QueuedConnection);
     connect(ui->disableAudioCheckbox, &QCheckBox::toggled, this, &EncodeDock::updateAudioOutputs);
-    connect(editOutput, &QPushButton::clicked, this, [this, model] {
-        MultiAudio::edit(*model, this, m_audioOutputs->currentIndex());
-    });
-    connect(addOutput, &QPushButton::clicked, this, [this, model] {
-        MultiAudio::edit(*model, this, m_audioOutputs->count(), true);
-    });
-    connect(m_removeAudioOutput, &QPushButton::clicked, this, [this, model] {
-        MultiAudio::remove(*model, m_audioOutputs->currentIndex());
-    });
     connect(ui->advancedTextEdit, &QPlainTextEdit::textChanged, this, &EncodeDock::updateChapterOption);
     Util::setColorsToHighlight(ui->resampleWarningLabel);
     hideResampleWarning(true);
@@ -2637,25 +2625,10 @@ void EncodeDock::updateAudioOutputs()
 {
     const auto from = ui->fromCombo->currentData().toString();
     const bool timeline = (from == "timeline" || from.startsWith("marker:")) && MAIN.isMultitrackValid();
-    m_audioOutputsGroup->setVisible(timeline && !ui->disableAudioCheckbox->isChecked());
-    if (!timeline)
-        return;
-    auto &model = *MAIN.timelineDock()->model();
-    const auto outputs = MultiAudio::outputs(model);
-    const auto tracks = MultiAudio::tracks(model);
-    const auto index = m_audioOutputs->currentIndex();
-    m_audioOutputs->clear();
-    QStringList empty;
-    for (int i = 0; i < outputs.size(); ++i) {
-        const auto label = MultiAudio::label(outputs[i], i);
-        m_audioOutputs->addItem(label);
-        if (!MultiAudio::isStandard(outputs) && !MultiAudio::hasSources(outputs[i], tracks))
-            empty.append(label);
-    }
-    m_audioOutputs->setCurrentIndex(qBound(0, index, int(outputs.size()) - 1));
-    m_removeAudioOutput->setEnabled(outputs.size() > 1);
-    m_audioOutputWarning->setText(tr("No audible timeline tracks selected for %1.").arg(empty.join(", ")));
-    m_audioOutputWarning->setVisible(!empty.isEmpty());
+    const bool visible = timeline && !ui->disableAudioCheckbox->isChecked();
+    m_audioOutputs->setVisible(visible);
+    if (visible)
+        m_audioOutputs->updateTracks();
 }
 
 bool EncodeDock::validateAudioOutputs(const QString &target, bool dualPass)
@@ -2681,7 +2654,7 @@ bool EncodeDock::validateAudioOutputs(const QString &target, bool dualPass)
     const auto tracks = MultiAudio::tracks(model);
     for (int i = 0; i < outputs.size(); ++i) {
         if (!MultiAudio::hasSources(outputs[i], tracks))
-            return warn(tr("Select at least one audible timeline track for %1.").arg(MultiAudio::label(outputs[i], i)));
+            return warn(tr("Select at least one timeline track for %1.").arg(MultiAudio::label(outputs[i], i)));
     }
     if (dualPass || (options && options->get_int("pass")))
         return warn(tr("Turn off dual-pass encoding to export custom audio output tracks."));

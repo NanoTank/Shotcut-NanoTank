@@ -162,7 +162,9 @@ void AbstractJob::start(const QString &program, const QStringList &arguments)
     }
 #endif
     QProcess::start(prog, args);
-    AbstractJob::start();
+    if (!m_continuing)
+        AbstractJob::start();
+    m_continuing = false;
     m_actionPause->setEnabled(true);
     m_actionResume->setEnabled(false);
     m_isPaused = false;

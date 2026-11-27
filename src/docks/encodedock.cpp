@@ -30,6 +30,7 @@
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "models/markersmodel.h"
+#include "multiaudio.h"
 #include "qmltypes/qmlfilter.h"
 #include "settings.h"
 #include "shotcut_mlt_properties.h"
@@ -92,6 +93,42 @@ EncodeDock::EncodeDock(QWidget *parent)
     LOG_DEBUG() << "begin";
     initSpecialCodecLists();
     ui->setupUi(this);
+    m_audioOutputsGroup = new QGroupBox(tr("Audio Output Tracks"), ui->audioTab);
+    m_audioOutputsGroup->setObjectName("audioOutputsGroup");
+    auto outputLayout = new QVBoxLayout(m_audioOutputsGroup);
+    m_audioOutputs = new QComboBox(m_audioOutputsGroup);
+    m_audioOutputs->setObjectName("audioOutputTracks");
+    outputLayout->addWidget(m_audioOutputs);
+    auto outputButtons = new QHBoxLayout;
+    auto editOutput = new QPushButton(tr("Edit Audio Track…"), m_audioOutputsGroup);
+    m_removeAudioOutput = new QPushButton(tr("Remove Audio Track"), m_audioOutputsGroup);
+    outputButtons->addWidget(editOutput);
+    outputButtons->addWidget(m_removeAudioOutput);
+    outputLayout->addLayout(outputButtons);
+    auto addOutput = new QPushButton(tr("+ Add Audio Track"), m_audioOutputsGroup);
+    outputLayout->addWidget(addOutput);
+    m_audioOutputWarning = new QLabel(m_audioOutputsGroup);
+    m_audioOutputWarning->setWordWrap(true);
+    Util::setColorsToHighlight(m_audioOutputWarning);
+    outputLayout->addWidget(m_audioOutputWarning);
+    auto audioGrid = qobject_cast<QGridLayout *>(ui->audioTab->layout());
+    audioGrid->addWidget(m_audioOutputsGroup, audioGrid->rowCount(), 0, 1, 2, Qt::AlignTop);
+    m_audioOutputsGroup->hide();
+    auto model = static_cast<MainWindow *>(parent)->timelineDock()->model();
+    connect(model, &MultitrackModel::modified, this, &EncodeDock::updateAudioOutputs,
+            Qt::QueuedConnection);
+    connect(model, &MultitrackModel::modelReset, this, &EncodeDock::updateAudioOutputs,
+            Qt::QueuedConnection);
+    connect(ui->disableAudioCheckbox, &QCheckBox::toggled, this, &EncodeDock::updateAudioOutputs);
+    connect(editOutput, &QPushButton::clicked, this, [this, model] {
+        MultiAudio::edit(*model, this, m_audioOutputs->currentIndex());
+    });
+    connect(addOutput, &QPushButton::clicked, this, [this, model] {
+        MultiAudio::edit(*model, this, m_audioOutputs->count(), true);
+    });
+    connect(m_removeAudioOutput, &QPushButton::clicked, this, [this, model] {
+        MultiAudio::remove(*model, m_audioOutputs->currentIndex());
+    });
     connect(ui->advancedTextEdit, &QPlainTextEdit::textChanged, this, &EncodeDock::updateChapterOption);
     Util::setColorsToHighlight(ui->resampleWarningLabel);
     hideResampleWarning(true);
@@ -1585,15 +1622,14 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
         }
 
     // get temp filename
-    auto tmp = new QTemporaryFile{Util::writableTemporaryFile(target)};
+    std::unique_ptr<QTemporaryFile> tmp(Util::writableTemporaryFile(target));
     if (!tmp->open()) {
         LOG_ERROR() << "Failed to create temporary file" << tmp->fileName();
-        delete tmp;
         return nullptr;
     }
     QString fileName = tmp->fileName();
     auto isProxy = ui->previewScaleCheckBox->isChecked() && Settings.proxyEnabled();
-    MLT.saveXML(fileName, service, false /* without relative paths */, tmp, isProxy);
+    MLT.saveXML(fileName, service, false /* without relative paths */, tmp.get(), isProxy);
     tmp->close();
 
     // parse xml
@@ -1604,7 +1640,8 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
     }
     QXmlStreamReader xmlReader(&f1);
     QDomDocument dom(fileName);
-    dom.setContent(&xmlReader);
+    if (!dom.setContent(&xmlReader))
+        return nullptr;
     f1.close();
 
     // Check if the target file is a member of the project.
@@ -1622,10 +1659,22 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
     for (auto i = 0; i < playlists.length(); ++i)
         playlists.item(i).toElement().setAttribute("autoclose", 1);
 
-    MeltJob *job = convertReframe(service, tmp, mytarget, realtime, pass, priority);
-
+    auto &model = *MAIN.timelineDock()->model();
+    const auto outputs = MultiAudio::outputs(model);
+    const bool useAudioOutputs = service == MAIN.multitrack() && !MultiAudio::isStandard(outputs)
+                                 && !ui->disableAudioCheckbox->isChecked();
+    MeltJob *job = convertReframe(service, tmp.get(), mytarget, realtime, pass, priority);
+    const bool reframed = job != nullptr;
+    if (reframed)
+        tmp.release(); // The Reframe job reads the original snapshot.
+    QPoint fps;
+    if (!job || useAudioOutputs)
+        fps = addConsumerElement(service, dom, mytarget, realtime, pass);
+    const auto consumer = dom.documentElement().firstChildElement("consumer");
+    const bool customAudio = useAudioOutputs && !consumer.attribute("an").toInt()
+                             && !consumer.attribute("audio_off").toInt()
+                             && consumer.attribute("acodec") != "none";
     if (!job) {
-        auto fps = addConsumerElement(service, dom, mytarget, realtime, pass);
         job = new EncodeJob(QDir::toNativeSeparators(target),
                             dom.toString(2),
                             fps.x(),
@@ -1639,7 +1688,6 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
                                  || (ui->fromCombo->currentData().toString() != "clip"
                                      && qFloor(ui->fpsSpinner->value() * 10000.0)
                                             != qFloor(MLT.profile().fps() * 10000.0)));
-        delete tmp;
     }
 
     const auto from = ui->fromCombo->currentData().toString();
@@ -1659,6 +1707,22 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
         const auto container = chapterContainer(target);
         if (pass != 1 && embedChapters && !container.isEmpty())
             static_cast<EncodeJob *>(job)->setChapters(container, chapterMetadata(container, first, pastEnd));
+        if (customAudio) {
+            auto videoDocument = dom;
+            const bool video = !consumer.attribute("vn").toInt()
+                               && !consumer.attribute("video_off").toInt()
+                               && consumer.attribute("vcodec") != "none";
+            const auto duration = qRound64((pastEnd - first) * 1000000.0 / MLT.profile().fps());
+            if ((video && reframed && !videoDocument.setContent(job->xml()))
+                || !static_cast<EncodeJob *>(job)->setAudioOutputs(dom, videoDocument, container,
+                                                                  outputs, video, duration)) {
+                delete job;
+                QMessageBox::warning(this, caption, tr("Could not prepare audio output tracks."));
+                return nullptr;
+            }
+            if (!video)
+                job->setUseMultiConsumer(false);
+        }
     }
     return job;
 }
@@ -1748,6 +1812,9 @@ void EncodeDock::enqueueMelt(const QStringList &targets, int realtime)
                 && ui->dualPassCheckbox->isEnabled() && ui->dualPassCheckbox->isChecked())
                    ? 1
                    : 0;
+    if (!validateAudioOutputs(targets[0], pass != 0))
+        return;
+    enqueueAnalysis();
     if (!service) {
         // For each playlist item.
         auto playlist = MAIN.binPlaylist();
@@ -2159,7 +2226,6 @@ void EncodeDock::on_encodeButton_clicked()
             threadCount = qMin(threadCount - 1, 4);
         else
             threadCount = 1;
-        enqueueAnalysis();
         enqueueMelt(m_outputFilenames, Settings.playerGPU() ? -1 : -threadCount);
     } else if (MLT.producer()->get_int(kBackgroundCaptureProperty)) {
         // Capture in background
@@ -2229,6 +2295,7 @@ void EncodeDock::onReframeChanged()
 {
     auto producer = fromProducer();
     ui->reframeButton->setEnabled(producer && producer == MAIN.multitrack());
+    updateAudioOutputs();
     updateChapterOption();
 
     auto reframe = getReframeFilter(producer);
@@ -2262,6 +2329,12 @@ void EncodeDock::onReframeChanged()
 
 void EncodeDock::on_streamButton_clicked()
 {
+    if (!m_immediateJob && !ui->disableAudioCheckbox->isChecked() && MAIN.isMultitrackValid()
+        && fromProducer() == MAIN.multitrack()
+        && !MultiAudio::isStandard(MultiAudio::outputs(*MAIN.timelineDock()->model()))) {
+        QMessageBox::warning(this, windowTitle(), tr("Custom audio output tracks are available for file export."));
+        return;
+    }
     if (m_immediateJob) {
         m_immediateJob->stop();
         return;
@@ -2560,6 +2633,64 @@ QString EncodeDock::chapterContainer(const QString &target) const
     return EncodeJob::chapterContainer(configuredContainer(), target);
 }
 
+void EncodeDock::updateAudioOutputs()
+{
+    const auto from = ui->fromCombo->currentData().toString();
+    const bool timeline = (from == "timeline" || from.startsWith("marker:")) && MAIN.isMultitrackValid();
+    m_audioOutputsGroup->setVisible(timeline && !ui->disableAudioCheckbox->isChecked());
+    if (!timeline)
+        return;
+    auto &model = *MAIN.timelineDock()->model();
+    const auto outputs = MultiAudio::outputs(model);
+    const auto tracks = MultiAudio::tracks(model);
+    const auto index = m_audioOutputs->currentIndex();
+    m_audioOutputs->clear();
+    QStringList empty;
+    for (int i = 0; i < outputs.size(); ++i) {
+        const auto label = MultiAudio::label(outputs[i], i);
+        m_audioOutputs->addItem(label);
+        if (!MultiAudio::isStandard(outputs) && !MultiAudio::hasSources(outputs[i], tracks))
+            empty.append(label);
+    }
+    m_audioOutputs->setCurrentIndex(qBound(0, index, int(outputs.size()) - 1));
+    m_removeAudioOutput->setEnabled(outputs.size() > 1);
+    m_audioOutputWarning->setText(tr("No audible timeline tracks selected for %1.").arg(empty.join(", ")));
+    m_audioOutputWarning->setVisible(!empty.isEmpty());
+}
+
+bool EncodeDock::validateAudioOutputs(const QString &target, bool dualPass)
+{
+    if (ui->disableAudioCheckbox->isChecked() || !MAIN.isMultitrackValid()
+        || fromProducer() != MAIN.multitrack())
+        return true;
+    auto &model = *MAIN.timelineDock()->model();
+    const auto outputs = MultiAudio::outputs(model);
+    if (MultiAudio::isStandard(outputs))
+        return true;
+    const auto warn = [this](const QString &message) {
+        QMessageBox::warning(this, windowTitle(), message);
+        return false;
+    };
+    const std::unique_ptr<Mlt::Properties> options(collectProperties(0));
+    if (options && (options->get_int("an") || options->get_int("audio_off")
+                    || QString::fromUtf8(options->get("acodec")) == "none"))
+        return true;
+    const auto container = chapterContainer(target);
+    if (container.isEmpty())
+        return warn(tr("Custom audio output tracks require a Matroska, MP4, or MOV container."));
+    const auto tracks = MultiAudio::tracks(model);
+    for (int i = 0; i < outputs.size(); ++i) {
+        if (!MultiAudio::hasSources(outputs[i], tracks))
+            return warn(tr("Select at least one audible timeline track for %1.").arg(MultiAudio::label(outputs[i], i)));
+    }
+    if (dualPass || (options && options->get_int("pass")))
+        return warn(tr("Turn off dual-pass encoding to export custom audio output tracks."));
+    const auto renderer = QDir(qApp->applicationDirPath()).filePath("ffmpeg");
+    if (!QFileInfo(renderer).isExecutable() && !QFileInfo(renderer + ".exe").isExecutable())
+        return warn(tr("FFmpeg is required to export custom audio output tracks."));
+    return true;
+}
+
 void EncodeDock::updateChapterOption()
 {
     const auto from = ui->fromCombo->currentData().toString();
@@ -2649,6 +2780,7 @@ void EncodeDock::on_fromCombo_currentIndexChanged(int index)
     Q_UNUSED(index)
     auto producer = fromProducer();
     ui->reframeButton->setEnabled(producer && producer == MAIN.multitrack());
+    updateAudioOutputs();
     updateChapterOption();
     if (MLT.isSeekable(producer))
         ui->encodeButton->setText(tr("Export Video/Audio"));

@@ -225,7 +225,7 @@ void MeltJob::onReadyRead()
         if (index > -1) {
             int percent = msg.mid(index + 11).toInt();
             if (percent > m_previousPercent) {
-                emit progressUpdated(m_item, percent);
+                emit progressUpdated(m_item, renderProgress(percent));
                 QCoreApplication::processEvents();
                 m_previousPercent = percent;
             }

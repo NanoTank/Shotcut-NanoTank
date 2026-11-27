@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2025 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -58,6 +58,8 @@ protected slots:
 
 protected:
     QScopedPointer<QTemporaryFile> m_xml;
+    void resetRenderProgress() { m_previousPercent = 0; }
+    virtual int renderProgress(int percent) const { return percent; }
 
 private:
     bool m_isStreaming;

@@ -19,6 +19,9 @@
 #define ENCODEJOB_H
 
 #include "meltjob.h"
+#include "multiaudio.h"
+
+class QDomDocument;
 
 #include <QThread>
 #include <QTemporaryDir>
@@ -33,9 +36,14 @@ public:
               int frameRateNum,
               int frameRateDen,
               const QThread::Priority priority);
+    ~EncodeJob() override;
 
     static QString chapterContainer(const QString &format, const QString &target);
+    bool setAudioOutputs(const QDomDocument &document, const QDomDocument &videoDocument,
+                         const QString &container,
+                         const MultiAudio::Outputs &outputs, bool video, qint64 durationUs);
     void setChapters(QString container, QByteArray metadata);
+    void start() override;
 
 private slots:
     void onVideoQualityTriggered();
@@ -45,8 +53,28 @@ private slots:
 protected slots:
     void onFinished(int exitCode, QProcess::ExitStatus exitStatus) override;
     void onReadyRead() override;
+    int renderProgress(int percent) const override;
 
 private:
+    struct AudioExport {
+        explicit AudioExport(const QString &path) : directory(path) {}
+        QTemporaryDir directory;
+        QString container;
+        QString audioCodec;
+        QStringList media;
+        QStringList xml;
+        MultiAudio::Outputs outputs;
+        qint64 durationUs = 0;
+        int phase = 0;
+        bool video = true;
+        bool muxing = false;
+    };
+
+    void advanceAudioExport(int exitCode, QProcess::ExitStatus status);
+    void startAudioMux();
+    void finishAudioExport(bool success);
+
+    std::unique_ptr<AudioExport> m_audioExport;
     void startChapterRemux();
     void finishChapterRemux(int exitCode, QProcess::ExitStatus exitStatus);
 

@@ -3164,12 +3164,34 @@ void MainWindow::on_actionAbout_Shotcut_triggered()
     const auto license = QStringLiteral(
         "<a href=\"https://www.gnu.org/licenses/gpl.html\">GNU General Public License v3.0</a>");
     const auto url = QStringLiteral("https://www.shotcut.org/");
+    QStringList extensions{
+        tr("Multi-Audio Export"),
+        tr("Timeline marker binding and chapter export"),
+        tr("Numerical Speed Ramp with automatic clip shortening"),
+    };
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    extensions << tr("SpeedZoom transition")
+               << tr("Fade Through Color transition")
+               << tr("Camera Flash with position binding and shutter sound")
+               << tr("ScrollText credits generator")
+               << tr("RIFE frame interpolation")
+               << tr("NanoTank Cleanup and FrameRepair");
+#endif
+    const auto notice = QStringLiteral("<h2>%1</h2><p>%2</p><p><b>%3</b></p><ul><li>%4</li></ul>")
+                            .arg(tr("NanoTank – Unofficial Build").toHtmlEscaped(),
+                                 tr("This version is based on Shotcut and has been independently "
+                                    "extended with additional features by NanoTank. This is not an "
+                                    "official Shotcut version. The extensions are neither developed "
+                                    "nor officially supported by Meltytech, LLC.").toHtmlEscaped(),
+                                 tr("Integrated NanoTank extensions").toHtmlEscaped(),
+                                 extensions.join(QStringLiteral("</li><li>")));
     QMessageBox::about(
         this,
         tr("About %1").arg(qApp->applicationName()),
         QStringLiteral(
             "<h1>Shotcut version %2</h1>"
             "<p><a href=\"%3\">%1</a> is a free, open source, cross platform video editor.</p>"
+            "%6"
             "<small><p>%4</p>"
             "<p>Licensed under the %5</p>"
             "<p>This program proudly uses the following projects:<ul>"
@@ -3194,7 +3216,7 @@ void MainWindow::on_actionAbout_Shotcut_triggered()
             "This program is distributed in the hope that it will be useful, "
             "but WITHOUT ANY WARRANTY; without even the implied warranty of "
             "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.</small>")
-            .arg(qApp->applicationName(), qApp->applicationVersion(), url, copyright, license));
+            .arg(qApp->applicationName(), qApp->applicationVersion(), url, copyright, license, notice));
 }
 
 void MainWindow::keyPressEvent(QKeyEvent *event)

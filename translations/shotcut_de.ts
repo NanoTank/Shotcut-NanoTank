@@ -2183,6 +2183,50 @@ oder lassen Sie ihn leer, um die Zwischenablage zu verwenden:</translation>
 </context>
 <context>
     <name>EncodeDock</name>
+    <message>
+        <source>Audio Output Tracks</source>
+        <translation>Audio-Ausgabespuren</translation>
+    </message>
+    <message>
+        <source>Edit Audio Track…</source>
+        <translation>Audiotrack bearbeiten…</translation>
+    </message>
+    <message>
+        <source>Remove Audio Track</source>
+        <translation>Audiotrack entfernen</translation>
+    </message>
+    <message>
+        <source>+ Add Audio Track</source>
+        <translation>+ Audiotrack hinzufügen</translation>
+    </message>
+    <message>
+        <source>Could not prepare audio output tracks.</source>
+        <translation>Die Audio-Ausgabespuren konnten nicht vorbereitet werden.</translation>
+    </message>
+    <message>
+        <source>No audible timeline tracks selected for %1.</source>
+        <translation>Für %1 sind keine hörbaren Timeline-Spuren ausgewählt.</translation>
+    </message>
+    <message>
+        <source>Custom audio output tracks require a Matroska, MP4, or MOV container.</source>
+        <translation>Individuelle Audio-Ausgabespuren benötigen einen Matroska-, MP4- oder MOV-Container.</translation>
+    </message>
+    <message>
+        <source>Select at least one audible timeline track for %1.</source>
+        <translation>Wählen Sie mindestens eine hörbare Timeline-Spur für %1 aus.</translation>
+    </message>
+    <message>
+        <source>Turn off dual-pass encoding to export custom audio output tracks.</source>
+        <translation>Deaktivieren Sie die Zweipasskodierung für den Export individueller Audio-Ausgabespuren.</translation>
+    </message>
+    <message>
+        <source>FFmpeg is required to export custom audio output tracks.</source>
+        <translation>Für den Export individueller Audio-Ausgabespuren wird FFmpeg benötigt.</translation>
+    </message>
+    <message>
+        <source>Custom audio output tracks are available for file export.</source>
+        <translation>Individuelle Audio-Ausgabespuren sind beim Dateiexport verfügbar.</translation>
+    </message>
     <message><source>Embed chapter markers</source><translation>Kapitelmarken einbetten</translation></message>
     <message><source>Chapter markers are available for timeline exports.</source><translation>Kapitelmarken sind beim Export der Timeline verfügbar.</translation></message>
     <message><source>Chapter embedding requires a Matroska, MP4, or MOV container.</source><translation>Zum Einbetten von Kapitelmarken ist ein Matroska-, MP4- oder MOV-Container erforderlich.</translation></message>
@@ -3008,6 +3052,30 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
 </context>
 <context>
     <name>EncodeJob</name>
+    <message>
+        <source>Rendering video.</source>
+        <translation>Das Video wird gerendert.</translation>
+    </message>
+    <message>
+        <source>Rendering audio output track %1 of %2.</source>
+        <translation>Audio-Ausgabespur %1 von %2 wird gerendert.</translation>
+    </message>
+    <message>
+        <source>Could not encode audio output track %1 with codec %2 in %3.</source>
+        <translation>Audio-Ausgabespur %1 konnte mit dem Codec %2 in %3 nicht kodiert werden.</translation>
+    </message>
+    <message>
+        <source>Multiplexing audio output tracks.</source>
+        <translation>Die Audio-Ausgabespuren werden zusammengeführt.</translation>
+    </message>
+    <message>
+        <source>Could not replace the export destination.</source>
+        <translation>Die Zieldatei konnte nicht ersetzt werden.</translation>
+    </message>
+    <message>
+        <source>Exporting audio output tracks failed.</source>
+        <translation>Der Export der Audio-Ausgabespuren ist fehlgeschlagen.</translation>
+    </message>
     <message><source>Could not prepare chapter embedding.</source><translation>Das Einbetten der Kapitelmarken konnte nicht vorbereitet werden.</translation></message>
     <message><source>Embedding chapter markers.</source><translation>Kapitelmarken werden eingebettet.</translation></message>
     <message><source>Could not replace the exported file with the chapter version.</source><translation>Die Exportdatei konnte nicht durch die Datei mit Kapitelmarken ersetzt werden.</translation></message>
@@ -5298,6 +5366,54 @@ Clip B (100%) wählen.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>Multi-Audio Export</source>
+        <translation>Multi-Audio-Export</translation>
+    </message>
+    <message>
+        <source>Timeline marker binding and chapter export</source>
+        <translation>Positionsgebundene Timeline-Marker und Kapitelmarkenexport</translation>
+    </message>
+    <message>
+        <source>Numerical Speed Ramp with automatic clip shortening</source>
+        <translation>Numerische SpeedRamp mit automatischer Clipverkürzung</translation>
+    </message>
+    <message>
+        <source>SpeedZoom transition</source>
+        <translation>SpeedZoom-Übergang</translation>
+    </message>
+    <message>
+        <source>Fade Through Color transition</source>
+        <translation>Blende über Farbe</translation>
+    </message>
+    <message>
+        <source>Camera Flash with position binding and shutter sound</source>
+        <translation>Foto-Blitz mit Positionsbindung und Auslösegeräusch</translation>
+    </message>
+    <message>
+        <source>ScrollText credits generator</source>
+        <translation>ScrollText-Abspanngenerator</translation>
+    </message>
+    <message>
+        <source>RIFE frame interpolation</source>
+        <translation>RIFE-Frame-Interpolation</translation>
+    </message>
+    <message>
+        <source>NanoTank Cleanup and FrameRepair</source>
+        <translation>NanoTank Cleanup und FrameRepair</translation>
+    </message>
+    <message>
+        <source>NanoTank – Unofficial Build</source>
+        <translation>NanoTank – Unofficial Build</translation>
+    </message>
+    <message>
+        <source>This version is based on Shotcut and has been independently extended with additional features by NanoTank. This is not an official Shotcut version. The extensions are neither developed nor officially supported by Meltytech, LLC.</source>
+        <translation>Diese Version basiert auf Shotcut und wurde von NanoTank unabhängig um zusätzliche Funktionen erweitert. Es handelt sich nicht um eine offizielle Shotcut-Version. Die Erweiterungen werden weder von Meltytech, LLC entwickelt noch offiziell unterstützt.</translation>
+    </message>
+    <message>
+        <source>Integrated NanoTank extensions</source>
+        <translation>Integrierte NanoTank-Erweiterungen</translation>
+    </message>
     <message>
         <location filename="../src/mainwindow.ui" line="14"/>
         <source>Shotcut</source>
@@ -11817,6 +11933,10 @@ Entfernen Sie den Untertitelfilter, bevor Sie diese Spur entfernen.</translation
 </context>
 <context>
     <name>TimelineDock</name>
+    <message>
+        <source>Audio preview</source>
+        <translation>Audio-Vorschau</translation>
+    </message>
     <message>
         <source>Insert Camera Flash…</source>
         <translation>Foto-Blitz einfügen…</translation>
@@ -24441,6 +24561,57 @@ Click to select, drag to change position</source>
     <message>
         <source>%1 camera flashes</source>
         <translation>%1 Foto-Blitze</translation>
+    </message>
+</context>
+<context>
+    <name>MultiAudio</name>
+    <message>
+        <source>Edit audio output tracks</source>
+        <translation>Audio-Ausgabespuren bearbeiten</translation>
+    </message>
+    <message>
+        <source>Track %1</source>
+        <translation>Track %1</translation>
+    </message>
+    <message>
+        <source>Track name</source>
+        <translation>Spurname</translation>
+    </message>
+    <message>
+        <source>Language (ISO 639-2)</source>
+        <translation>Sprache (ISO 639-2)</translation>
+    </message>
+    <message>
+        <source>Default audio track</source>
+        <translation>Standardtonspur</translation>
+    </message>
+    <message>
+        <source>Include camera flash shutter sounds</source>
+        <translation>Auslösegeräusche der Foto-Blitze einbeziehen</translation>
+    </message>
+    <message>
+        <source>Follow the normal timeline mix</source>
+        <translation>Normalen Timeline-Mix übernehmen</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Alle auswählen</translation>
+    </message>
+    <message>
+        <source>Select none</source>
+        <translation>Keine auswählen</translation>
+    </message>
+    <message>
+        <source>%1 (muted)</source>
+        <translation>%1 (stummgeschaltet)</translation>
+    </message>
+    <message>
+        <source>All tracks (normal mix)</source>
+        <translation>Alle Spuren (normaler Mix)</translation>
+    </message>
+    <message>
+        <source>Audio preview</source>
+        <translation>Audio-Vorschau</translation>
     </message>
 </context>
 </TS>

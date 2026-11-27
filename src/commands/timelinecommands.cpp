@@ -15,6 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "multiaudio.h"
 #include "timelinecommands.h"
 
 #include "Logger.h"
@@ -2300,6 +2301,9 @@ RemoveTrackCommand::RemoveTrackCommand(MultitrackModel &model, int trackIndex, Q
     int mlt_index = m_model.trackList().at(m_trackIndex).mlt_index;
     QScopedPointer<Mlt::Producer> producer(m_model.tractor()->track(mlt_index));
     if (producer && producer->is_valid()) {
+        m_audioTrackId = producer->get(MultiAudio::trackId);
+        m_audioConfiguration = m_model.tractor()->get(MultiAudio::configuration);
+        m_wasMuted = producer->get_int("hide") & 2;
         // Save track name.
         m_trackName = QString::fromUtf8(producer->get(kTrackNameProperty));
         // Save producer UUID.
@@ -2345,6 +2349,13 @@ void RemoveTrackCommand::undo()
     int mlt_index = m_model.trackList().at(m_trackIndex).mlt_index;
     QScopedPointer<Mlt::Producer> producer(m_model.tractor()->track(mlt_index));
     Mlt::Playlist playlist(*producer);
+    if (playlist.is_valid() && !m_audioTrackId.isEmpty()) {
+        playlist.set(MultiAudio::trackId, m_audioTrackId.constData());
+        m_model.tractor()->set(MultiAudio::configuration, m_audioConfiguration.constData());
+        emit m_model.modified();
+    }
+    if (m_wasMuted)
+        m_model.setTrackMute(m_trackIndex, true);
     if (playlist.is_valid() && m_filtersProducer && m_filtersProducer->is_valid()) {
         MLT.setUuid(playlist, m_uuid);
         MLT.copyFilters(*m_filtersProducer, playlist);

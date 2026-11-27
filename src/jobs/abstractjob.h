@@ -68,6 +68,7 @@ signals:
     void finished(AbstractJob *job, bool isSuccess, QString failureTime = QString());
 
 protected:
+    void continueJob() { m_continuing = true; }
     void setKilled(bool = true);
     QList<QAction *> m_standardActions;
     QList<QAction *> m_successActions;
@@ -82,6 +83,7 @@ private slots:
     void onProgressUpdated(QStandardItem *, int percent);
 
 private:
+    bool m_continuing = false;
     bool m_ran;
     bool m_killed;
     QString m_log;

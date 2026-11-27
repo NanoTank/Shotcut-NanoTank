@@ -1,3 +1,26 @@
+# Multi-Audio-Export und Über-Dialog zur manuellen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+Entwickelt auf `feature/multi-audio-export` ab `2d7986d8`. Der Dateiexport
+unterstützt überlappende Audio-Ausgabemischungen mit Projektspeicherung und
+Undo/Redo. Die Timeline bietet eine sitzungsbezogene Audio-Vorschau. Der
+bestehende Über-Dialog zeigt die zweisprachige NanoTank-Herkunftsangabe und
+die Liste der integrierten Erweiterungen.
+
+Host-CTest 17/17 und gepinnter SDK-CTest 11/11 bestanden. Pakettests bei
+25 und 30000/1001 fps prüften MKV, MP4, MOV, Audioinhalte, Vorschau,
+Kapitel, Fehler und Abbruch. NVIDIA NVENC mit sechs Audio-Ausgabespuren
+bestand in beiden Bildraten. Foto-Blitz, Kapitelmarken, RNNoise und
+numerische SpeedRamp wurden auch im Paket geprüft.
+
+Abnahme-AppImage unter
+`out/multi-audio-export/abnahme/Shotcut-NanoTank-2d7986d8-wip-577d60c3-x86_64.AppImage`.
+SHA-256 `0933a8117bda71140cc93fbc5e186cae0bd22941682dac6cf318af3cbfdf7716`.
+[Bedienung, Testprojekte, Prüfnachweise und Grenzen](extensions/docs/MULTI-AUDIO-EXPORT.md).
+
+---
+
 # Timeline-Marker und Kapitelmarken manuell abgenommen
 
 Copyright (C) 2026 NanoTank.

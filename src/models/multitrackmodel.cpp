@@ -15,6 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "multiaudio.h"
 #include "multitrackmodel.h"
 
 #ifdef SHOTCUT_OWN_EXTENSIONS
@@ -4096,6 +4097,9 @@ void MultitrackModel::removeTrack(int trackIndex)
 
         //        foreach (Track t, m_trackList) LOG_DEBUG() << (t.type == VideoTrackType?"Video":"Audio") << "track number" << t.number << "mlt_index" << t.mlt_index;
         //        LOG_DEBUG() << trackIndex << "mlt_index" << track.mlt_index;
+
+        if (producer)
+            MultiAudio::forgetTrack(*this, QString::fromUtf8(producer->get(MultiAudio::trackId)));
 
         // Remove track.
         beginRemoveRows(QModelIndex(), trackIndex, trackIndex);

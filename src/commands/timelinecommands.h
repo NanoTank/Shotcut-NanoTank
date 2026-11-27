@@ -810,6 +810,9 @@ private:
     QString m_trackName;
     UndoHelper m_undoHelper;
     QScopedPointer<Mlt::Producer> m_filtersProducer;
+    QByteArray m_audioTrackId;
+    QByteArray m_audioConfiguration;
+    bool m_wasMuted = false;
     QUuid m_uuid;
 };
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2025 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,6 +35,8 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QJSEngine>
+#include <QLocale>
+#include <QSignalBlocker>
 #include <QTemporaryFile>
 #include <QTextStream>
 #include <QUrl>
@@ -77,11 +79,25 @@ EncodeJob::EncodeJob(const QString &name,
     connect(action, SIGNAL(triggered()), this, SLOT(onEmbedChapters()));
     m_successActions << action;
     connect(this, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (m_remuxing && error == QProcess::FailedToStart) {
+        if (m_audioExport && error == QProcess::FailedToStart) {
+            appendToLog(errorString() + '\n');
+            finishAudioExport(false);
+        } else if (m_remuxing && error == QProcess::FailedToStart) {
             appendToLog(errorString() + '\n');
             finishChapterRemux(1, QProcess::CrashExit);
         }
     });
+}
+
+EncodeJob::~EncodeJob()
+{
+    if (m_audioExport && state() != QProcess::NotRunning) {
+        // The queue can destroy a running job during application shutdown.
+        // Close process handles before removing the working directory.
+        const QSignalBlocker blocker(this);
+        kill();
+        waitForFinished();
+    }
 }
 
 QString EncodeJob::chapterContainer(const QString &format, const QString &target)
@@ -92,6 +108,200 @@ QString EncodeJob::chapterContainer(const QString &format, const QString &target
     if (container == "mp4" || container == "mov")
         return container;
     return {};
+}
+
+bool EncodeJob::setAudioOutputs(const QDomDocument &document, const QDomDocument &videoDocument,
+                                const QString &container, const MultiAudio::Outputs &outputs,
+                                bool video, qint64 durationUs)
+{
+    auto work = std::make_unique<AudioExport>(
+        QFileInfo(objectName()).absolutePath() + "/.shotcut-audio-XXXXXX");
+    if (!work->directory.isValid() || !m_xml)
+        return false;
+    work->container = container;
+    work->audioCodec = document.documentElement().firstChildElement("consumer").attribute("acodec");
+    work->outputs = outputs;
+    work->durationUs = durationUs;
+    work->video = video;
+    for (int index = video ? -1 : 0; index < outputs.size(); ++index) {
+        auto phase = (index < 0 ? videoDocument : document).cloneNode(true).toDocument();
+        const auto path = work->directory.filePath(QStringLiteral("stream-%1").arg(index + 1));
+        auto consumer = phase.documentElement().firstChildElement("consumer");
+        consumer.setAttribute("target", path);
+        consumer.setAttribute("f", container);
+        consumer.removeAttribute("movflags");
+        if (index < 0) {
+            consumer.setAttribute("an", 1);
+            consumer.setAttribute("audio_off", 1);
+        } else {
+            MultiAudio::route(phase, outputs[index]);
+            consumer.setAttribute("vn", 1);
+            consumer.setAttribute("video_off", 1);
+            consumer.setAttribute("sn", 1);
+            consumer.setAttribute("real_time", -1);
+            // Keep the MLT project clock for the audio filters and samples.
+            consumer.removeAttribute("r");
+            consumer.removeAttribute("frame_rate_num");
+            consumer.removeAttribute("frame_rate_den");
+        }
+        work->media.append(path);
+        if (work->xml.isEmpty()) {
+            if (!m_xml->open())
+                return false;
+            const auto bytes = phase.toByteArray();
+            const bool written = m_xml->resize(0) && m_xml->write(bytes) == bytes.size()
+                                 && m_xml->flush();
+            m_xml->close();
+            if (!written)
+                return false;
+            work->xml.append(xmlPath());
+        } else {
+            const auto xmlPath = path + ".mlt";
+            QFile file(xmlPath);
+            const auto bytes = phase.toByteArray();
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.flush())
+                return false;
+            work->xml.append(xmlPath);
+        }
+    }
+    m_audioExport = std::move(work);
+    return true;
+}
+
+void EncodeJob::start()
+{
+    if (m_audioExport) {
+        const auto &work = *m_audioExport;
+        if (work.video && work.phase == 0)
+            appendToLog(tr("Rendering video.") + '\n');
+        else
+            appendToLog(tr("Rendering audio output track %1 of %2.")
+                            .arg(work.phase + 1 - int(work.video)).arg(work.outputs.size()) + '\n');
+    }
+    MeltJob::start();
+}
+
+int EncodeJob::renderProgress(int percent) const
+{
+    if (!m_audioExport)
+        return percent;
+    const auto &work = *m_audioExport;
+    return (95 * (work.phase * 100 + percent)) / (100 * work.media.size());
+}
+
+void EncodeJob::advanceAudioExport(int exitCode, QProcess::ExitStatus status)
+{
+    if (m_audioExport->muxing) {
+        finishAudioExport(exitCode == 0 && status == QProcess::NormalExit);
+        return;
+    }
+    auto &work = *m_audioExport;
+    if (stopped() || exitCode != 0 || status != QProcess::NormalExit
+        || QFileInfo(work.media[work.phase]).size() <= 0) {
+        if (!stopped() && (!work.video || work.phase > 0)) {
+            const auto codec = work.audioCodec.isEmpty() ? tr("Automatic") : work.audioCodec;
+            appendToLog(tr("Could not encode audio output track %1 with codec %2 in %3.")
+                            .arg(work.phase + 1 - int(work.video)).arg(codec, work.container) + '\n');
+        }
+        finishAudioExport(false);
+        return;
+    }
+    ++work.phase;
+    if (work.phase == work.media.size()) {
+        startAudioMux();
+        return;
+    }
+    QFile source(work.xml[work.phase]);
+    if (!source.open(QIODevice::ReadOnly) || !m_xml->open()) {
+        finishAudioExport(false);
+        return;
+    }
+    const auto bytes = source.readAll();
+    const bool written = m_xml->resize(0) && m_xml->write(bytes) == bytes.size() && m_xml->flush();
+    m_xml->close();
+    if (!written) {
+        finishAudioExport(false);
+        return;
+    }
+    resetRenderProgress();
+    setUseMultiConsumer(false);
+    continueJob();
+    start();
+    emit progressUpdated(m_item, renderProgress(0));
+}
+
+void EncodeJob::startAudioMux()
+{
+    auto &work = *m_audioExport;
+    QStringList args{"-hide_banner", "-nostdin", "-progress", "pipe:2", "-nostats"};
+    for (const auto &path : work.media)
+        args << "-i" << path;
+    QString chaptersInput = "-1";
+    if (!m_chapterMetadata.isEmpty()) {
+        const auto metadataPath = work.directory.filePath("chapters.txt");
+        QFile file(metadataPath);
+        if (!file.open(QIODevice::WriteOnly) || file.write(m_chapterMetadata) != m_chapterMetadata.size()
+            || !file.flush()) {
+            finishAudioExport(false);
+            return;
+        }
+        args << "-f" << "ffmetadata" << "-i" << metadataPath;
+        chaptersInput = QString::number(work.media.size());
+    }
+    args << "-map_metadata" << "0" << "-map_chapters" << chaptersInput;
+    if (work.video)
+        args << "-map" << "0:v:0" << "-map" << "0:s?";
+    for (int index = 0; index < work.outputs.size(); ++index) {
+        const auto &output = work.outputs[index];
+        const auto stream = QStringLiteral(":%1").arg(index);
+        const auto title = output.name.isEmpty() ? MultiAudio::label(output, index) : output.name;
+        auto language = output.language.isEmpty() ? QStringLiteral("und") : output.language;
+        if (work.container == "mov") {
+            // QuickTime's legacy language table uses bibliographic codes.
+            const auto bibliographic = QLocale::languageToCode(
+                QLocale::codeToLanguage(language, QLocale::ISO639Part2), QLocale::ISO639Part2B);
+            if (!bibliographic.isEmpty())
+                language = bibliographic;
+        }
+        args << "-map" << QStringLiteral("%1:a:0").arg(index + int(work.video))
+             << "-metadata:s:a" + stream << "title=" + title
+             << "-metadata:s:a" + stream << "handler_name=" + title
+             << "-metadata:s:a" + stream << "language=" + language
+             << "-disposition:a" + stream << (output.isDefault ? "default" : "0");
+    }
+    if (work.container == "mp4" || work.container == "mov")
+        args << "-movflags" << "+faststart";
+    args << "-c" << "copy" << "-f" << work.container << work.directory.filePath("result");
+    work.muxing = true;
+    emit progressUpdated(m_item, 95);
+    appendToLog(tr("Multiplexing audio output tracks.") + '\n');
+    continueJob();
+    AbstractJob::start(QDir(qApp->applicationDirPath()).filePath("ffmpeg"), args);
+}
+
+void EncodeJob::finishAudioExport(bool success)
+{
+    if (success && !stopped()) {
+        const QFileInfo target(objectName());
+        const QFileInfo result(m_audioExport->directory.filePath("result"));
+        std::error_code error;
+        if (result.size() > 0 && !target.isSymLink()) {
+            if (target.exists())
+                QFile::setPermissions(result.absoluteFilePath(), QFile::permissions(target.absoluteFilePath()));
+            std::filesystem::rename(std::filesystem::path(result.absoluteFilePath().toStdU16String()),
+                                    std::filesystem::path(target.absoluteFilePath().toStdU16String()),
+                                    error);
+            success = !error;
+        } else {
+            success = false;
+        }
+        if (!success)
+            appendToLog(tr("Could not replace the export destination.") + '\n');
+    }
+    if (!success && !stopped())
+        appendToLog(tr("Exporting audio output tracks failed.") + '\n');
+    m_audioExport.reset();
+    AbstractJob::onFinished(success ? 0 : 1, QProcess::NormalExit);
 }
 
 void EncodeJob::setChapters(QString container, QByteArray metadata)
@@ -166,7 +376,17 @@ void EncodeJob::finishChapterRemux(int exitCode, QProcess::ExitStatus exitStatus
 
 void EncodeJob::onReadyRead()
 {
-    if (m_remuxing)
+    if (m_audioExport && m_audioExport->muxing) {
+        while (canReadLine()) {
+            const auto line = readLine();
+            if (line.startsWith("out_time_us=") && m_audioExport->durationUs > 0) {
+                const auto fraction = line.mid(12).toLongLong() / double(m_audioExport->durationUs);
+                emit progressUpdated(m_item, 95 + qBound(0, int(fraction * 5), 4));
+            } else {
+                appendToLog(QString::fromUtf8(line));
+            }
+        }
+    } else if (m_remuxing)
         AbstractJob::onReadyRead();
     else
         MeltJob::onReadyRead();
@@ -382,6 +602,10 @@ void EncodeJob::onEmbedChapters()
 
 void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
+    if (m_audioExport) {
+        advanceAudioExport(exitCode, exitStatus);
+        return;
+    }
     if (m_remuxing) {
         finishChapterRemux(exitCode, exitStatus);
         return;

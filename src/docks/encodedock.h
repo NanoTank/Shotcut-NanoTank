@@ -158,12 +158,18 @@ private:
         AudioChannels4,
         AudioChannels6,
     };
+    class QGroupBox *m_audioOutputsGroup = nullptr;
+    class QComboBox *m_audioOutputs = nullptr;
+    class QLabel *m_audioOutputWarning = nullptr;
+    class QPushButton *m_removeAudioOutput = nullptr;
     Ui::EncodeDock *ui;
     Mlt::Properties *m_presets;
     QScopedPointer<MeltJob> m_immediateJob;
     QString m_extension;
     QString configuredContainer() const;
     QString chapterContainer(const QString &target = {}) const;
+    void updateAudioOutputs();
+    bool validateAudioOutputs(const QString &target, bool dualPass);
     void updateChapterOption();
     QByteArray chapterMetadata(const QString &container, int first, int pastEnd) const;
     Mlt::Properties *m_profiles;

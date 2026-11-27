@@ -269,8 +269,13 @@ void multiAudioSelfTest(MainWindow *window)
             preview->setCurrentIndex(2);
             QMetaObject::invokeMethod(preview, "activated", Q_ARG(int, 2));
             const auto excluded = playlist(1);
-            std::unique_ptr<Mlt::Filter> mute(excluded->filter(excluded->filter_count() - 1));
-            require(mute && mute->get_int("_loader") && excluded->get_int("hide") == 1
+            bool mutedInPreview = false;
+            for (int i = 0; i < excluded->filter_count(); ++i) {
+                const std::unique_ptr<Mlt::Filter> filter(excluded->filter(i));
+                mutedInPreview |= filter && filter->get_int("_loader")
+                                  && filter->get_double("level") == -1000;
+            }
+            require(mutedInPreview && excluded->get_int("hide") == 1
                         && stack->count() == undoCount && !window->isWindowModified(),
                     "preview is transient and undo-neutral");
             // Read real audio from the live timeline with its normal consumer parked.

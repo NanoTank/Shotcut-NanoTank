@@ -704,16 +704,17 @@ void MultitrackModel::setTrackRole(int row, AudioTrackRole role)
 
 void MultitrackModel::setTrackMute(int row, bool mute)
 {
-    if (row < m_trackList.size()) {
+    if (row >= 0 && row < m_trackList.size()) {
         int i = m_trackList.at(row).mlt_index;
         QScopedPointer<Mlt::Producer> track(m_tractor->track(i));
         if (track) {
             int hide = track->get_int("hide");
-            if (mute)
-                hide |= 2;
-            else
-                hide ^= 2;
-            track->set("hide", hide);
+            const int updated = mute ? hide | 2 : hide & ~2;
+            if (updated == hide)
+                return;
+            track->set("hide", updated);
+            if (MLT.producer() && MLT.producer()->get_producer() == m_tractor->get_producer())
+                MLT.refreshTimelineAudio();
 
             QModelIndex modelIndex = index(row, 0);
             QVector<int> roles;

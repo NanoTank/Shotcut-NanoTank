@@ -6,7 +6,6 @@
 #include "models/multitrackmodel.h"
 #include "shotcut_mlt_properties.h"
 
-#include <QAction>
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QComboBox>
@@ -18,6 +17,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QLabel>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QScrollArea>
@@ -313,7 +313,7 @@ void forgetTrack(MultitrackModel &model, const QString &id)
         tractor->set(configuration, QJsonDocument(list).toJson(QJsonDocument::Compact).constData());
 }
 
-void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
+void setupPreview(MultitrackModel &model, QComboBox *combo, QWidget *panel, QLabel *status)
 {
     struct Preview {
         struct MutedTrack {
@@ -339,41 +339,75 @@ void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
         ~Preview() { clear(); }
     };
     auto preview = std::make_shared<Preview>();
-    const auto apply = [&model, combo, preview] {
-        preview->clear();
+    const auto apply = [&model, combo, status, preview] {
         const int index = combo->currentIndex() - 1;
         const auto list = outputs(model);
-        auto tractor = model.tractor();
-        preview->selectedId = index >= 0 && index < list.size() ? list[index].id : QString();
-        if (tractor && index >= 0 && index < list.size()) {
-            const auto &output = list[index];
-            if (!output.automatic) {
+        const auto output = index >= 0 && index < list.size() ? &list[index] : nullptr;
+        preview->selectedId = output ? output->id : QString();
+
+        const bool silent = output && !hasSources(*output, tracks(model));
+        status->setText(silent ? tr("All timeline tracks in this mix are muted or missing. "
+                                    "Choose the normal mix to hear other unmuted tracks.")
+                               : QString());
+        status->setVisible(silent);
+        QList<Mlt::Producer> excluded;
+        QList<Mlt::Filter> shutters;
+        if (auto tractor = model.tractor(); tractor && output) {
+            if (!output->automatic) {
                 for (const auto &entry : model.trackList()) {
                     const std::unique_ptr<Mlt::Producer> track(tractor->track(entry.mlt_index));
-                    if (track && !output.tracks.contains(QString::fromUtf8(track->get(trackId)))) {
-                        Mlt::Filter filter(MLT.profile(), "volume");
-                        if (filter.is_valid()) {
-                            filter.set("level", "-1000dB");
-                            filter.set("_loader", 1); // Excluded from MLT project and export XML.
-                            track->attach(filter);
-                            preview->muted.append({*track, filter});
-                        }
-                    }
+                    if (track && !output->tracks.contains(QString::fromUtf8(track->get(trackId))))
+                        excluded.append(*track);
                 }
             }
-            if (!output.shutter) {
+            if (!output->shutter) {
                 for (int i = 0; i < tractor->filter_count(); ++i) {
                     const std::unique_ptr<Mlt::Filter> filter(tractor->filter(i));
-                    if (filter && QString::fromUtf8(filter->get("mlt_service")) == "nanotank_camera_flash") {
-                        filter->set("_shotcut:previewShutterMuted", 1);
-                        preview->shutters.append(*filter);
-                    }
+                    if (filter && QString::fromUtf8(filter->get("mlt_service")) == "nanotank_camera_flash")
+                        shutters.append(*filter);
                 }
             }
         }
-        MLT.refreshConsumer();
+
+        const bool sameTracks = excluded.size() == preview->muted.size()
+            && std::equal(excluded.begin(), excluded.end(), preview->muted.begin(),
+                          [](Mlt::Producer &producer, Preview::MutedTrack &muted) {
+                              return producer.get_producer() == muted.producer.get_producer();
+                          });
+        const bool sameShutters = shutters.size() == preview->shutters.size()
+            && std::equal(shutters.begin(), shutters.end(), preview->shutters.begin(),
+                          [](Mlt::Filter &a, Mlt::Filter &b) { return a.get_filter() == b.get_filter(); });
+        if (sameTracks && sameShutters)
+            return;
+
+        preview->clear();
+        for (auto &track : excluded) {
+            Mlt::Filter filter(MLT.profile(), "volume");
+            if (!filter.is_valid())
+                continue;
+            filter.set("level", "-1000dB");
+            filter.set("_loader", 1); // Excluded from MLT project and export XML.
+            int meter = track.filter_count();
+            for (int i = 0; i < track.filter_count(); ++i) {
+                const std::unique_ptr<Mlt::Filter> current(track.filter(i));
+                if (current && !qstrcmp(current->get(kShotcutFilterProperty), "audioLevel")) {
+                    meter = i;
+                    break;
+                }
+            }
+            track.attach(filter);
+            if (meter < track.filter_count() - 1)
+                track.move_filter(track.filter_count() - 1, meter);
+            preview->muted.append({track, filter});
+        }
+        for (auto &filter : shutters)
+            filter.set("_shotcut:previewShutterMuted", 1);
+        preview->shutters = shutters;
+        if (model.tractor() && MLT.producer()
+            && model.tractor()->get_producer() == MLT.producer()->get_producer())
+            MLT.refreshTimelineAudio();
     };
-    const auto update = [&model, combo, action, preview, apply] {
+    const auto update = [&model, combo, panel, status, preview, apply] {
         auto tractor = model.tractor();
         const auto current = tractor ? tractor->get_tractor() : nullptr;
         const auto list = outputs(model);
@@ -400,15 +434,16 @@ void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
             combo->addItem(tr("All tracks (normal mix)"));
             for (int i = 0; i < list.size(); ++i)
                 combo->addItem(label(list[i], i));
-            action->setVisible(visible);
+            panel->setVisible(visible);
             combo->setCurrentIndex(selection);
         }
-        if (selection || !preview->muted.isEmpty() || !preview->shutters.isEmpty())
+        if (selection || !preview->muted.isEmpty() || !preview->shutters.isEmpty() || !status->isHidden())
             apply();
     };
     combo->setToolTip(tr("Audio preview"));
     combo->setAccessibleName(tr("Audio preview"));
-    action->setVisible(false);
+    panel->hide();
+    status->hide();
     QObject::connect(combo, &QComboBox::activated, combo, apply);
     QObject::connect(&model, &MultitrackModel::aboutToClose, combo, [preview] {
         preview->clear();

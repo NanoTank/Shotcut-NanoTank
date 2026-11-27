@@ -1,3 +1,29 @@
+# Multi-Audio-Import und Wiedergabe nachgebessert
+
+Copyright (C) 2026 NanoTank.
+
+Fortsetzung von `7e85e85f` auf `feature/multi-audio-export`. Die
+Dateivorbereitung schließt ihren Fortschrittsdialog vor der Streamauswahl.
+Beim Wechsel des Vorschaumixes und bei manuellen Stummschaltungen verwirft
+der Player gepufferte Frames mit der vorherigen Mischung. Die eigene
+Vorschauzeile zeigt den Grund, wenn im gewählten Mix keine Timeline-Spur
+freigegeben ist.
+
+Der Baseline-Fehler wurde mit echtem QML-Dateidrop im entpackten AppImage
+am Desktop reproduziert. Desktop-Tests der korrigierten Fassung bestanden
+mit zwei, drei und sechs Audiostreams. PCM aus dem laufenden Player,
+Track-Meter, Wellenformdaten, einzelne Gain-Filter und erneutes Öffnen
+wurden geprüft. Host-CTest 17/17 und SDK-CTest 11/11 bestanden.
+Die Paketregressionen für Import-/Export-Roundtrip, Kapitelmarken,
+Foto-Blitz, SpeedRamp, RNNoise und NVIDIA NVENC bestanden.
+
+Abnahme-AppImage unter
+`out/multi-audio-playback/abnahme/Shotcut-NanoTank-7e85e85f-wip-40fefc91-x86_64.AppImage`.
+SHA-256 `490a0c8a4c96cabc1b78632954aa664143d52ec7640b2d228bd1f43f4f896273`.
+[Ursachen, Messungen und Testprojekte](extensions/docs/MULTI-AUDIO-IMPORT.md).
+
+---
+
 # Multi-Audio-Import zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

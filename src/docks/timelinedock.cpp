@@ -422,7 +422,7 @@ TimelineDock::TimelineDock(QWidget *parent)
     toolbar->addAction(Actions["timelineZoomFitAction"]);
     toolbar->addSeparator();
     toolbar->addAction(Actions["timelineRecordAudioAction"]);
-    auto audioPreviewPanel = new QWidget(toolbar);
+    auto audioPreviewPanel = new QWidget;
     auto audioPreviewLayout = new QHBoxLayout(audioPreviewPanel);
     audioPreviewLayout->setContentsMargins(4, 0, 4, 0);
     auto audioPreview = new QComboBox(audioPreviewPanel);
@@ -431,9 +431,13 @@ TimelineDock::TimelineDock(QWidget *parent)
     audioPreviewLabel->setBuddy(audioPreview);
     audioPreviewLayout->addWidget(audioPreviewLabel);
     audioPreviewLayout->addWidget(audioPreview);
-    auto audioPreviewAction = toolbar->addWidget(audioPreviewPanel);
-    MultiAudio::setupPreview(m_model, audioPreview, audioPreviewAction);
+    auto audioPreviewStatus = new QLabel(audioPreviewPanel);
+    audioPreviewStatus->setObjectName("multiAudioPreviewStatus");
+    audioPreviewStatus->setWordWrap(true);
+    audioPreviewLayout->addWidget(audioPreviewStatus, 1);
+    MultiAudio::setupPreview(m_model, audioPreview, audioPreviewPanel, audioPreviewStatus);
     vboxLayout->setMenuBar(toolbar);
+    vboxLayout->addWidget(audioPreviewPanel);
 
     qmlRegisterType<MultitrackModel>("Shotcut.Models", 1, 0, "MultitrackModel");
     qmlRegisterType<MarkersModel>("Shotcut.Models", 1, 0, "MarkersModel");
@@ -3868,64 +3872,65 @@ void TimelineDock::handleDrop(int trackIndex, int position, QString xmlOrUrls)
                     MAIN.open(Util::removeFileScheme(url, false), &properties, false /* play */);
             }
 
-            LongUiTask longTask(QObject::tr("Drop Files"));
             Mlt::Playlist playlist(MLT.profile());
             ResourceDialog dialog(this);
-            for (const auto &path : Util::sortedFileList(urls)) {
-                if (MAIN.isSourceClipMyProject(path, /* withDialog */ false))
-                    continue;
-                if (MLT.checkFile(path)) {
-                    MAIN.showStatusMessage(QObject::tr("Failed to open ").append(path));
-                    continue;
-                }
-                longTask.reportProgress(Util::baseName(path), i++, count);
-                Mlt::Producer p;
-                if (path.endsWith(".mlt") || path.endsWith(".xml")) {
-                    p = Util::openMltVirtualClip(path);
-                    if (!p.is_valid()) {
-                        MAIN.showStatusMessage(tr("Failed to open ").append(path));
+            {
+                LongUiTask longTask(QObject::tr("Drop Files"));
+                for (const auto &path : Util::sortedFileList(urls)) {
+                    if (MAIN.isSourceClipMyProject(path, /* withDialog */ false))
+                        continue;
+                    if (MLT.checkFile(path)) {
+                        MAIN.showStatusMessage(QObject::tr("Failed to open ").append(path));
                         continue;
                     }
-                } else {
-                    p = Mlt::Producer(MLT.profile(), path.toUtf8().constData());
-                }
-                if (p.is_valid()) {
-                    if (!qstrcmp(p.get("mlt_service"), "avformat") && !p.get_int("seekable")) {
-                        MAIN.showStatusMessage(QObject::tr("Not adding non-seekable file: ")
-                                               + Util::baseName(path));
-                        continue;
-                    }
-                    Mlt::Producer *producer = MLT.setupNewProducer(&p);
-                    producer->set(kShotcutSkipConvertProperty, 1);
-                    if (MLT.isLiveProducer(producer)) {
-                        LongUiTask::cancel();
-                        DurationDialog durationDialog(this);
-                        durationDialog.setDuration(MLT.profile().fps() * 5);
-                        if (durationDialog.exec() == QDialog::Accepted) {
-                            producer->set_in_and_out(0, durationDialog.duration() - 1);
-                        } else {
+                    longTask.reportProgress(Util::baseName(path), i++, count);
+                    Mlt::Producer p;
+                    if (path.endsWith(".mlt") || path.endsWith(".xml")) {
+                        p = Util::openMltVirtualClip(path);
+                        if (!p.is_valid()) {
+                            MAIN.showStatusMessage(tr("Failed to open ").append(path));
                             continue;
                         }
                     } else {
-                        ProxyManager::generateIfNotExists(*producer);
+                        p = Mlt::Producer(MLT.profile(), path.toUtf8().constData());
                     }
-                    playlist.append(*producer);
-                    dialog.add(producer);
-                    delete producer;
+                    if (p.is_valid()) {
+                        if (!qstrcmp(p.get("mlt_service"), "avformat") && !p.get_int("seekable")) {
+                            MAIN.showStatusMessage(QObject::tr("Not adding non-seekable file: ")
+                                                   + Util::baseName(path));
+                            continue;
+                        }
+                        const std::unique_ptr<Mlt::Producer> producer(MLT.setupNewProducer(&p));
+                        producer->set(kShotcutSkipConvertProperty, 1);
+                        if (MLT.isLiveProducer(producer.get())) {
+                            LongUiTask::cancel();
+                            DurationDialog durationDialog(this);
+                            durationDialog.setDuration(MLT.profile().fps() * 5);
+                            if (durationDialog.exec() == QDialog::Accepted) {
+                                producer->set_in_and_out(0, durationDialog.duration() - 1);
+                            } else {
+                                continue;
+                            }
+                        } else {
+                            ProxyManager::generateIfNotExists(*producer);
+                        }
+                        playlist.append(*producer);
+                        dialog.add(producer.get());
+                    }
                 }
             }
+            // A modal progress dialog can appear even for one file (range 0..0).
+            // Destroy it before opening any file-selection or stream-selection dialog.
             xml = MLT.XML(&playlist);
             if (Settings.showConvertClipDialog() && dialog.producerCount() > 1
                 && dialog.hasTroubleClips()) {
                 dialog.selectTroubleClips();
                 dialog.setWindowTitle(tr("Dropped Files"));
-                longTask.cancel();
                 dialog.exec();
             } else if (Settings.showConvertClipDialog() && dialog.producerCount() == 1) {
                 Mlt::Producer producer = dialog.producer(0);
                 QString convertAdvice = Util::getConversionAdvice(&producer);
                 if (!convertAdvice.isEmpty()) {
-                    longTask.cancel();
                     Util::offerSingleFileConversion(convertAdvice, &producer, this);
                 }
             }

@@ -485,6 +485,18 @@ void Controller::refreshConsumer(bool scrubAudio)
     }
 }
 
+void Controller::refreshTimelineAudio()
+{
+    if (!m_blockRefresh && isMultitrack() && !isPaused() && m_consumer
+        && !m_consumer->is_stopped()) {
+        // Apply a changed mix from the displayed position when buffered frames
+        // still contain the previous mix. Keep the current playback speed.
+        m_producer->seek(m_consumer->position() + 1);
+        m_consumer->purge();
+    }
+    refreshConsumer();
+}
+
 bool Controller::saveXML(const QString &filename,
                          Service *service,
                          bool withRelativePaths,

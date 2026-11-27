@@ -92,6 +92,7 @@ public:
     void onWindowResize();
     virtual void seek(int position);
     virtual void refreshConsumer(bool scrubAudio = false);
+    void refreshTimelineAudio();
     bool saveXML(const QString &filename,
                  Service *service = nullptr,
                  bool withRelativePaths = true,

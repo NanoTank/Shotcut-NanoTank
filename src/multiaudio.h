@@ -5,8 +5,8 @@
 #include <QSet>
 #include <QString>
 
-class QAction;
 class QComboBox;
+class QLabel;
 class QWidget;
 class QDomDocument;
 class MultitrackModel;
@@ -41,6 +41,6 @@ bool hasSources(const Output &output, const QList<Track> &tracks);
 void edit(MultitrackModel &model, QWidget *parent, int index, bool append = false);
 void remove(MultitrackModel &model, int index);
 void forgetTrack(MultitrackModel &model, const QString &id);
-void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action);
+void setupPreview(MultitrackModel &model, QComboBox *combo, QWidget *panel, QLabel *status);
 void route(QDomDocument &document, const Output &output);
 }

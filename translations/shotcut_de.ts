@@ -24566,6 +24566,10 @@ Click to select, drag to change position</source>
 <context>
     <name>MultiAudio</name>
     <message>
+        <source>All timeline tracks in this mix are muted or missing. Choose the normal mix to hear other unmuted tracks.</source>
+        <translation>Alle Timeline-Spuren in diesem Mix sind stummgeschaltet oder fehlen. Wählen Sie den normalen Mix, um andere hörbare Spuren abzuspielen.</translation>
+    </message>
+    <message>
         <source>Edit audio output tracks</source>
         <translation>Audio-Ausgabespuren bearbeiten</translation>
     </message>

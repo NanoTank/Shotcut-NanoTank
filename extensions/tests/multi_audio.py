@@ -8,6 +8,7 @@ from fractions import Fraction
 import json
 import math
 import os
+import shutil
 from pathlib import Path
 
 from workspace import ROOT, Workspace
@@ -26,7 +27,7 @@ def level(samples, frequency, start, end):
     return 2 * math.hypot(real, imag) / len(segment)
 
 
-def acceptance(appdir, profile, fps, keep, hardware_encoder):
+def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None):
     launch = appdir / "AppRun" if appdir else ROOT / "extensions/build/run-local.sh"
     probe = appdir / "usr/bin/ffprobe" if appdir else "ffprobe"
     ffmpeg = "ffmpeg"
@@ -167,6 +168,9 @@ def acceptance(appdir, profile, fps, keep, hardware_encoder):
         report["Hardware encoder"] = {"encoder": hardware_encoder, "probe": hardware}
     assert not list(work.glob(".shotcut-audio-*")), "artifact leak after success or cancellation"
     (work / "multi-audio-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    if export_to:
+        for file in ("two.mp4", "three.mov"):
+            shutil.copy2(work / file, export_to / file)
     workspace.success()
     print(workspace.path if keep else workspace.report_path)
 

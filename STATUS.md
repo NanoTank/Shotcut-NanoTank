@@ -1,3 +1,27 @@
+# Multi-Audio-Import zur manuellen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+Fortsetzung von `e08eb6cc` auf `feature/multi-audio-export`. Der
+Timeline-Import unterstützt Standardton, Video ohne Ton und getrennte
+Audiospuren mit Originaldatei-Referenzen, wählbarer Gruppierung und
+Exportzuordnung. Die Audio-Vorschau übernimmt die importierte
+Standardfassung. Der Über-Dialog führt „Multi-Audio-Import und -Export“ auf.
+
+Host-CTest 17/17 und SDK-CTest 11/11 bestanden. Der Roundtrip im AppImage
+bei 25 und 30000/1001 fps verwendete echte Shotcut-Exporte in MP4 und MOV
+sowie ein MKV mit sechs Audiostreams und unterschiedlichen Zeitgrenzen.
+ffprobe und Signalmessung prüften die bearbeiteten MKV-Ausgaben. Export
+mit NVIDIA NVENC, Kapitelmarken, Foto-Blitz, SpeedRamp und RNNoise wurden
+im neuen Paket erneut geprüft.
+
+Abnahme-AppImage unter
+`out/multi-audio-import/abnahme/Shotcut-NanoTank-e08eb6cc-wip-781039b6-x86_64.AppImage`.
+SHA-256 `928b5f97220362cc746caf51eef1560aac62c8094028b032385dacfce1065bb8`.
+[Bedienung, technische Entscheidungen und Testprojekte](extensions/docs/MULTI-AUDIO-IMPORT.md).
+
+---
+
 # Multi-Audio-Export und Über-Dialog zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

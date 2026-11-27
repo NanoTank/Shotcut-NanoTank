@@ -81,12 +81,12 @@ void multiAudioSelfTest(MainWindow *window)
                 about->trigger();
                 require(verified, "About dialog text, original title, icon and license");
             };
-            checkAbout("This is not an official Shotcut version.", "Multi-Audio Export");
+            checkAbout("This is not an official Shotcut version.", "Multi-Audio Import and Export");
             QTranslator german;
             require(german.load("shotcut_de", QmlApplication::dataDir().filePath("shotcut/translations")),
                     "German translator");
             qApp->installTranslator(&german);
-            checkAbout("Es handelt sich nicht um eine offizielle Shotcut-Version.", "Multi-Audio-Export");
+            checkAbout("Es handelt sich nicht um eine offizielle Shotcut-Version.", "Multi-Audio-Import und -Export");
             qApp->removeTranslator(&german);
 
             const auto work = qEnvironmentVariable("NANOTANK_INTEGRATION_WORK");

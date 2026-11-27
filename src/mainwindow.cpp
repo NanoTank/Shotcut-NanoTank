@@ -3165,7 +3165,7 @@ void MainWindow::on_actionAbout_Shotcut_triggered()
         "<a href=\"https://www.gnu.org/licenses/gpl.html\">GNU General Public License v3.0</a>");
     const auto url = QStringLiteral("https://www.shotcut.org/");
     QStringList extensions{
-        tr("Multi-Audio Export"),
+        tr("Multi-Audio Import and Export"),
         tr("Timeline marker binding and chapter export"),
         tr("Numerical Speed Ramp with automatic clip shortening"),
     };

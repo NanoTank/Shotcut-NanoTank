@@ -772,6 +772,8 @@ public:
     void redo();
     void undo();
 
+    int trackIndex() const { return m_trackIndex; }
+
 private:
     MultitrackModel &m_model;
     int m_trackIndex;

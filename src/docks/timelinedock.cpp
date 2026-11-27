@@ -49,6 +49,7 @@
 #include "widgets/countproducerwidget.h"
 #include "widgets/docktoolbar.h"
 #include "multiaudio.h"
+#include "multiaudioimport.h"
 #include <QComboBox>
 #include <QLabel>
 #include "widgets/glaxnimateproducerwidget.h"
@@ -2887,6 +2888,10 @@ void TimelineDock::append(int trackIndex)
             return;
         }
 
+        if (MultiAudio::import(*this, xmlToUse, trackIndex,
+                               MultiAudio::appendPosition(*this, trackIndex), MultiAudio::Placement::Append))
+            return;
+
         // Insert multiple if the XML is a <tractor> with child <property name="shotcut">1</property>
         // No need to create a track in an empty timeline.
         // This can be a macro of QUndoCommands.
@@ -3935,11 +3940,17 @@ void TimelineDock::insertOrOverwriteDrop(int trackIndex, int position, const QSt
 {
     auto autoAddTracks = Settings.timelineAutoAddTracks();
     auto emptyTimeline = m_model.trackList().size() == 0;
+    auto prepared = xml;
+    if (!isTrackLocked(trackIndex < 0 ? currentTrack() : trackIndex)
+        && MultiAudio::import(*this, prepared, trackIndex, qMax(position, 0),
+                              Settings.timelineRipple() ? MultiAudio::Placement::Insert
+                                                        : MultiAudio::Placement::Overwrite))
+        return;
     Settings.setTimelineAutoAddTracks(false);
     if (Settings.timelineRipple()) {
-        insert(trackIndex, position, xml, false);
+        insert(trackIndex, position, prepared, false);
     } else {
-        overwrite(trackIndex, position, xml, false);
+        overwrite(trackIndex, position, prepared, false);
     }
     Settings.setTimelineAutoAddTracks(autoAddTracks);
     if (autoAddTracks) {
@@ -4515,6 +4526,9 @@ void TimelineDock::insert(int trackIndex, int position, const QString &xml, bool
             position = qMax(m_position, 0);
         }
 
+        if (MultiAudio::import(*this, xmlToUse, trackIndex, position, MultiAudio::Placement::Insert))
+            return;
+
         // Insert multiple if the XML is a <tractor> with child <property name="shotcut">1</property>
         // No need to create a track in an empty timeline.
         // This can be a macro of QUndoCommands.
@@ -4752,6 +4766,9 @@ void TimelineDock::overwrite(int trackIndex, int position, const QString &xml, b
             position = qMax(m_position, 0);
         }
 
+        if (MultiAudio::import(*this, xmlToUse, trackIndex, position, MultiAudio::Placement::Overwrite))
+            return;
+
         // Overwrite multiple if the XML is a <tractor> with child <property name="shotcut">1</property>
         // No need to create a track in an empty timeline.
         // This can be a macro of QUndoCommands.
@@ -4885,6 +4902,14 @@ void TimelineDock::overwrite(int trackIndex, int position, const QString &xml, b
 
 void TimelineDock::appendFromPlaylist(Mlt::Playlist *playlist, bool skipProxy, bool emptyTrack)
 {
+    QString importXml;
+    if (!skipProxy) {
+        importXml = MLT.XML(playlist);
+        const int current = currentTrack();
+        if (MultiAudio::import(*this, importXml, current, MultiAudio::appendPosition(*this, current),
+                               MultiAudio::Placement::Append))
+            return;
+    }
     int trackIndex = currentTrack();
     if (trackIndex >= 0 && emptyTrack) {
         if (trackIndex < m_model.trackList().size()) {
@@ -4919,7 +4944,8 @@ void TimelineDock::appendFromPlaylist(Mlt::Playlist *playlist, bool skipProxy, b
     auto emptyTimeline = m_model.trackList().size() == 0;
     Settings.setTimelineAutoAddTracks(false);
     MAIN.undoStack()->push(
-        new Timeline::AppendCommand(m_model, trackIndex, MLT.XML(playlist), skipProxy));
+        new Timeline::AppendCommand(m_model, trackIndex,
+                                    importXml.isEmpty() ? MLT.XML(playlist) : importXml, skipProxy));
     connect(&m_model,
             &MultitrackModel::appended,
             this,

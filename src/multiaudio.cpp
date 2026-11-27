@@ -29,6 +29,8 @@
 
 namespace MultiAudio {
 namespace {
+constexpr auto importPreview = "shotcut:multiAudioImportPreview";
+
 QString tr(const char *text)
 {
     return QCoreApplication::translate("MultiAudio", text);
@@ -37,21 +39,24 @@ QString tr(const char *text)
 class EditCommand : public QUndoCommand
 {
 public:
-    EditCommand(MultitrackModel &model, QByteArray value)
+    EditCommand(MultitrackModel &model, QByteArray value, const QString &preview)
         : QUndoCommand(tr("Edit audio output tracks"))
         , m_model(model)
         , m_before(model.tractor()->get(configuration))
         , m_after(std::move(value))
+        , m_beforePreview(model.tractor()->get(importPreview))
+        , m_afterPreview(preview.isEmpty() ? m_beforePreview : preview.toUtf8())
     {}
 
-    void redo() override { apply(m_after); }
-    void undo() override { apply(m_before); }
+    void redo() override { apply(m_after, m_afterPreview); }
+    void undo() override { apply(m_before, m_beforePreview); }
 
 private:
-    void apply(const QByteArray &value)
+    void apply(const QByteArray &value, const QByteArray &preview)
     {
         if (m_model.tractor()) {
             m_model.tractor()->set(configuration, value.isEmpty() ? nullptr : value.constData());
+            m_model.tractor()->set(importPreview, preview.isEmpty() ? nullptr : preview.constData());
             emit m_model.modified();
         }
     }
@@ -59,9 +64,13 @@ private:
     MultitrackModel &m_model;
     QByteArray m_before;
     QByteArray m_after;
+    QByteArray m_beforePreview;
+    QByteArray m_afterPreview;
 };
 
-void setOutputs(MultitrackModel &model, const Outputs &outputs)
+}
+
+void setOutputs(MultitrackModel &model, const Outputs &outputs, const QString &preview)
 {
     QJsonArray array;
     for (const auto &output : outputs) {
@@ -75,14 +84,16 @@ void setOutputs(MultitrackModel &model, const Outputs &outputs)
                                  {"automatic", output.automatic},
                                  {"default", output.isDefault},
                                  {"tracks", ids},
-                                 {"shutter", output.shutter}});
+                                 {"shutter", output.shutter},
+                                 {"id", output.id}});
     }
     const auto value = isStandard(outputs) ? QByteArray()
                                            : QJsonDocument(array).toJson(QJsonDocument::Compact);
-    if (value != QByteArray(model.tractor()->get(configuration)))
-        MAIN.undoStack()->push(new EditCommand(model, value));
+    if (!preview.isEmpty() || value != QByteArray(model.tractor()->get(configuration)))
+        MAIN.undoStack()->push(new EditCommand(model, value, preview));
 }
 
+namespace {
 QString property(const QDomElement &element, const QString &name)
 {
     for (auto child = element.firstChildElement("property"); !child.isNull();
@@ -107,6 +118,7 @@ Outputs outputs(MultitrackModel &model)
             output.automatic = object.value("automatic").toBool();
             output.isDefault = object.value("default").toBool();
             output.shutter = object.value("shutter").toBool(true);
+            output.id = object.value("id").toString();
             for (const auto &id : object.value("tracks").toArray())
                 output.tracks.insert(id.toString());
             result.append(output);
@@ -311,6 +323,8 @@ void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
         QList<MutedTrack> muted;
         QList<Mlt::Filter> shutters;
         mlt_tractor timeline = nullptr;
+        QString preferred;
+        QString selectedId;
 
         void clear()
         {
@@ -330,6 +344,7 @@ void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
         const int index = combo->currentIndex() - 1;
         const auto list = outputs(model);
         auto tractor = model.tractor();
+        preview->selectedId = index >= 0 && index < list.size() ? list[index].id : QString();
         if (tractor && index >= 0 && index < list.size()) {
             const auto &output = list[index];
             if (!output.automatic) {
@@ -363,10 +378,22 @@ void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
         const auto current = tractor ? tractor->get_tractor() : nullptr;
         const auto list = outputs(model);
         const bool visible = tractor && !isStandard(list);
-        const int selection = preview->timeline == current && visible
-                                  ? qBound(0, combo->currentIndex(), int(list.size()))
-                                  : 0;
+        const auto preferred = tractor ? QString::fromUtf8(tractor->get(importPreview)) : QString();
+        const bool changed = preview->timeline != current || preview->preferred != preferred;
+        int selection = !changed && visible ? qBound(0, combo->currentIndex(), int(list.size())) : 0;
+        const auto id = changed ? preferred : preview->selectedId;
+        if (visible && !id.isEmpty()) {
+            selection = 0;
+            for (int i = 0; i < list.size(); ++i) {
+                if (list[i].id == id) {
+                    selection = i + 1;
+                    break;
+                }
+            }
+        }
         preview->timeline = current;
+        preview->preferred = preferred;
+        preview->selectedId = selection > 0 ? list[selection - 1].id : QString();
         {
             const QSignalBlocker blocker(combo);
             combo->clear();
@@ -383,7 +410,10 @@ void setupPreview(MultitrackModel &model, QComboBox *combo, QAction *action)
     combo->setAccessibleName(tr("Audio preview"));
     action->setVisible(false);
     QObject::connect(combo, &QComboBox::activated, combo, apply);
-    QObject::connect(&model, &MultitrackModel::aboutToClose, combo, [preview] { preview->clear(); });
+    QObject::connect(&model, &MultitrackModel::aboutToClose, combo, [preview] {
+        preview->clear();
+        preview->timeline = nullptr;
+    });
     QObject::connect(&model, &MultitrackModel::modified, combo, update, Qt::QueuedConnection);
     QObject::connect(&model, &MultitrackModel::modelReset, combo, update, Qt::QueuedConnection);
 }

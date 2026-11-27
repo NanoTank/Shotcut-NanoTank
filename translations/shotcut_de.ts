@@ -5367,8 +5367,8 @@ Clip B (100%) wählen.</translation>
 <context>
     <name>MainWindow</name>
     <message>
-        <source>Multi-Audio Export</source>
-        <translation>Multi-Audio-Export</translation>
+        <source>Multi-Audio Import and Export</source>
+        <translation>Multi-Audio-Import und -Export</translation>
     </message>
     <message>
         <source>Timeline marker binding and chapter export</source>
@@ -24612,6 +24612,65 @@ Click to select, drag to change position</source>
     <message>
         <source>Audio preview</source>
         <translation>Audio-Vorschau</translation>
+    </message>
+</context>
+<context>
+    <name>MultiAudioImport</name>
+    <message>
+        <source>Audio stream %1</source>
+        <translation>Audiostream %1</translation>
+    </message>
+    <message>
+        <source>Import multiple audio streams</source>
+        <translation>Mehrere Audiospuren importieren</translation>
+    </message>
+    <message>
+        <source>Use default audio stream only</source>
+        <translation>Nur Standardtonspur verwenden</translation>
+    </message>
+    <message>
+        <source>Import audio streams separately</source>
+        <translation>Audiospuren separat importieren</translation>
+    </message>
+    <message>
+        <source>Import video only</source>
+        <translation>Nur Video importieren</translation>
+    </message>
+    <message>
+        <source>Group video and audio clips</source>
+        <translation>Video- und Audioclips gruppieren</translation>
+    </message>
+    <message>
+        <source>Create audio output tracks automatically</source>
+        <translation>Audio-Ausgabespuren automatisch anlegen</translation>
+    </message>
+    <message>
+        <source>Choose a new or existing output for each stream. Existing automatic mixes keep their current timeline tracks when new outputs are created.</source>
+        <translation>Wählen Sie für jeden Stream eine neue oder vorhandene Ausgabespur. Beim Anlegen neuer Ausgabespuren behalten vorhandene automatische Mischungen ihre aktuellen Timeline-Spuren.</translation>
+    </message>
+    <message>
+        <source>#%1  %2  ·  %3  ·  %4  ·  %5 channels</source>
+        <translation>Nr. %1  %2  ·  %3  ·  %4  ·  %5 Kanäle</translation>
+    </message>
+    <message>
+        <source>  (Default)</source>
+        <translation>  (Standard)</translation>
+    </message>
+    <message>
+        <source>New audio output track</source>
+        <translation>Neue Audio-Ausgabespur</translation>
+    </message>
+    <message>
+        <source>No output assignment</source>
+        <translation>Keine Ausgabezuordnung</translation>
+    </message>
+    <message>
+        <source>Select an audio stream that overlaps the video selection.</source>
+        <translation>Wählen Sie eine Audiospur aus, die sich mit dem Videobereich überschneidet.</translation>
+    </message>
+    <message>
+        <source>Import media files</source>
+        <translation>Mediendateien importieren</translation>
     </message>
 </context>
 </TS>

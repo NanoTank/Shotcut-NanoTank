@@ -22,6 +22,7 @@ struct Output
     bool isDefault = false;
     QSet<QString> tracks;
     bool shutter = true;
+    QString id;
 };
 struct Track
 {
@@ -32,6 +33,7 @@ struct Track
 
 using Outputs = QList<Output>;
 Outputs outputs(MultitrackModel &model);
+void setOutputs(MultitrackModel &model, const Outputs &outputs, const QString &preview = {});
 QList<Track> tracks(MultitrackModel &model, bool assignIds = false);
 QString label(const Output &output, int index);
 bool isStandard(const Outputs &outputs);

@@ -30,9 +30,30 @@
       "file": "mlt.tar.gz",
       "url": "https://codeload.github.com/mltframework/mlt/tar.gz/0926a754fcb85b0a1a61a89c56e2a03ff3ea8270",
       "sha256": "7541ff40635c82b4d669185debb84c54c333a50a63b39917e0bb542a1f44459a"
+    },
+    {
+      "file": "adaptive/cpython-3.14.10.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.14.10%2B20261124-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "73ee0629c19e9f87077f318cd50d7e703137c274479ce8e8fd5723e75c86c9bc",
+      "release_asset_id": 788332549
+    },
+    {
+      "file": "adaptive/numpy-2.3.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/c8/f6/07ec185b90ec9d7217a00eeeed7383b73d7e709dae2a9a021b051542a708/numpy-2.3.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "fffe29a1ef00883599d1dc2c51aa2e5d80afe49523c261a74933df395c15c520"
+    },
+    {
+      "file": "adaptive/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/c2/be/cdf44e32b580af6c0e8f237665c538e6a5a37872f865e92e08fb854d5fd9/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl",
+      "sha256": "7d387d4a64abe0c737440d38b5a90822f9bbcc10c8ce06a35904d6ecf7a2fb30"
     }
   ],
   "shotcut_version": "26.11.15",
   "appimagetool_asset": "appimagetool-1.9.1-x86_64.AppImage",
-  "appimage_runtime_asset": "runtime-20251108-x86_64"
+  "appimage_runtime_asset": "runtime-20251108-x86_64",
+  "frame_repair_python": [
+    "adaptive/cpython-3.14.10.tar.gz",
+    "adaptive/numpy-2.3.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "adaptive/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl"
+  ]
 }

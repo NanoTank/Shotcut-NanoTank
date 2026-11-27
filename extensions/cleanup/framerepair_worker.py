@@ -48,6 +48,7 @@ def atomic_json(path, data):
 def run(args, env, log, stdout=None):
     global CHILD
     args=list(map(str,args))
+    args=[args[0],'-protocol_whitelist','file,pipe',*args[1:]]
     if '-i' in args:args=[args[0],'-threads','2','-filter_threads','1',*args[1:]]
     with open(log, 'ab') as errors:
         CHILD = subprocess.Popen(list(map(str,args)), env=env, stdin=subprocess.DEVNULL,
@@ -289,7 +290,9 @@ def repair(a,report,frames,output,work,experimental=False):
     created=[]
     try:
         event(progress=60,status='Ausgewählte Originalframes verlustfrei schreiben…')
-        vf=f'select=not(eq(mod(n\\,{pattern["period"]})\\,{pattern["duplicate_phase"]})),settb=expr={rate.denominator}/{rate.numerator},setpts=N'
+        phases = pattern.get('duplicate_phases') or [pattern['duplicate_phase']]
+        drop = '+'.join(f'eq(mod(n\\,{pattern["period"]})\\,{phase})' for phase in phases)
+        vf=f'select=not({drop}),settb=expr={rate.denominator}/{rate.numerator},setpts=N'
         run([a.ffmpeg,'-v','error','-nostdin','-n','-i',report['source'],'-map',f'0:{a.stream}',
              '-map','0:a?','-map_metadata','0','-map_chapters','0','-vf',vf,'-c:v','ffv1','-level','3',
              '-pix_fmt',report['video']['pix_fmt'],'-frames:v',str(len(kept)+1),'-threads','1','-fps_mode','cfr','-enc_time_base',str(1/rate),
@@ -381,11 +384,12 @@ def preview(a,report,frames,cache,work):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=('analyze','repair','preview','inspect','timeline-plan','frame-view','vfr-repair','vfr-preview','result-view','validate-result'))
+    p.add_argument('command',choices=('analyze','repair','preview','inspect','timeline-plan','frame-view','vfr-repair','vfr-preview','result-view','validate-result','adaptive-inspect','adaptive-repair'))
     p.add_argument('--input',required=True);p.add_argument('--cache',required=True);p.add_argument('--stream',type=int,default=0)
     p.add_argument('--ffmpeg',default='ffmpeg');p.add_argument('--ffprobe',default='ffprobe');p.add_argument('--libdir')
     p.add_argument('--output');p.add_argument('--expected-source-sha256');p.add_argument('--threshold',type=float,default=.001)
     p.add_argument('--experimental',action='store_true');p.add_argument('--period',type=int,choices=(2,5),default=2);p.add_argument('--phase',type=int,default=1);p.add_argument('--start',default='0');p.add_argument('--duration',default='3')
+    p.add_argument('--adaptive-cache');p.add_argument('--max-period',type=int,default=150)
     p.add_argument('--plan');p.add_argument('--frame',type=int,default=0)
     p.add_argument('--height',type=int,choices=(360,540,720,1080),default=540)
     a=p.parse_args()
@@ -401,6 +405,17 @@ def main():
     companion=Path(__file__).with_name('framerepair_vfr.py')
     companion_id=digest(companion) if companion.is_file() else None
     if a.expected_source_sha256 and source_id!=a.expected_source_sha256:raise RuntimeError('Originaldatei seit der freigegebenen Analyse geändert; bitte neu analysieren.')
+    adaptive = None
+    if a.command.startswith('adaptive-'):
+        if not a.adaptive_cache or not 2 <= a.max_period <= 1000:
+            p.error('Adaptive Analyse benötigt einen lokalen Cache und eine gültige maximale Periode.')
+        from adaptive_framerepair import inspect
+        import sys
+        with tempfile.TemporaryDirectory(prefix='adaptive-', dir=cache) as temporary:
+            adaptive = inspect(a, Path(temporary), source_id, tool_ids, sys.modules[__name__])
+        if a.command == 'adaptive-inspect':
+            event(progress=100, result=adaptive)
+            return
     key=hashlib.sha256(json.dumps([VERSION,worker_id,companion_id,source_id,a.stream,a.threshold,tool_ids]).encode()).hexdigest()
     directory=cache/key;directory.mkdir(exist_ok=True)
     import fcntl
@@ -428,6 +443,10 @@ def main():
                 import sys
                 result=vfr.dispatch(a,report,frames,directory,work,sys.modules[__name__])
             elif a.command=='analyze':result=report
+            elif a.command=='adaptive-repair':
+                from adaptive_framerepair import checked_plan
+                if not a.output: raise RuntimeError('Ausgabepfad fehlt')
+                result=repair(a,checked_plan(adaptive,report,frames),frames,a.output,work)
             elif a.command=='repair':
                 if not a.output:raise RuntimeError('Ausgabepfad fehlt')
                 result=repair(a,report,frames,a.output,work,a.experimental)

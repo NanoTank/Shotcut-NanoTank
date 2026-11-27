@@ -1,4 +1,8 @@
 <RCC><qresource prefix="/nanotank-cleanup">
 <file alias="framerepair_worker.py">framerepair_worker.py</file>
 <file alias="framerepair_vfr.py">framerepair_vfr.py</file>
+<file alias="adaptive_framerepair.py">adaptive_framerepair.py</file>
+<file alias="analyze.py">../prototypes/adaptive-cadence/analyze.py</file>
+<file alias="cadence.py">../prototypes/adaptive-cadence/cadence.py</file>
+<file alias="review.py">../prototypes/adaptive-cadence/review.py</file>
 </qresource></RCC>

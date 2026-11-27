@@ -1,3 +1,16 @@
+# Frame Repair · Adaptive Kadenzerkennung in Shotcut
+
+Copyright (C) 2026 NanoTank.
+
+`feature/adaptive-frame-repair` integriert die Methode aus `e446787d` als
+Standard in Cleanup. Die klassische Analyse bleibt wählbar. Native
+Quellzeitstempel führen von der Trefferliste zur überprüfbaren Position
+im gewählten Timeline-Ausschnitt. Die bestehende undo-fähige CFR-Übernahme
+ist für unabhängig verifizierte exakte Kadenzen verfügbar.
+[Bedienung, Datenschutz und Grenzen](extensions/docs/ADAPTIVE-FRAME-REPAIR.md).
+
+---
+
 # Multi-Audio-Bedienkonzept zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

@@ -18,7 +18,13 @@ for asset in lock['assets']:
     path=cache/asset['file']
     if not path.exists():
         if not args.download: raise RuntimeError(f'Missing {path}; use --download')
-        subprocess.run(['curl','-fL','--retry','2',asset['url'],'-o',str(path)],check=True)
+        path.parent.mkdir(parents=True,exist_ok=True)
+        url = asset['url']
+        headers = []
+        if asset['file'].startswith('adaptive/') and 'release_asset_id' in asset:
+            url = f"https://api.github.com/repos/astral-sh/python-build-standalone/releases/assets/{asset['release_asset_id']}"
+            headers = ['-H','Accept: application/octet-stream']
+        subprocess.run(['curl','-fL','--retry','2',*headers,url,'-o',str(path)],check=True)
     if hashlib.sha256(path.read_bytes()).hexdigest()!=asset['sha256']:
         raise RuntimeError(f'SHA-256 mismatch: {path}')
 runtime=root/'.local-sdk/runtime/Shotcut.app'

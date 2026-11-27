@@ -5,6 +5,7 @@
 #include "src/commands/timelinecommands.h"
 #include "src/docks/timelinedock.h"
 #include "src/mainwindow.h"
+#include "src/player.h"
 #include "src/mltcontroller.h"
 #include "src/shotcut_mlt_properties.h"
 #include "src/util.h"
@@ -139,6 +140,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
     m_frameRepair = new FrameRepairWidget(window, source, m_requestedVideo, tabs);
     tabs->insertTab(0, m_frameRepair, tr("Video bereinigen"));
     tabs->setCurrentWidget(m_frameRepair);
+    connect(m_frameRepair, &FrameRepairWidget::seekOriginal, this, &CleanupDialog::seekFrameResult);
     connect(m_frameRepair,
             &FrameRepairWidget::adoptRequested,
             this,
@@ -689,6 +691,33 @@ void CleanupDialog::preview()
             "1",
             m_temp.filePath("before.png")});
 }
+void CleanupDialog::seekFrameResult(double seconds)
+{
+    auto dock = m_window->timelineDock();
+    auto model = dock->model();
+    auto info = model->getClipInfo(m_track, m_clip);
+    if (!model->tractor() || model->tractor()->get_producer() != m_project.get_producer() || !info
+        || !info->producer || editingState(MLT.XML(info->producer)) != m_state
+        || QFileInfo(m_source).size() != m_size
+        || QFileInfo(m_source).lastModified().toMSecsSinceEpoch() != m_modified) {
+        m_window->showStatusMessage(tr("Projekt, Clip oder Quelle geändert. Cleanup erneut öffnen."));
+        return;
+    }
+    auto &parent = info->producer->parent();
+    if (parent.get_int(kIsProxyProperty) || parent.get("force_fps") || parent.get_double("video_delay")) {
+        m_window->showStatusMessage(tr("Für die Einzelbildkontrolle bitte Proxy, erzwungene FPS und Video-Zeitversatz deaktivieren."));
+        return;
+    }
+    const auto &profile = MLT.profile();
+    const double frame = seconds * profile.frame_rate_num() / profile.frame_rate_den();
+    if (frame < info->frame_in - .5 || frame >= info->frame_out + .5) {
+        m_window->showStatusMessage(tr("Der Quellframe liegt außerhalb des gewählten Timeline-Ausschnitts."));
+        return;
+    }
+    m_window->player()->pause();
+    dock->setPosition(info->start + qRound(frame) - info->frame_in);
+}
+
 void CleanupDialog::adoptFrameResult(const QJsonObject &result)
 {
     const auto compatibility = result["compatibility"].toObject();

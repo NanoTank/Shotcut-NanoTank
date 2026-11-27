@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
 from workspace import Workspace
 from mlt_overlay import verified_install
@@ -51,6 +52,17 @@ if qml.exists():shutil.rmtree(qml)  # Generated AppDir only: remove obsolete ups
 shutil.copytree(args.install.resolve(),bundle,dirs_exist_ok=True,symlinks=True)
 if not (bundle/'lib/mlt-7/libmltnanotank.so').is_file():
     raise RuntimeError('Native extensions module missing from package')
+lock=json.loads((root/'extensions/build/appimage.lock.json').read_text())
+python_archive, *wheels = [root/'.local-sdk/downloads'/file for file in lock['frame_repair_python']]
+with tarfile.open(python_archive) as archive:
+    archive.extractall(bundle,filter='data')
+python_runtime=bundle/'frame-repair-python'
+(bundle/'python').rename(python_runtime)
+python_bin=python_runtime/'bin/python3'
+run([str(python_bin),'-I','-m','pip','--isolated','--disable-pip-version-check','install',
+     '--no-index','--no-cache-dir','--no-deps','--no-compile',*map(str,wheels)],check=True)
+run([str(python_bin),'-I','-B','-c','import cv2, numpy; print(cv2.__version__, numpy.__version__)'],
+    check=True)
 for name in ['shotcut.png','org.nanotank.Shotcut.png']:
     shutil.copyfile(root/'icons/shotcut-logo-64.png',appdir/name)
 shutil.copyfile(root/'icons/shotcut-logo-64.svg',appdir/'org.nanotank.Shotcut.svg')
@@ -66,7 +78,6 @@ manifest={'repository':'NanoTank/shotcut','commit':commit,'dirty':dirty,'source_
 (bundle/'nanotank-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 # Keep the runtime's original provenance, and add the actual fork source revision.
 with (bundle/'versions').open('a') as f:f.write(f'NanoTank/shotcut {commit} dirty={dirty}\n')
-lock=json.loads((root/'extensions/build/appimage.lock.json').read_text())
 tool_asset=next(asset for asset in lock['assets'] if asset['file']==lock['appimagetool_asset'])
 # Never reuse an extraction from a different, previously verified tool image.
 toolroot=root/'.local-sdk/appimagetool'/tool_asset['sha256']

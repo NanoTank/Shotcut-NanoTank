@@ -5,6 +5,7 @@
 #include "src/docks/timelinedock.h"
 #include "src/mainwindow.h"
 #include "src/mltcontroller.h"
+#include "src/player.h"
 #include "src/settings.h"
 #include "src/util.h"
 #include <stdexcept>
@@ -28,6 +29,8 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
+#include <QTreeWidget>
+#include <QMouseEvent>
 #include <QUndoStack>
 void frameRepairSelfTest(MainWindow *window)
 {
@@ -55,18 +58,32 @@ void frameRepairSelfTest(MainWindow *window)
             model->createIfNeeded();
             const int track = model->bottomVideoTrackIndex();
             Mlt::Producer sourceProducer(MLT.profile(), "avformat", source.toUtf8().constData());
-            sourceProducer.set_in_and_out(0, 24);
-            check(model->appendClip(track, sourceProducer, false) == 0, "append source");
-            dock->setSelection({QPoint(0, track)});
+            const auto adaptive = qEnvironmentVariable("NANOTANK_FRAMEREPAIR_ADAPTIVE");
+            const int clipIndex = adaptive.isEmpty() ? 0 : 1;
+            if (clipIndex) {
+                sourceProducer.set_in_and_out(0, 9);
+                check(model->appendClip(track, sourceProducer, false) == 0, "append lead-in");
+            }
+            sourceProducer.set_in_and_out(clipIndex ? 3 : 0, 24);
+            check(model->appendClip(track, sourceProducer, false) == clipIndex, "append source");
+            dock->setSelection({QPoint(clipIndex, track)});
+            const auto projectPath = work + "/framerepair-review.mlt";
+            check(window->saveXML(projectPath), "save manual original project");
+            if (!adaptive.isEmpty()) {
+                window->undoStack()->setClean();
+                window->setWindowModified(false);
+                check(window->open(projectPath, nullptr, false, true), "open adaptive project");
+                dock->setSelection({QPoint(clipIndex, track)});
+            }
             const int undoCount = window->undoStack()->count();
-            const auto originalClipXml = MLT.XML(model->getClipInfo(track, 0)->producer);
-            check(window->saveXML(work + "/framerepair-review.mlt"), "save manual original project");
+            const auto originalClipXml = MLT.XML(model->getClipInfo(track, clipIndex)->producer);
             Extensions::CleanupDialog::openForSelection(window);
             auto cleanup = window->findChild<Extensions::CleanupDialog *>();
             check(cleanup, "cleanup");
             auto panel = cleanup->findChild<Extensions::FrameRepairWidget *>();
             check(panel, "FrameRepair panel integrated");
             cleanup->findChild<QTabWidget *>()->setCurrentWidget(panel);
+            check(panel->m_method->currentData().toBool(), "adaptive method is the default");
             auto wait = [&] {
                 QElapsedTimer timer;
                 timer.start();
@@ -74,6 +91,109 @@ void frameRepairSelfTest(MainWindow *window)
                     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
                 check(!panel->busy(), "worker timeout");
             };
+            if (!adaptive.isEmpty()) {
+                panel->m_analyze->click();
+                check(panel->m_cancel->isEnabled(), "adaptive cancellation enabled");
+                panel->m_cancel->click();
+                wait();
+                check(panel->m_analysis.isEmpty(), "cancelled report not published");
+                panel->m_analyze->click();
+                wait();
+                check(panel->m_analysis["method"] == "adaptive",
+                      qPrintable(panel->m_status->toPlainText()));
+                const auto initial = panel->m_analysis;
+                check(initial["visual"].toInt() > 0, "adaptive visual findings");
+                panel->m_maxPeriod->setValue(149);
+                panel->m_analyze->click();
+                wait();
+                check(panel->m_analysis["reused"].toBool()
+                          && panel->m_analysis["marks"] == initial["marks"],
+                      "changing search parameter reuses identical measurements");
+                panel->m_cadenceMarks->click();
+                QCoreApplication::processEvents();
+                auto tree = panel->findChild<QTreeWidget *>("adaptiveCadenceMarks");
+                check(tree && tree->topLevelItemCount() > 0, "adaptive findings open");
+                const auto clipInfo = model->getClipInfo(track, clipIndex);
+                bool clicked = false, predicted = false;
+                for (int row = 0; row < tree->topLevelItemCount(); ++row) {
+                    auto item = tree->topLevelItem(row);
+                    predicted |= item->text(2).startsWith("◇");
+                    if (clicked || !item->text(2).startsWith("●"))
+                        continue;
+                    const int frame = qRound(item->data(0, Qt::UserRole).toDouble()
+                                             * MLT.profile().fps());
+                    if (frame < clipInfo->frame_in || frame > clipInfo->frame_out)
+                        continue;
+                    tree->scrollToItem(item);
+                    const auto point = QPoint(tree->visualItemRect(item).left() + 20,
+                                              tree->visualItemRect(item).center().y());
+                    check(tree->itemAt(point) == item, "target mark rendered at click point");
+                    int requested = -1;
+                    const auto connection = QObject::connect(dock, &TimelineDock::seeked,
+                                                             [&requested](int position) { requested = position; });
+                    const auto global = tree->viewport()->mapToGlobal(point);
+                    QMouseEvent press(QEvent::MouseButtonPress, point, global,
+                                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(tree->viewport(), &press);
+                    QMouseEvent release(QEvent::MouseButtonRelease, point, global,
+                                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                    QApplication::sendEvent(tree->viewport(), &release);
+                    const int expected = clipInfo->start + frame - clipInfo->frame_in;
+                    QElapsedTimer seekTimer;
+                    seekTimer.start();
+                    while (window->player()->position() != expected && seekTimer.elapsed() < 2500)
+                        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                    QObject::disconnect(connection);
+                    check(requested == expected && dock->position() == expected,
+                          qPrintable(QString("Trimmed seek expected %1, requested %2, timeline %3, player %4")
+                                         .arg(expected).arg(requested).arg(dock->position())
+                                         .arg(window->player()->position())));
+                    clicked = true;
+                }
+                check(clicked, "clicked at least one visible visual finding");
+                panel->m_cadenceViewer->hide();
+                auto report = QJsonObject{{"worker_sha256", workerHash},
+                                          {"adaptive", panel->m_analysis}, {"trimmed_seek", clicked},
+                                          {"prediction_symbol", predicted}};
+                if (adaptive == "repair") {
+                    check(panel->m_autoClean->isEnabled(), qPrintable(panel->m_summary->text()));
+                    panel->m_autoClean->click();
+                    wait();
+                    check(panel->m_adopt->isEnabled(), qPrintable(panel->m_outcome->text()));
+                    check(window->undoStack()->count() == undoCount, "no implicit adoption");
+                    panel->m_viewResult->click();
+                    wait();
+                    check(panel->m_resultBefore->pixmap().width() > 0
+                              && panel->m_resultAfter->pixmap().width() > 0, "real result viewer");
+                    panel->m_resultViewer->hide();
+                    report.insert("compatibility", panel->m_repairData["compatibility"]);
+                    report.insert("output", panel->m_repairData["output"]);
+                    panel->m_adopt->click();
+                    wait();
+                    check(window->undoStack()->count() == undoCount + 1, "undoable adoption");
+                    check(model->getClipInfo(track, clipIndex)->frame_in == 3, "repair preserves trim");
+                    window->undoStack()->undo();
+                    check(Util::GetFilenameFromProducer(
+                              &model->getClipInfo(track, clipIndex)->producer->parent(), true) == source,
+                          "undo restores the original clip");
+                    window->undoStack()->redo();
+                    check(Util::GetFilenameFromProducer(
+                              &model->getClipInfo(track, clipIndex)->producer->parent(), true)
+                              == report["output"].toString(), "redo restores the repaired clip");
+                } else {
+                    check(predicted && !panel->m_autoClean->isEnabled(),
+                          "predictions are distinct and diagnosis-only");
+                }
+                QFile result(work + "/frame-gui.json");
+                check(result.open(QIODevice::WriteOnly), "adaptive GUI result report");
+                result.write(QJsonDocument(report).toJson());
+                result.close();
+                window->undoStack()->setClean();
+                window->setWindowModified(false);
+                window->close();
+                return;
+            }
+            panel->m_method->setCurrentIndex(1); // Run the existing classic regressions unchanged.
             if (qEnvironmentVariableIsSet("NANOTANK_FRAMEREPAIR_PHASE2C")) {
                 const auto mode = qEnvironmentVariable("NANOTANK_FRAMEREPAIR_PHASE2C");
                 check(!panel->m_advanced->isVisible(), "advanced settings initially hidden");

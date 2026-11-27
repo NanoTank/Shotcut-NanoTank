@@ -19,6 +19,9 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QProgressBar>
@@ -27,6 +30,8 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QTreeWidget>
+#include <QHeaderView>
 #include <QUuid>
 #include <QVBoxLayout>
 #ifdef Q_OS_UNIX
@@ -41,6 +46,80 @@ static QString rateText(const QString &rational)
                                           : rational.toDouble();
     return QLocale(QLocale::German).toString(rate, 'f', rate == qRound64(rate) ? 0 : 2);
 }
+class CadenceOverview : public QWidget
+{
+public:
+    CadenceOverview(const QJsonObject &analysis, QTreeWidget *tree, QWidget *parent)
+        : QWidget(parent)
+        , m_frames(qMax(1, analysis["frames"].toInt() - 1))
+        , m_sections(analysis["sections"].toArray())
+        , m_marks(analysis["marks"].toArray())
+        , m_tree(tree)
+    {
+        setObjectName("adaptiveCadenceOverview");
+        setFixedHeight(66);
+        setAccessibleName(tr("Trefferübersicht nach Quellframe"));
+        setToolTip(tr("Kreis: visuell bestätigt · Raute: vorhergesagt · Dreieck: unsicher oder widersprüchlich"));
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), palette().base());
+        auto sectionColor = palette().highlight().color();
+        sectionColor.setAlpha(50);
+        for (const auto &value : m_sections) {
+            const auto section = value.toObject();
+            const int left = xFor(section["start"].toInt());
+            painter.fillRect(left, 4, qMax(1, xFor(section["end"].toInt()) - left), 58,
+                             sectionColor);
+        }
+        for (const auto &value : m_marks) {
+            const auto mark = value.toObject();
+            const int lane = laneFor(mark);
+            const auto color = lane == 0 ? QColor("#007f68") : lane == 1 ? QColor("#a86600")
+                                        : palette().text().color();
+            painter.setPen(QPen(color, 2));
+            const int x = xFor(mark["frame"].toInt());
+            painter.drawLine(x, 8 + 18 * lane, x, 20 + 18 * lane);
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        int nearest = -1;
+        double distance = 9;
+        for (int i = 0; i < m_marks.size(); ++i) {
+            if (m_tree->topLevelItem(i)->isDisabled())
+                continue;
+            const auto mark = m_marks[i].toObject();
+            const double dx = qAbs(event->position().x() - xFor(mark["frame"].toInt()));
+            const double dy = qAbs(event->position().y() - (14 + 18 * laneFor(mark)));
+            if (dx < 9 && dy < 8 && dx < distance) {
+                nearest = i;
+                distance = dx;
+            }
+        }
+        if (nearest >= 0) {
+            auto item = m_tree->topLevelItem(nearest);
+            m_tree->setCurrentItem(item);
+            m_tree->scrollToItem(item);
+            emit m_tree->itemClicked(item, 0);
+        }
+    }
+
+private:
+    int xFor(int frame) const { return 6 + qRound(double(frame) / m_frames * (width() - 12)); }
+    static int laneFor(const QJsonObject &mark)
+    {
+        return mark["classification"] == "visual" ? 0 : mark["classification"] == "predicted" ? 1 : 2;
+    }
+    const int m_frames;
+    const QJsonArray m_sections, m_marks;
+    QTreeWidget *m_tree;
+};
+
 FrameRepairWidget::FrameRepairWidget(MainWindow *window,
                                      const QString &source,
                                      int stream,
@@ -98,6 +177,13 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
         new QLabel(tr("Ähnlichkeitsschwelle (nur nach erneuter Analyse wirksam):"), this));
     thresholdRow->addWidget(m_threshold);
     layout->addLayout(thresholdRow);
+    m_maxPeriod = new QSpinBox(this);
+    m_maxPeriod->setRange(2, 1000);
+    m_maxPeriod->setValue(150);
+    m_maxPeriod->setObjectName("cadenceMaxPeriod");
+    auto cadenceOptions = new QFormLayout;
+    cadenceOptions->addRow(tr("Maximale Kadenzperiode (Quellframes):"), m_maxPeriod);
+    layout->addLayout(cadenceOptions);
     auto range = new QHBoxLayout;
     m_start = new QDoubleSpinBox(this);
     m_start->setDecimals(3);
@@ -155,7 +241,7 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     for (auto button : {m_openOriginal, m_openVariant, m_openResult})
         open->addWidget(button);
     layout->addLayout(open);
-    connect(m_analyze, &QPushButton::clicked, this, [this] { start("inspect"); });
+    connect(m_analyze, &QPushButton::clicked, this, [this] { start(m_method->currentData().toBool() ? "adaptive-inspect" : "inspect"); });
     connect(m_preview, &QPushButton::clicked, this, [this] {
         if (confirmExperimental())
             start("preview");
@@ -207,7 +293,29 @@ FrameRepairWidget::FrameRepairWidget(MainWindow *window,
     m_summary->setObjectName("cleanupSummary");
     m_summary->setTextFormat(Qt::PlainText);
     m_summary->setWordWrap(true);
+    auto methodRow = new QFormLayout;
+    m_method = new QComboBox(this);
+    m_method->setObjectName("frameRepairAnalysisMethod");
+    m_method->addItem(tr("Adaptive Kadenzerkennung"), true);
+    m_method->addItem(tr("Klassischer Bildvergleich"), false);
+    methodRow->addRow(tr("Analyseverfahren:"), m_method);
+    outer->addLayout(methodRow);
     outer->addWidget(m_summary);
+    m_cadenceMarks = new QPushButton(tr("Kadenztreffer ansehen…"), this);
+    m_cadenceMarks->setObjectName("cadenceMarksButton");
+    outer->addWidget(m_cadenceMarks);
+    connect(m_cadenceMarks, &QPushButton::clicked, this, &FrameRepairWidget::showCadenceMarks);
+    connect(m_method, &QComboBox::currentIndexChanged, this, [this] {
+        clearAnalysis();
+        m_status->clear();
+        updateControls();
+    });
+    connect(m_maxPeriod, &QSpinBox::valueChanged, this, [this] {
+        if (m_analysis.value("method") == "adaptive") {
+            clearAnalysis();
+            updateControls();
+        }
+    });
     m_autoClean = new QPushButton(tr("Video automatisch bereinigen"), this);
     m_autoClean->setObjectName("cleanupAutomatic");
     m_autoClean->setDefault(true);
@@ -330,12 +438,17 @@ bool FrameRepairWidget::confirmExperimental()
 }
 void FrameRepairWidget::updateControls()
 {
-    const bool running = busy(), experimental = m_experimental->isChecked();
+    const bool running = busy(), adaptive = m_method->currentData().toBool();
+    const bool experimental = m_experimental->isChecked() && !adaptive;
+    m_method->setEnabled(!running);
+    m_maxPeriod->setEnabled(!running && adaptive);
+    m_cadenceMarks->setVisible(adaptive && !m_analysis.value("marks").toArray().isEmpty());
+    m_cadenceMarks->setEnabled(!running && !m_analysis.value("marks").toArray().isEmpty());
     const double threshold = experimental ? m_threshold->value() : .001;
-    const bool matching = qAbs(m_analysis["threshold"].toDouble(.001) - threshold) < .0000001;
+    const bool matching = qAbs(m_analysis.value("threshold").toDouble(.001) - threshold) < .0000001;
     const bool permitted = matching
-                           && (m_analysis["eligible"].toBool()
-                               || (experimental && m_analysis["technical_eligible"].toBool()));
+                           && (m_analysis.value("eligible").toBool()
+                               || (experimental && m_analysis.value("technical_eligible").toBool()));
     m_analyze->setEnabled(!running);
     m_autoClean->setEnabled(!running && !m_adopted && !recommendedCommand().isEmpty());
     if (m_resultFrame && m_resultViewer)
@@ -352,7 +465,7 @@ void FrameRepairWidget::updateControls()
     m_inspect->setEnabled(!running && matching && m_analysis.contains("inspector"));
     if (m_inspector)
         m_inspector->setBusy(running);
-    m_experimental->setEnabled(!running);
+    m_experimental->setEnabled(!running && !adaptive);
     m_pattern->setEnabled(!running && experimental);
     m_phase->setEnabled(!running && experimental);
     m_threshold->setEnabled(!running && experimental);
@@ -367,10 +480,12 @@ QString FrameRepairWidget::recommendedCommand() const
 {
     if (m_analysis.isEmpty())
         return {};
-    if (m_analysis["eligible"].toBool())
+    if (m_analysis.value("method") == "adaptive")
+        return m_analysis.value("repair_pattern").isObject() ? QString("adaptive-repair") : QString();
+    if (m_analysis.value("eligible").toBool())
         return "repair";
-    if (m_analysis["timeline_eligible"].toBool()
-        && !m_analysis["suggested_drop"].toArray().isEmpty())
+    if (m_analysis.value("timeline_eligible").toBool()
+        && !m_analysis.value("suggested_drop").toArray().isEmpty())
         return "vfr-repair";
     return {};
 }
@@ -383,32 +498,68 @@ void FrameRepairWidget::refreshSummary()
                                 "Bildwiederholungen und eine passende Korrektur zu finden."));
         return;
     }
-    const auto video = m_analysis["video"].toObject();
+    if (m_analysis.value("method") == "adaptive") {
+        QStringList descriptions;
+        const auto sections = m_analysis.value("sections").toArray();
+        for (const auto &value : sections) {
+            const auto section = value.toObject();
+            QStringList phases;
+            for (const auto &phase : section["phases"].toArray())
+                phases << QString::number(phase.toInt());
+            descriptions << tr("Frames %1–%2 · Periode %3 · Phasen %4 · geschätzt %5 Bilder/s")
+                                .arg(section["start"].toInt()).arg(section["end"].toInt())
+                                .arg(section["period"].toInt()).arg(phases.join(", "),
+                                     section.contains("estimated_original_fps")
+                                         ? rateText(section["estimated_original_fps"].toString())
+                                         : tr("unbekannt"));
+        }
+        const auto evidence = tr("%1 Quellframes · %2 visuell bestätigt · %3 durch Kadenz vorhergesagt\n"
+                                 "%4 widersprüchlich · %5 unsicher · %6 s Analysezeit")
+                                  .arg(m_analysis.value("frames").toInt()).arg(m_analysis.value("visual").toInt())
+                                  .arg(m_analysis.value("predicted").toInt()).arg(m_analysis.value("conflicts").toInt())
+                                  .arg(m_analysis.value("uncertain").toInt())
+                                  .arg(m_analysis.value("analysis_seconds").toDouble(), 0, 'f', 2);
+        const auto repair = recommendedCommand().isEmpty()
+                                ? tr("Diagnose verfügbar. CFR-Reparatur erfordert eine durchgehende "
+                                     "exakte Kadenz; vorhergesagte und ähnliche Bilder werden nicht entfernt.")
+                                : tr("Durchgehende exakte Kadenz erkannt. Die CFR-Reparatur prüft "
+                                     "Quellbilder, Zeitraster und Audio vor der Wiedergabefreigabe.");
+        m_status->setPlainText(evidence + "\n" + descriptions.join("\n") + "\n" + repair);
+        m_summary->setText(text + evidence + "\n"
+                           + (descriptions.isEmpty() ? tr("Keine regelmäßige Kadenz erkannt.")
+                             : descriptions.first()) + "\n"
+                           + (descriptions.size() > 1
+                                  ? tr("%1 Kadenzabschnitte. Alle Abschnitte unter „Erweiterte Einstellungen“.\n")
+                                        .arg(descriptions.size())
+                                  : QString()) + repair);
+        return;
+    }
+    const auto video = m_analysis.value("video").toObject();
     text += tr("%1 × %2 · %3 · %4 Bilder/s\n\n")
                 .arg(video["width"].toInt())
                 .arg(video["height"].toInt())
                 .arg(video["codec_name"] == "h264" ? QString("H.264")
                                                    : video["codec_name"].toString().toUpper(),
-                     rateText(m_analysis["reported_rate"].toString()));
+                     rateText(m_analysis.value("reported_rate").toString()));
     const auto command = recommendedCommand();
     if (command == "repair")
         text += tr("Regelmäßige Bildwiederholungen erkannt: %1 von %2 Bildern.\nEmpfehlung: "
                    "doppelte Bilder entfernen und mit %3 Bildern/s speichern. Laufzeit und Ton "
                    "werden geprüft.")
-                    .arg(m_analysis["exact_duplicates"].toInt())
-                    .arg(m_analysis["frames"].toInt())
-                    .arg(rateText(m_analysis["pattern"].toObject()["output_rate"].toString()));
+                    .arg(m_analysis.value("exact_duplicates").toInt())
+                    .arg(m_analysis.value("frames").toInt())
+                    .arg(rateText(m_analysis.value("pattern").toObject()["output_rate"].toString()));
     else if (command == "vfr-repair")
         text += tr("%1 kurze Bildwiederholungen zur Entfernung vorgeschlagen.\nEmpfehlung: "
                    "separate Datei mit unveränderten Bildzeitpunkten erzeugen. Das ist derzeit "
                    "experimentell: Die VFR-Wiedergabe in Shotcut ist noch nicht freigegeben; keine "
                    "Timeline-Übernahme.")
-                    .arg(m_analysis["suggested_drop"].toArray().size());
-    else if (!m_analysis["timeline_eligible"].toBool() && m_analysis.contains("timeline_eligible"))
+                    .arg(m_analysis.value("suggested_drop").toArray().size());
+    else if (!m_analysis.value("timeline_eligible").toBool() && m_analysis.contains("timeline_eligible"))
         text += tr("Für diese Datei ist keine sichere automatische Bereinigung "
                    "freigegeben.\nEmpfehlung: erkannte Einschränkungen unter „Erweiterte "
                    "Einstellungen“ prüfen. Das ist kein Nachweis eines Videofehlers.");
-    else if (m_analysis["exact_duplicates"].toInt() || m_analysis["near_duplicates"].toInt())
+    else if (m_analysis.value("exact_duplicates").toInt() || m_analysis.value("near_duplicates").toInt())
         text += tr("Wiederholte oder ähnliche Bilder gefunden; ihre Absicht ist nicht sicher "
                    "bestimmbar.\nKeine automatische Änderung empfohlen. Bei Bedarf unter "
                    "„Erweiterte Einstellungen“ kontrollieren.");
@@ -422,7 +573,7 @@ void FrameRepairWidget::automaticCleanup()
     const auto command = recommendedCommand();
     if (busy() || command.isEmpty())
         return;
-    if (command == "vfr-repair" || qAbs(m_analysis["threshold"].toDouble(.001) - .001) > .0000001) {
+    if (command == "vfr-repair" || qAbs(m_analysis.value("threshold").toDouble(.001) - .001) > .0000001) {
         if (QMessageBox::warning(
                 this,
                 tr("Experimentelle Bereinigung bestätigen"),
@@ -439,7 +590,7 @@ void FrameRepairWidget::automaticCleanup()
             != QMessageBox::Yes)
             return;
     }
-    const bool aac = command == "vfr-repair" && m_analysis["audio_mode"] == "aac-copy-mp4";
+    const bool aac = command == "vfr-repair" && m_analysis.value("audio_mode") == "aac-copy-mp4";
     const auto directory = QDir(QStandardPaths::writableLocation(
                                     QStandardPaths::AppLocalDataLocation))
                                .filePath("nanotank-cleanup/results/"
@@ -462,15 +613,15 @@ void FrameRepairWidget::startCompatibility()
         m_outcome->setText(tr("Wiedergabeprüfung nicht verfügbar. Übernahme bleibt gesperrt."));
         return;
     }
-    const auto video = m_analysis["video"].toObject();
+    const auto video = m_analysis.value("video").toObject();
     QJsonArray audio;
-    for (auto stream : m_analysis["streams"].toArray())
+    for (auto stream : m_analysis.value("streams").toArray())
         if (stream.toObject()["codec_type"] == "audio")
             audio.append(stream);
     const auto firstAudio = audio.isEmpty() ? QJsonObject() : audio[0].toObject();
     QJsonObject spec{{"source", m_source},
                      {"output", m_repairData["output"]},
-                     {"source_sha256", m_analysis["source_sha256"]},
+                     {"source_sha256", m_analysis.value("source_sha256")},
                      {"output_sha256", m_repairData["output_sha256"]},
                      {"fps_num", MLT.profile().frame_rate_num()},
                      {"fps_den", MLT.profile().frame_rate_den()},
@@ -530,9 +681,9 @@ void FrameRepairWidget::showResult()
              next = new QPushButton(tr("Einzelbild ▶"), m_resultViewer),
              display = new QPushButton(tr("Bild anzeigen"), m_resultViewer);
         m_resultFrame = new QSpinBox(m_resultViewer);
-        m_resultFrame->setRange(0, m_analysis["frames"].toInt() - 1);
+        m_resultFrame->setRange(0, m_analysis.value("frames").toInt() - 1);
         m_resultFrame->setPrefix(tr("Originalbild: "));
-        const auto suggestions = m_analysis["suggested_drop"].toArray();
+        const auto suggestions = m_analysis.value("suggested_drop").toArray();
         if (!suggestions.isEmpty())
             m_resultFrame->setValue(suggestions[0].toInt());
         for (auto b : {prev, next, display})
@@ -606,6 +757,73 @@ void FrameRepairWidget::adopted()
                           "ist über Shotcut möglich. Das Original bleibt erhalten."));
     updateControls();
 }
+void FrameRepairWidget::clearAnalysis()
+{
+    delete m_cadenceViewer;
+    m_cadenceViewer = nullptr;
+    delete m_inspector;
+    m_inspector = nullptr;
+    delete m_resultViewer;
+    m_resultViewer = nullptr;
+    m_analysis = {};
+    m_previewData = {};
+    m_repairData = {};
+    m_outcome->clear();
+    m_adopted = false;
+    refreshSummary();
+}
+
+void FrameRepairWidget::showCadenceMarks()
+{
+    if (!m_cadenceViewer) {
+        m_cadenceViewer = new QDialog(this);
+        m_cadenceViewer->setWindowTitle(tr("Kadenztreffer · Originalframes"));
+        m_cadenceViewer->resize(730, 480);
+        auto layout = new QVBoxLayout(m_cadenceViewer);
+        auto hint = new QLabel(tr("Klicken Sie auf einen Treffer, um zur Stelle im gewählten "
+                                  "Timeline-Clip zu springen. Grau markierte Zeitpunkte fehlen."), m_cadenceViewer);
+        hint->setWordWrap(true);
+        layout->addWidget(hint);
+        auto tree = new QTreeWidget(m_cadenceViewer);
+        tree->setObjectName("adaptiveCadenceMarks");
+        tree->setUniformRowHeights(true);
+        tree->setRootIsDecorated(false);
+        tree->setHeaderLabels({tr("Quellframe"), tr("Quellzeit"), tr("Befund"), tr("Abschnitt")});
+        layout->addWidget(new CadenceOverview(m_analysis, tree, m_cadenceViewer));
+        layout->addWidget(tree);
+        const auto origin = m_analysis.value("origin");
+        for (const auto &value : m_analysis.value("marks").toArray()) {
+            const auto mark = value.toObject();
+            const auto kind = mark["classification"].toString();
+            const auto pts = mark["timestamp"];
+            const auto time = pts.isDouble() && origin.isDouble();
+            const auto label = kind == "visual" ? tr("Visuell bestätigt")
+                               : kind == "predicted" ? tr("Durch Kadenz vorhergesagt")
+                               : kind == "conflict" ? tr("Widerspruch") : tr("Unsicher");
+            const auto display = QString("%1 %2").arg(kind == "visual" ? "●"
+                                                       : kind == "predicted" ? "◇" : "△", label);
+            auto item = new QTreeWidgetItem(tree, {QString::number(mark["frame"].toInt()),
+                                                  time ? QString::number(pts.toDouble(), 'f', 3) + " s" : tr("Unbekannt"),
+                                                  display,
+                                                  mark["section"].isDouble()
+                                                      ? QString::number(mark["section"].toInt()) : QString()});
+            item->setToolTip(2, mark["reason"].toString());
+            if (time)
+                item->setData(0, Qt::UserRole, pts.toDouble() - origin.toDouble());
+            else
+                item->setDisabled(true);
+        }
+        tree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        connect(tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item) {
+            const auto time = item->data(0, Qt::UserRole);
+            if (time.isValid())
+                emit seekOriginal(time.toDouble());
+        });
+    }
+    m_cadenceViewer->show();
+    m_cadenceViewer->raise();
+}
+
 void FrameRepairWidget::openInspector()
 {
     if (!m_analysis.contains("inspector") || busy())
@@ -639,7 +857,7 @@ void FrameRepairWidget::requestTimeline(const QString &command)
     if (!m_inspector || busy())
         return;
     const double threshold = m_experimental->isChecked() ? m_threshold->value() : .001;
-    if (qAbs(m_analysis["threshold"].toDouble(.001) - threshold) > .0000001) {
+    if (qAbs(m_analysis.value("threshold").toDouble(.001) - threshold) > .0000001) {
         m_status->appendPlainText(
             tr("Schwelle geändert. Vor der Verarbeitung erneut analysieren."));
         return;
@@ -647,7 +865,7 @@ void FrameRepairWidget::requestTimeline(const QString &command)
     if (command == "vfr-repair") {
         if (!confirmExperimental())
             return;
-        const bool aac = m_analysis["audio_mode"] == "aac-copy-mp4";
+        const bool aac = m_analysis.value("audio_mode") == "aac-copy-mp4";
         const auto path
             = QFileDialog::getSaveFileName(m_inspector,
                                            tr("Neue VFR-Reparatur speichern"),
@@ -667,7 +885,11 @@ void FrameRepairWidget::start(const QString &command, const QString &output, boo
 {
     if (busy())
         return;
-    const auto python = QStandardPaths::findExecutable("python3");
+    const QDir bin(qApp->applicationDirPath());
+    const auto bundledPython = bin.absoluteFilePath("../frame-repair-python/bin/python3");
+    const auto python = QFileInfo(bundledPython).isExecutable()
+                            ? bundledPython
+                            : QStandardPaths::findExecutable("python3");
     if (python.isEmpty() || !m_scripts.isValid()) {
         m_status->setPlainText(tr("Python 3 oder temporärer Skriptpfad fehlt."));
         return;
@@ -684,14 +906,25 @@ void FrameRepairWidget::start(const QString &command, const QString &output, boo
         m_status->setPlainText(tr("Phase-2B-Skript fehlt im Paket."));
         return;
     }
+    const bool adaptive = command.startsWith("adaptive-");
+    if (adaptive) {
+        for (const auto &name : {"adaptive_framerepair.py", "analyze.py", "cadence.py", "review.py"}) {
+            const auto dest = m_scripts.filePath(name);
+            if (!QFileInfo::exists(dest) && !QFile::copy(":/nanotank-cleanup/" + QString(name), dest)) {
+                m_outcome->setText(tr("Adaptives Analyseskript fehlt im Paket."));
+                return;
+            }
+        }
+    }
     m_command = command;
     m_autoRepair = automatic;
     m_output = output;
     m_cancelled = false;
     m_error.clear();
     m_pending.clear();
+    m_progress->setRange(0, 100);
     m_progress->setValue(0);
-    if (command == "repair" || command == "vfr-repair") {
+    if (command == "repair" || command == "vfr-repair" || command == "adaptive-repair") {
         if (!m_repairData.isEmpty()) {
             auto previous = m_repairData;
             previous.insert("disposition", "superseded");
@@ -704,19 +937,9 @@ void FrameRepairWidget::start(const QString &command, const QString &output, boo
         m_resultViewer = nullptr;
         m_outcome->setText(tr("Bereinigung läuft. Noch kein neues geprüftes Ergebnis verfügbar."));
     }
-    if (command == "analyze" || command == "inspect") {
-        delete m_inspector;
-        m_inspector = nullptr;
-        m_analysis = {};
-        m_previewData = {};
-        m_repairData = {};
-        delete m_resultViewer;
-        m_resultViewer = nullptr;
-        m_outcome->clear();
-        m_adopted = false;
-        refreshSummary();
-    }
-    const QDir bin(qApp->applicationDirPath());
+    const bool inspecting = command == "analyze" || command.endsWith("inspect");
+    if (inspecting)
+        clearAnalysis();
     QStringList args = {script,
                         command,
                         "--input",
@@ -733,17 +956,20 @@ void FrameRepairWidget::start(const QString &command, const QString &output, boo
                         "--libdir",
                         bin.absoluteFilePath("../lib"),
                         "--threshold",
-                        QString::number(automatic ? m_analysis["threshold"].toDouble(.001)
+                        QString::number(automatic ? m_analysis.value("threshold").toDouble(.001)
                                         : m_experimental->isChecked() ? m_threshold->value()
                                                                       : .001,
                                         'g',
                                         12)};
+    if (adaptive)
+        args << "--adaptive-cache" << m_scripts.filePath("cadence-metrics.json") << "--max-period"
+             << QString::number(m_maxPeriod->value());
     if (!output.isEmpty())
         args << "--output" << output;
-    if (command != "analyze" && command != "inspect"
-        && !m_analysis["source_sha256"].toString().isEmpty())
-        args << "--expected-source-sha256" << m_analysis["source_sha256"].toString();
-    if (!automatic && m_experimental->isChecked() && command != "analyze" && command != "inspect")
+    if (!inspecting
+        && !m_analysis.value("source_sha256").toString().isEmpty())
+        args << "--expected-source-sha256" << m_analysis.value("source_sha256").toString();
+    if (!automatic && !adaptive && !inspecting && m_experimental->isChecked())
         args << "--experimental"
              << "--period" << QString::number(m_pattern->currentData().toInt()) << "--phase"
              << QString::number(m_phase->value());
@@ -753,7 +979,7 @@ void FrameRepairWidget::start(const QString &command, const QString &output, boo
             m_outcome->setText(tr("Bereinigung konnte nicht vorbereitet werden."));
             return;
         }
-        plan.write(QJsonDocument(QJsonObject{{"source_sha256", m_analysis["source_sha256"]},
+        plan.write(QJsonDocument(QJsonObject{{"source_sha256", m_analysis.value("source_sha256")},
                                              {"accept_suggestion", true}})
                        .toJson());
         plan.close();
@@ -784,6 +1010,8 @@ void FrameRepairWidget::start(const QString &command, const QString &output, boo
                      "QT_PLUGIN_PATH",
                      "QML2_IMPORT_PATH"})
         env.remove(key);
+    env.insert("PYTHONNOUSERSITE", "1");
+    env.insert("PYTHONDONTWRITEBYTECODE", "1");
     m_process.setProcessEnvironment(env);
     m_process.start(python, args);
     m_status->appendPlainText(tr("Start: %1. Originalidentität prüfen…").arg(command));
@@ -802,8 +1030,12 @@ void FrameRepairWidget::read()
             m_error = tr("Ungültige Workerantwort.");
             continue;
         }
-        if (event.contains("progress"))
-            m_progress->setValue(event["progress"].toInt());
+        if (event.contains("progress")) {
+            const int progress = event["progress"].toInt();
+            m_progress->setRange(0, progress < 0 ? 0 : 100);
+            if (progress >= 0)
+                m_progress->setValue(progress);
+        }
         if (event.contains("status"))
             m_status->appendPlainText(event["status"].toString());
         if (event.contains("error"))
@@ -811,7 +1043,11 @@ void FrameRepairWidget::read()
         if (!event.contains("result") || m_cancelled)
             continue;
         const auto result = event["result"].toObject();
-        if (m_command == "analyze" || m_command == "inspect") {
+        if (m_command == "adaptive-inspect") {
+            m_analysis = result;
+            emit diagnosisReady(result);
+            refreshSummary();
+        } else if (m_command == "analyze" || m_command == "inspect") {
             m_analysis = result;
             emit diagnosisReady(result);
             refreshSummary();
@@ -888,7 +1124,7 @@ void FrameRepairWidget::read()
             }
         } else if (m_command == "validate-result") {
             if (result["output_sha256"] != m_repairData["output_sha256"]
-                || result["source_sha256"] != m_analysis["source_sha256"]) {
+                || result["source_sha256"] != m_analysis.value("source_sha256")) {
                 m_repairData.remove("compatibility");
                 m_outcome->setText(tr("Datei seit der Prüfung verändert. Keine Übernahme."));
             } else {
@@ -1004,6 +1240,8 @@ void FrameRepairWidget::read()
 void FrameRepairWidget::finish(int code, QProcess::ExitStatus status)
 {
     read();
+    if (m_progress->maximum() == 0)
+        m_progress->setRange(0, 100);
     if (m_cancelled)
         m_status->appendPlainText(tr("Abgebrochen. Keine ungeprüfte Ausgabedatei übernommen."));
     else if (code || status != QProcess::NormalExit)
@@ -1017,7 +1255,7 @@ void FrameRepairWidget::finish(int code, QProcess::ExitStatus status)
         m_autoRepair = false;
         if (m_command == "validate-result" || m_command == "compatibility")
             m_repairData.remove("compatibility");
-    } else if (m_autoRepair && (m_command == "repair" || m_command == "vfr-repair")
+    } else if (m_autoRepair && (m_command == "repair" || m_command == "vfr-repair" || m_command == "adaptive-repair")
                && !m_repairData.isEmpty()) {
         m_chainPending = true;
         m_outcome->setText(tr("Datei geprüft. Shotcut-Wiedergabe wird geprüft…"));

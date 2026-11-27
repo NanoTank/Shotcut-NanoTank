@@ -39,6 +39,7 @@ public:
     void adopted();
 signals:
     void diagnosisReady(const QJsonObject &report);
+    void seekOriginal(double seconds);
     void adoptRequested(const QJsonObject &result);
 
 private:
@@ -53,6 +54,8 @@ private:
     void finish(int code, QProcess::ExitStatus status);
     void updateControls();
     void openInspector();
+    void showCadenceMarks();
+    void clearAnalysis();
     void requestTimeline(const QString &command);
     void stopWorker();
     bool confirmExperimental();
@@ -65,6 +68,10 @@ private:
     QJsonObject m_analysis, m_previewData, m_repairData;
     bool m_cancelled = false, m_autoRepair = false, m_chainPending = false, m_adopted = false;
     QLabel *m_summary, *m_outcome;
+    QComboBox *m_method;
+    QSpinBox *m_maxPeriod;
+    QPushButton *m_cadenceMarks;
+    QDialog *m_cadenceViewer = nullptr;
     QPushButton *m_autoClean, *m_advancedButton, *m_viewResult, *m_adopt, *m_discard, *m_check;
     QScrollArea *m_advanced;
     QDialog *m_resultViewer = nullptr;

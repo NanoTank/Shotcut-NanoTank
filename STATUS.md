@@ -1,3 +1,15 @@
+# Frame Repair · Experiment zur adaptiven Kadenzanalyse
+
+Copyright (C) 2026 NanoTank.
+
+Auf `experiment/adaptive-frame-cadence` analysiert ein eigenständiges
+CLI-Werkzeug Quellframes und Quell-Zeitstempel. Es erstellt einen lokalen
+HTML-Bericht und trennt visuell gestützte Wiederholungen von
+Kadenzvorhersagen. Die manuelle Prüfung am problematischen Originalmaterial
+steht aus. [Bedienung, Verfahren und Tests](extensions/prototypes/adaptive-cadence/README.md).
+
+---
+
 # Multi-Audio-Bedienkonzept zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

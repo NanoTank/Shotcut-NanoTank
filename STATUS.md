@@ -1,3 +1,18 @@
+# Abnahme-AppImage mit Kapitelimport und Encoder-Suche
+
+Copyright (C) 2026 NanoTank.
+
+Paket aus `d34c9682` unter
+`out/stream-copy-export/abnahme/kapitel-codecs/Shotcut-NanoTank-d34c9682-x86_64.AppImage`.
+Host- und SDK-CTest bestanden je 11/11. Die Paketprüfung bestätigte den
+Kapitelimport aus MKV, MP4 und MOV, CFR- und VFR-Paketidentität, alte und
+neue Presets sowie Encoding mit SVT-AV1 und NVENC. Multi-Audio,
+Kapitelmarker, SpeedRamp und Foto-Blitz bestanden ihre Paketregressionen.
+Die manuelle Abnahme dieses Pakets steht aus.
+[Prüfnachweise und Bedienung](extensions/docs/STREAM-COPY-EXPORT.md).
+
+---
+
 # Durchsuchbare Encoder-Auswahl
 
 Copyright (C) 2026 NanoTank.

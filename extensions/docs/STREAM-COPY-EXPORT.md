@@ -205,3 +205,52 @@ Aktualisiertes Paket
 `out/stream-copy-export/abnahme/ux/Shotcut-NanoTank-ea0738f2-x86_64.AppImage`.
 Quell-Commit `ea0738f2`, SHA-256
 `30db224351e62b73a17dffe7a22a96bd26a0abb47f7b629c3eb5731c47af2745`.
+
+## Kapitelimport und Encoder-Suche
+
+Beim Anhängen, Einfügen oder Überschreiben eines Videoclips liest die
+FFprobe-Runtime eingebettete Kapitel aus MKV, MP4 und MOV. Die resultierenden
+Marker sind an den Videoclip gebunden und gehören zum selben Undo-Schritt.
+Separate Multi-Audio-Spuren erzeugen keine Kapitelmarker. Bereits gespeicherte
+Marker werden aus dem Projekt geladen. Für unverändertes Quelltiming
+bewahrt der Export die Abweichung zwischen den Timeline-Frames und den
+ursprünglichen Start- und Endzeiten. Bei Retiming verwendet er die vorhandene
+Quellframe-Bindung. Clipbereiche, Container und deren Zeitauflösung können
+die übernommenen Kapitel begrenzen. Unterstützte Kapitel-Tags bleiben
+erhalten. Der Export verwendet die aktiven Timeline-Kapitel. Eine manuelle
+Auswahl bei **Kapitelmarken einbetten** wird im Projekt gespeichert.
+
+Video, globales Audio und individuelle Audioausgänge nutzen dieselbe
+alphabetische Codec-Liste. MLT liefert die Encoder für die Renderpipeline.
+FFmpeg ergänzt Codec-Familie und Beschreibung. Die Suche berücksichtigt
+Anzeigename, technische ID, Beschreibung und bekannte Aliasnamen.
+Mit den Pfeiltasten lässt sich ein Treffer markieren, mit Eingabe auswählen
+und mit Escape die Liste schließen. Registrierte Hardware-Encoder sind
+gekennzeichnet. Ihre tatsächliche Nutzbarkeit bestimmt weiterhin die
+bestehende Geräteprüfung. Projekte, Presets und Renderjobs verwenden
+technische IDs.
+
+| Paketprüfung | Ergebnis |
+| --- | --- |
+| Host- und SDK-CTest | Je 11/11 bestanden |
+| Kapitelimport und CFR-/VFR-Remux | MKV, MP4 und MOV importiert. Unveränderte Kapitelzeiten, Editieren, Deaktivieren, Undo/Redo und Wiederöffnen bestätigt. |
+| Paketidentität | In jedem MKV-Export alle 35 VFR- bzw. 75 CFR-Videopakete und je 141 Pakete beider Audiospuren identisch. |
+| Codec-Bedienung und Presets | Sortierung, Alias- und ID-Suche, Maus, Tastatur, alte und neu gespeicherte Presets, individuelle Stream-Copy und Encoderwiederherstellung bestanden. |
+| Encoder | SVT-AV1 bei 25 und 30000/1001 fps. H.264 NVENC bei beiden Raten auf einer RTX 4070. |
+| Regressionen | Regulärer und gemischter Export, Multi-Audio-Import und -Export, RNNoise, manuelle Kapitelmarker, numerische SpeedRamp und Foto-Blitz bestanden. |
+
+Die Paketläufe verwendeten isolierte App-Daten. Für blockierte
+Offscreen-Erstläufe wurden die Speicherplatzabfrage und der Vorschau-
+Hardwaredecoder im Testprofil deaktiviert und der Qt-QML-Interpreter
+verwendet. Der NVENC-Test verwendete weiterhin den echten Hardware-Encoder.
+
+Die zentralen Berichte liegen unter `test-work/reports/`.
+
+- Kapitelimport und Paketvergleich `ed26db5dc5534032b5a2e9b6e5b9ee44`, `a858b77e6ab04a84a47e3ace01105b10`.
+- Codec-Auswahl, SVT und Stream-Copy `4cc0819926de4876826d16111301f949`, `36e3537eeddb4df6b92d6e93d6e37f23`.
+- NVENC und Multi-Audio `f29bb961a70b465083c5e4c79abac0b2`, `4ae41bf214d54abca7ed4b12a0a18ea6`.
+- Foto-Blitz `cf3af3ab6b2d42399ff8665bc9255e2c` und SpeedRamp `13d2a0856b854474a080df21b685de49`.
+
+Aktualisiertes Abnahme-AppImage aus `d34c9682` unter
+`out/stream-copy-export/abnahme/kapitel-codecs/Shotcut-NanoTank-d34c9682-x86_64.AppImage`.
+SHA-256 `a9aa9bda1ec9143105658a7611a0ce2c320369fe10164f938e374b55bc1e3a39`.

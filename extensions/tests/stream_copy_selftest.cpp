@@ -4,6 +4,9 @@
 #include "docks/timelinedock.h"
 #include "jobqueue.h"
 #include "mainwindow.h"
+#include "dialogs/addencodepresetdialog.h"
+#include "jobs/meltjob.h"
+#include "widgets/codeccombo.h"
 #include "mltcontroller.h"
 #include "multiaudio.h"
 #include "qmltypes/qmlapplication.h"
@@ -14,6 +17,12 @@
 #include <QComboBox>
 #include <QEventLoop>
 #include <QGridLayout>
+#include <QKeyEvent>
+#include <QListWidget>
+#include <QLabel>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QTabWidget>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QLineEdit>
@@ -93,8 +102,8 @@ void streamCopySelfTest(MainWindow *window)
             auto from = encode->findChild<QComboBox *>("fromCombo");
             auto videoCopy = encode->findChild<QCheckBox *>("videoStreamCopy");
             auto audioCopy = encode->findChild<QCheckBox *>("audioStreamCopy");
-            auto videoCodec = encode->findChild<QComboBox *>("videoCodecCombo");
-            auto audioCodec = encode->findChild<QComboBox *>("audioCodecCombo");
+            auto videoCodec = encode->findChild<CodecCombo *>("videoCodecCombo");
+            auto audioCodec = encode->findChild<CodecCombo *>("audioCodecCombo");
             auto chapters = encode->findChild<QCheckBox *>("embedChaptersCheckBox");
             auto start = encode->findChild<QPushButton *>("encodeButton");
             check(format && from && videoCopy && audioCopy && videoCodec && audioCodec && chapters && start,
@@ -125,8 +134,116 @@ void streamCopySelfTest(MainWindow *window)
             check(!audioCopy->isChecked(), "legacy regular preset leaves global copy unchecked");
             format->setCurrentText("matroska");
             from->setCurrentIndex(from->findData("timeline"));
-            videoCodec->setCurrentText("libx264");
-            audioCodec->setCurrentText("aac");
+            legacyPreset.set("vcodec", "libx264");
+            legacyPreset.set("acodec", "aac");
+            encode->loadPresetFromProperties(legacyPreset);
+            check(videoCodec->currentData() == "libx264" && audioCodec->currentData() == "aac",
+                  "legacy preset uses the technical IDs");
+            const auto setTab = [&](const char *name) {
+                if (auto tabs = encode->findChild<QTabWidget *>("tabWidget"))
+                    tabs->setCurrentWidget(encode->findChild<QWidget *>(name));
+            };
+            const auto startSearch = [&](CodecCombo *codec) -> QMenu * {
+                codec->showPopup();
+                for (auto menu : codec->findChildren<QMenu *>("codecSearchPopup"))
+                    if (menu->isVisible())
+                        return menu;
+                throw std::runtime_error(("search dropdown opens: " + codec->objectName()).toStdString());
+            };
+            const auto search = [&](QMenu *menu, const QString &query, QComboBox *codec,
+                                    const QString &id) -> QListWidgetItem * {
+                menu->findChild<QLineEdit *>("codecSearch")->setText(query);
+                auto list = menu->findChild<QListWidget *>("codecSearchResults");
+                for (int row = 0; row < list->count(); ++row)
+                    if (codec->itemData(list->item(row)->data(Qt::UserRole).toInt()) == id)
+                        return list->item(row);
+                throw std::runtime_error(("search missing " + id + ": " + query).toStdString());
+            };
+            const auto advance = [&] {
+                QEventLoop loop;
+                QTimer::singleShot(20, &loop, &QEventLoop::quit);
+                loop.exec();
+            };
+            for (auto codec : {videoCodec, audioCodec}) {
+                QString family;
+                for (int row = 1; row < codec->count(); ++row) {
+                    const auto current = codec->itemData(row, Qt::UserRole + 2).toString();
+                    check(!current.isEmpty() && family.compare(current, Qt::CaseInsensitive) <= 0,
+                          "encoder families sorted alphabetically");
+                    check(codec->itemText(row).contains(codec->itemData(row).toString())
+                              && !codec->itemData(row, Qt::ToolTipRole).toString().isEmpty(),
+                          "technical ID and description are visible");
+                    family = current;
+                }
+            }
+            check(videoCodec->currentText() == QStringLiteral("H.264 – x264 (libx264)")
+                      && audioCodec->currentText() == "AAC (aac)", "friendly labels");
+            if (const auto cinepak = videoCodec->findData("cinepak"); cinepak >= 0)
+                check(videoCodec->itemText(cinepak).contains("Cinepak"), "automatic FFmpeg label");
+            auto tabs = encode->findChild<QTabWidget *>("tabWidget");
+            if (!tabs->isVisible())
+                encode->findChild<QPushButton *>("advancedButton")->click();
+            setTab("videoTab");
+            auto menu = startSearch(videoCodec);
+            search(menu, "aVc", videoCodec, "libx264");
+            search(menu, "HEVC", videoCodec, "libx265");
+            search(menu, "265", videoCodec, "libx265");
+            if (videoCodec->findData("h264_nvenc") >= 0)
+                search(menu, "nvidia nvenc", videoCodec, "h264_nvenc");
+            menu->findChild<QLineEdit *>("codecSearch")->setText("invalid encoder name");
+            check(menu->findChild<QListWidget *>("codecSearchResults")->count() == 0,
+                  "invalid input is not a selectable encoder");
+            videoCodec->hidePopup();
+            advance();
+            check(videoCodec->currentData() == "libx264", "closing a search preserves selection");
+            setTab("audioTab");
+            menu = startSearch(audioCodec);
+            auto item = search(menu, "libopus", audioCodec, "libopus");
+            auto list = menu->findChild<QListWidget *>("codecSearchResults");
+            const auto position = list->visualItemRect(item).center();
+            const auto global = list->viewport()->mapToGlobal(position);
+            QMouseEvent press(QEvent::MouseButtonPress, position, global, Qt::LeftButton,
+                              Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent release(QEvent::MouseButtonRelease, position, global, Qt::LeftButton,
+                                Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(list->viewport(), &press);
+            QApplication::sendEvent(list->viewport(), &release);
+            advance();
+            check(audioCodec->currentData() == "libopus", "mouse selects audio encoder");
+            audioCodec->setCurrentIndex(audioCodec->findData("aac"));
+            setTab("videoTab");
+            menu = startSearch(videoCodec);
+            item = search(menu, "svt", videoCodec, "libsvtav1");
+            list = menu->findChild<QListWidget *>("codecSearchResults");
+            list->setCurrentItem(item);
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(menu->findChild<QLineEdit *>("codecSearch"), &enter);
+            advance();
+            check(videoCodec->currentData() == "libsvtav1"
+                      && videoCodec->currentText() == QStringLiteral("AV1 – SVT (libsvtav1)"),
+                  "keyboard selects SVT");
+            auto quality = encode->findChild<QSpinBox *>("videoQualitySpinner");
+            quality->setValue(70);
+            check(encode->findChild<QLabel *>("videoQualitySuffixLabel")->text().contains("crf="),
+                  "SVT retains codec-specific quality behavior");
+            QTimer::singleShot(0, encode, [] {
+                auto dialog = qobject_cast<AddEncodePresetDialog *>(QApplication::activeModalWidget());
+                if (dialog) {
+                    dialog->findChild<QLineEdit *>("nameEdit")->setText("CodecPickerTest");
+                    dialog->accept();
+                }
+            });
+            QMetaObject::invokeMethod(encode, "on_addPresetButton_clicked");
+            Mlt::Properties savedCodecPreset;
+            savedCodecPreset.load(qUtf8Printable(Settings.appDataLocation()
+                                                 + "/presets/encode/CodecPickerTest"));
+            check(QString::fromUtf8(savedCodecPreset.get("vcodec")) == "libsvtav1"
+                      && QString::fromUtf8(savedCodecPreset.get("acodec")) == "aac",
+                  "saved preset stores technical encoder IDs");
+            videoCodec->setCurrentIndex(videoCodec->findData("libx264"));
+            encode->loadPresetFromProperties(savedCodecPreset);
+            check(videoCodec->currentData() == "libsvtav1", "saved encoder loads back");
+
             chapters->setChecked(true);
 
             const auto run = [&](const QString &name, bool reject = false, bool cancel = false) {
@@ -139,6 +256,11 @@ void streamCopySelfTest(MainWindow *window)
                     auto job = JOBS.jobFromIndex(JOBS.index(JOBS.rowCount() - 1, 0));
                     if (!job || job->objectName() != target)
                         return;
+                    if (name == "svt.mkv") {
+                        auto melt = qobject_cast<MeltJob *>(job);
+                        check(melt && melt->xml().contains("vcodec=\"libsvtav1\""),
+                              "actual renderer receives the technical SVT ID");
+                    }
                     QObject::connect(job, &AbstractJob::finished, &loop,
                                      [&](AbstractJob *result, bool ok, const QString &) {
                         QFile log(target + ".log");
@@ -175,6 +297,8 @@ void streamCopySelfTest(MainWindow *window)
                       name + ' ' + rejection);
                 check(QFile::exists(target) == (!reject && !cancel), name + " result publication");
             };
+            run("svt.mkv");
+            videoCodec->setCurrentIndex(videoCodec->findData("libx264"));
             run("regular.mkv");
             videoCopy->setChecked(true);
             audioCopy->setChecked(true);
@@ -187,13 +311,13 @@ void streamCopySelfTest(MainWindow *window)
             run("cancelled.mkv", false, true);
             videoCopy->setChecked(false);
             check(width->isEnabled() && width->value() == originalWidth
-                      && videoCodec->isEnabled() && videoCodec->currentText() == "libx264",
+                      && videoCodec->isEnabled() && videoCodec->currentData().toString() == "libx264",
                   "video options are restored");
             run("video-encoded.mkv");
 
             videoCopy->setChecked(true);
             audioCopy->setChecked(false);
-            check(audioCodec->isEnabled() && audioCodec->currentText() == "aac"
+            check(audioCodec->isEnabled() && audioCodec->currentData().toString() == "aac"
                       && audioChannels->isEnabled(), "global audio options are restored");
             format->setCurrentText("mov");
             run("audio-encoded.mov");
@@ -237,7 +361,7 @@ void streamCopySelfTest(MainWindow *window)
             settleEditor();
             auto rowWidget = audioRow();
             rowWidget->findChild<QToolButton *>("audioOutputHeader")->setChecked(true);
-            auto rowCodec = rowWidget->findChild<QComboBox *>("audioOutputCodec");
+            auto rowCodec = rowWidget->findChild<CodecCombo *>("audioOutputCodec");
             auto rowBitrate = rowWidget->findChild<QLineEdit *>("audioOutputBitrate");
             auto rowChannels = rowWidget->findChild<QSpinBox *>("audioOutputChannels");
             auto rowLayout = rowWidget->findChild<QLineEdit *>("audioOutputLayout");
@@ -271,6 +395,13 @@ void streamCopySelfTest(MainWindow *window)
                       && rowChannels->isEnabled() && rowChannels->value() == 2
                       && rowLayout->isEnabled() && rowLayout->text() == "stereo",
                   "individual encoding settings are restored after global copy");
+            setTab("audioTab");
+            menu = startSearch(rowCodec);
+            search(menu, "libopus", rowCodec, "libopus");
+            search(menu, "stream copy", rowCodec, "copy");
+            rowCodec->hidePopup();
+            advance();
+            check(rowCodec->currentData() == "aac", "individual search preserves restored AAC");
             const auto title = encode->findChild<QLineEdit *>("metaTitleLineEdit");
             title->setText("Overridden title");
             run("mixed.mkv");

@@ -60,6 +60,8 @@ def main():
     external = probe(work / "external.flac")
     original = [packets(source, i) for i in range(3)] + [packets(external, 0)]
     assert len({b[1] - a[1] for a, b in zip(original[0], original[0][1:])}) > 2
+    svt = probe(work / "svt.mkv")
+    assert [stream["codec_name"] for stream in svt["streams"]] == ["av1", "aac"]
     regular = probe(work / "regular.mkv")
     assert [stream["codec_name"] for stream in regular["streams"]] == ["h264", "aac"]
     assert "Multiplexing selected streams" not in (work / "regular.mkv.log").read_text()

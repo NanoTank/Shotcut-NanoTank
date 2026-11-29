@@ -24876,4 +24876,35 @@ Click to select, drag to change position</source>
         <translation>Die Videoeinstellung %1 der Quelle wurde überschrieben.</translation>
     </message>
 </context>
+<context>
+    <name>CodecCombo</name>
+    <message>
+        <source>Search encoders</source>
+        <translation>Encoder suchen</translation>
+    </message>
+    <message>
+        <source>Encoders</source>
+        <translation>Encoder</translation>
+    </message>
+    <message>
+        <source>Default for format</source>
+        <translation>Standard für Format</translation>
+    </message>
+    <message>
+        <source>Use export codec</source>
+        <translation>Exportcodec verwenden</translation>
+    </message>
+    <message>
+        <source>Copy without encoding (Stream Copy)</source>
+        <translation>Unverändert übernehmen (Stream-Copy)</translation>
+    </message>
+    <message>
+        <source>%1 bit %2</source>
+        <translation>%1 Bit %2</translation>
+    </message>
+    <message>
+        <source>Hardware encoder. Availability depends on the system.</source>
+        <translation>Hardware-Encoder. Die Verfügbarkeit hängt vom System ab.</translation>
+    </message>
+</context>
 </TS>

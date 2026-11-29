@@ -191,8 +191,8 @@ void multiAudioSelfTest(MainWindow *window)
             const auto run = [&](const QString &file, const char *container, const char *vcodec,
                                  const char *acodec, const char *selection, Outcome outcome = Success) {
                 format->setCurrentText(container);
-                video->setCurrentText(vcodec);
-                audio->setCurrentText(acodec);
+                video->setCurrentIndex(video->findData(vcodec));
+                audio->setCurrentIndex(audio->findData(acodec));
                 require(from->findData(selection) >= 0, "source choice");
                 from->setCurrentIndex(from->findData(selection));
                 require(embed->isEnabled(), "chapter option");
@@ -382,7 +382,7 @@ void multiAudioSelfTest(MainWindow *window)
 
             const auto hardwareEncoder = qEnvironmentVariable("NANOTANK_MULTI_AUDIO_HW_ENCODER");
             if (!hardwareEncoder.isEmpty()) {
-                require(video->findText(hardwareEncoder) >= 0, "hardware encoder available");
+                require(video->findData(hardwareEncoder) >= 0, "hardware encoder available");
                 run("hardware.mp4", "mp4", qUtf8Printable(hardwareEncoder), "aac", "timeline");
             }
 

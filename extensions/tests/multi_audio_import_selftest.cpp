@@ -169,8 +169,8 @@ void multiAudioImportSelfTest(MainWindow *window)
             const auto render = [&](const QString &name) {
                 format->setCurrentText("matroska");
                 from->setCurrentIndex(from->findData("timeline"));
-                video->setCurrentText("ffv1");
-                audio->setCurrentText("pcm_s16le");
+                video->setCurrentIndex(video->findData("ffv1"));
+                audio->setCurrentIndex(audio->findData("pcm_s16le"));
                 QEventLoop loop;
                 bool success = false;
                 const auto path = work + '/' + name;

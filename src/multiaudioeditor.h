@@ -14,6 +14,7 @@ class Editor : public QGroupBox
 public:
     explicit Editor(MultitrackModel &model, QWidget *parent);
     void updateTracks();
+    void setEncoders(const QStringList &names) { m_encoders = names; }
     void setExportMode(bool copy, bool separate)
     {
         m_copy = copy;
@@ -28,6 +29,7 @@ private:
     QLabel *m_empty;
     QPushButton *m_add;
     QList<Row *> m_rows;
+    QStringList m_encoders;
     bool m_copy = false;
     bool m_separate = false;
 };

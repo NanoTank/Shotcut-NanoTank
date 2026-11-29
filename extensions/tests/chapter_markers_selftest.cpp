@@ -191,8 +191,8 @@ void chapterMarkersSelfTest(MainWindow *window)
             const auto run = [&](const QString &file, const char *container, const char *vcodec,
                                  const char *acodec, const char *selection) {
                 format->setCurrentText(container);
-                video->setCurrentText(vcodec);
-                audio->setCurrentText(acodec);
+                video->setCurrentIndex(video->findData(vcodec));
+                audio->setCurrentIndex(audio->findData(acodec));
                 require(from->findData(selection) >= 0, "source choice exists");
                 from->setCurrentIndex(from->findData(selection));
                 const bool noMarkers = file == "no-markers.mkv";

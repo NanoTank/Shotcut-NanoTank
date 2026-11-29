@@ -227,21 +227,21 @@ EncodeDock::EncodeDock(QWidget *parent)
     ui->formatCombo->blockSignals(false);
 
     p = new Mlt::Properties(c.get_data("acodec"));
+    QStringList audioEncoders;
     for (int i = 0; i < p->count(); i++)
-        ui->audioCodecCombo->addItem(p->get(i));
+        audioEncoders.append(QString::fromUtf8(p->get(i)));
     delete p;
-    ui->audioCodecCombo->model()->sort(0);
-    ui->audioCodecCombo->insertItem(0, tr("Default for format"));
+    audioEncoders.removeDuplicates();
+    ui->audioCodecCombo->setEncoders(audioEncoders, false);
+    m_audioOutputs->setEncoders(audioEncoders);
 
     p = new Mlt::Properties(c.get_data("vcodec"));
-    for (int i = 0; i < p->count(); i++) {
-        if (qstrcmp("nvenc", p->get(i))               // redundant codec names nvenc_...
-            && qstrcmp("wrapped_avframe", p->get(i))) // not usable
-            ui->videoCodecCombo->addItem(p->get(i));
-    }
+    QStringList videoEncoders;
+    for (int i = 0; i < p->count(); i++)
+        videoEncoders.append(QString::fromUtf8(p->get(i)));
     delete p;
-    ui->videoCodecCombo->model()->sort(0);
-    ui->videoCodecCombo->insertItem(0, tr("Default for format"));
+    videoEncoders.removeDuplicates();
+    ui->videoCodecCombo->setEncoders(videoEncoders, true);
 
     ui->hwencodeCheckBox->setChecked(Settings.encodeUseHardware()
                                      && !Settings.encodeHardware().isEmpty());
@@ -333,11 +333,11 @@ void EncodeDock::loadPresetFromProperties(Mlt::Properties &preset, bool isDefaul
                 }
         } else if (name == "acodec") {
             for (int j = 0; j < ui->audioCodecCombo->count(); j++)
-                if (ui->audioCodecCombo->itemText(j) == value)
+                if (ui->audioCodecCombo->itemData(j).toString() == value)
                     ui->audioCodecCombo->setCurrentIndex(j);
         } else if (name == "vcodec") {
             for (int j = 0; j < ui->videoCodecCombo->count(); j++)
-                if (ui->videoCodecCombo->itemText(j) == vcodec)
+                if (ui->videoCodecCombo->itemData(j).toString() == vcodec)
                     ui->videoCodecCombo->setCurrentIndex(j);
         } else if (name == "channels") {
             setAudioChannels(preset.get_int("channels"));
@@ -524,7 +524,7 @@ void EncodeDock::loadPresetFromProperties(Mlt::Properties &preset, bool isDefaul
     // normalize the quality settings
     // quality depends on codec
     if (ui->audioRateControlCombo->currentIndex() == RateControlQuality && audioQuality > -1.0) {
-        const QString &acodec = ui->audioCodecCombo->currentText();
+        const QString &acodec = ui->audioCodecCombo->currentData().toString();
         if (acodec == "libmp3lame") // 0 (best) - 9 (worst)
             ui->audioQualitySpinner->setValue(TO_RELATIVE(9, 0, audioQuality));
         if (acodec == "libvorbis" || acodec == "vorbis"
@@ -796,9 +796,9 @@ Mlt::Properties *EncodeDock::collectProperties(int realtime, bool includeProfile
             setIfNotSet(p, "an", 1);
             setIfNotSet(p, "audio_off", 1);
         } else {
-            const QString &acodec = ui->audioCodecCombo->currentText();
+            const QString &acodec = ui->audioCodecCombo->currentData().toString();
             if (ui->audioCodecCombo->currentIndex() > 0)
-                setIfNotSet(p, "acodec", ui->audioCodecCombo->currentText().toLatin1().constData());
+                setIfNotSet(p, "acodec", ui->audioCodecCombo->currentData().toString().toLatin1().constData());
             if (ui->audioChannelsCombo->currentIndex() == AudioChannels1) {
                 setIfNotSet(p, "channels", 1);
                 setIfNotSet(p, "channel_layout", "auto");
@@ -846,7 +846,7 @@ Mlt::Properties *EncodeDock::collectProperties(int realtime, bool includeProfile
             setIfNotSet(p, "vn", 1);
             setIfNotSet(p, "video_off", 1);
         } else {
-            const QString &vcodec = ui->videoCodecCombo->currentText();
+            const QString &vcodec = ui->videoCodecCombo->currentData().toString();
             const QString &vbitrate = ui->videoBitrateCombo->currentText();
             double cvbr = ::atof(vbitrate.toLatin1().constData());
             int vq = ui->videoQualitySpinner->value();
@@ -1357,9 +1357,9 @@ Mlt::Properties *EncodeDock::collectProperties(int realtime, bool includeProfile
             if (ui->formatCombo->currentText() == "image2")
                 setIfNotSet(p, "threads", 1);
             else if (ui->videoCodecThreadsSpinner->value() == 0
-                     && !ui->videoCodecCombo->currentText().startsWith("libx264")
-                     && ui->videoCodecCombo->currentText() != "libx265"
-                     && ui->videoCodecCombo->currentText() != "libsvtav1")
+                     && !ui->videoCodecCombo->currentData().toString().startsWith("libx264")
+                     && ui->videoCodecCombo->currentData().toString() != "libx265"
+                     && ui->videoCodecCombo->currentData().toString() != "libsvtav1")
                 setIfNotSet(p, "threads", ui->videoCodecThreadsSpinner->maximum() - 1);
             else
                 setIfNotSet(p, "threads", ui->videoCodecThreadsSpinner->value());
@@ -1454,7 +1454,7 @@ QPoint EncodeDock::addConsumerElement(
     consumerNode.setAttribute("mlt_service", "avformat");
     consumerNode.setAttribute("target", pass == 1 ? kNullTarget : target);
     collectProperties(consumerNode, realtime);
-    if ("libx265" == ui->videoCodecCombo->currentText()) {
+    if ("libx265" == ui->videoCodecCombo->currentData().toString()) {
         if (pass == 1 || pass == 2) {
             QString x265params = consumerNode.attribute("x265-params");
             x265params = QStringLiteral("pass=%1:stats=%2:%3")
@@ -1463,7 +1463,7 @@ QPoint EncodeDock::addConsumerElement(
                              .arg(x265params);
             consumerNode.setAttribute("x265-params", x265params);
         }
-    } else if ("libsvtav1" == ui->videoCodecCombo->currentText()) {
+    } else if ("libsvtav1" == ui->videoCodecCombo->currentData().toString()) {
         if (pass == 1 || pass == 2) {
             QStringList encParams;
             encParams << QStringLiteral("passes=2");
@@ -1623,7 +1623,7 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
     // if image sequence, change filename to include number
     QString mytarget = target;
     if (!ui->disableVideoCheckbox->isChecked() && !ui->videoStreamCopy->isChecked()) {
-        const QString &codec = ui->videoCodecCombo->currentText();
+        const QString &codec = ui->videoCodecCombo->currentData().toString();
         if (codec == "bmp" || codec == "dpx" || codec == "png" || codec == "ppm"
             || (codec == "libwebp" && ui->formatCombo->currentText() == "image2")
             || codec == "targa" || codec == "tiff"
@@ -1765,7 +1765,7 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
                 output.layout.clear();
             }
             if (input.path.isEmpty() && !output.codec.isEmpty()
-                && (output.codec == "none" || ui->audioCodecCombo->findText(output.codec) <= 0))
+                && (output.codec == "none" || ui->audioCodecCombo->findData(output.codec) <= 0))
                 return reject(tr("Invalid audio encoder for %1.").arg(MultiAudio::label(output, index)));
             if (output.derived && !output.editedName)
                 output.name.clear();
@@ -1973,12 +1973,12 @@ void EncodeDock::enqueueMelt(const QStringList &targets, int realtime)
 {
     Mlt::Producer *service = fromProducer(true);
     int pass = (ui->videoRateControlCombo->currentIndex() != RateControlQuality
-                && !ui->videoCodecCombo->currentText().contains("nvenc")
-                && !ui->videoCodecCombo->currentText().endsWith("_amf")
-                && !ui->videoCodecCombo->currentText().endsWith("_mf")
-                && !ui->videoCodecCombo->currentText().endsWith("_qsv")
-                && !ui->videoCodecCombo->currentText().endsWith("_videotoolbox")
-                && !ui->videoCodecCombo->currentText().endsWith("_vaapi")
+                && !ui->videoCodecCombo->currentData().toString().contains("nvenc")
+                && !ui->videoCodecCombo->currentData().toString().endsWith("_amf")
+                && !ui->videoCodecCombo->currentData().toString().endsWith("_mf")
+                && !ui->videoCodecCombo->currentData().toString().endsWith("_qsv")
+                && !ui->videoCodecCombo->currentData().toString().endsWith("_videotoolbox")
+                && !ui->videoCodecCombo->currentData().toString().endsWith("_vaapi")
                 && ui->dualPassCheckbox->isEnabled() && ui->dualPassCheckbox->isChecked())
                    ? 1
                    : 0;
@@ -2181,7 +2181,7 @@ void EncodeDock::filterCodecParams(const QString &vcodec, QStringList &other)
 void EncodeDock::onVideoCodecComboChanged(int index, bool ignorePreset, bool resetBframes)
 {
     Q_UNUSED(index)
-    QString vcodec = ui->videoCodecCombo->currentText();
+    QString vcodec = ui->videoCodecCombo->currentData().toString();
     if (vcodec.contains("nvenc")) {
         if (!ignorePreset) {
             QString newValue;
@@ -2235,7 +2235,7 @@ void EncodeDock::onVideoCodecComboChanged(int index, bool ignorePreset, bool res
 
 void EncodeDock::updateHdrMetaButton()
 {
-    const QString &vcodec = ui->videoCodecCombo->currentText();
+    const QString &vcodec = ui->videoCodecCombo->currentData().toString();
     const bool codecSupportsHdrMeta = (vcodec == QLatin1String("libx265")
                                        || vcodec == QLatin1String("libsvtav1")
                                        || vcodec == QLatin1String("hevc_nvenc"));
@@ -2910,7 +2910,7 @@ void EncodeDock::updateCopyControls()
     ui->hwencodeButton->setEnabled(!copy);
     if (!copy) {
         on_videoCodecCombo_currentIndexChanged(ui->videoCodecCombo->currentIndex());
-        ui->dualPassCheckbox->setEnabled(!isHardwareEncoder(ui->videoCodecCombo->currentText()));
+        ui->dualPassCheckbox->setEnabled(!isHardwareEncoder(ui->videoCodecCombo->currentData().toString()));
     }
     ui->widget->setEnabled(!copy);
     updateSharedCopyControls();
@@ -2945,7 +2945,7 @@ void EncodeDock::updateAudioOutputs()
     m_audioOutputs->setVisible(visible);
     const bool encode = !ui->audioStreamCopy->isChecked();
     updateSharedCopyControls();
-    const bool lossy = encode && !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentText());
+    const bool lossy = encode && !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentData().toString());
     ui->audioCodecCombo->setEnabled(encode);
     ui->audioBitrateCombo->setEnabled(lossy);
     ui->audioQualitySpinner->setEnabled(lossy);
@@ -3126,12 +3126,12 @@ void EncodeDock::on_fromCombo_currentIndexChanged(int index)
 void EncodeDock::on_videoCodecCombo_currentIndexChanged(int index)
 {
     const bool copying = ui->videoStreamCopy->isChecked() && !ui->disableVideoCheckbox->isChecked();
-    const bool lossy = !copying && !m_losslessVideoCodecs.contains(ui->videoCodecCombo->currentText());
+    const bool lossy = !copying && !m_losslessVideoCodecs.contains(ui->videoCodecCombo->currentData().toString());
     ui->videoRateControlCombo->setEnabled(lossy);
     ui->videoBitrateCombo->setEnabled(lossy);
     ui->videoBufferSizeSpinner->setEnabled(lossy);
     ui->videoQualitySpinner->setEnabled(lossy);
-    const bool intraOnly = copying || m_intraOnlyCodecs.contains(ui->videoCodecCombo->currentText());
+    const bool intraOnly = copying || m_intraOnlyCodecs.contains(ui->videoCodecCombo->currentData().toString());
     ui->gopSpinner->setEnabled(!intraOnly);
     ui->strictGopCheckBox->setEnabled(!intraOnly);
     ui->bFramesSpinner->setEnabled(!intraOnly);
@@ -3141,7 +3141,7 @@ void EncodeDock::on_audioCodecCombo_currentIndexChanged(int index)
 {
     Q_UNUSED(index)
     const auto lossy = !ui->audioStreamCopy->isChecked()
-                       && !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentText());
+                       && !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentData().toString());
     ui->audioRateControlCombo->setEnabled(lossy);
     ui->audioBitrateCombo->setEnabled(lossy);
     ui->audioQualitySpinner->setEnabled(lossy);
@@ -3303,7 +3303,7 @@ void EncodeDock::on_fpsComboBox_activated(int arg1)
 
 void EncodeDock::on_videoQualitySpinner_valueChanged(int vq)
 {
-    const QString &vcodec = ui->videoCodecCombo->currentText();
+    const QString &vcodec = ui->videoCodecCombo->currentData().toString();
     QString s;
     if (vcodec.startsWith("libx264") || vcodec == "libx265") {
         s = QStringLiteral("crf=%1").arg(TO_ABSOLUTE(51, 0, vq));
@@ -3336,7 +3336,7 @@ void EncodeDock::on_videoQualitySpinner_valueChanged(int vq)
 
 void EncodeDock::on_audioQualitySpinner_valueChanged(int aq)
 {
-    const QString &acodec = ui->audioCodecCombo->currentText();
+    const QString &acodec = ui->audioCodecCombo->currentData().toString();
     QString s("aq=%1");
     if (acodec == "aac") {
         auto a = 0.1 + 1.9 * aq / 100.0;

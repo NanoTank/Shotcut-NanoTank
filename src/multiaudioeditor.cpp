@@ -3,6 +3,7 @@
 
 #include "models/multitrackmodel.h"
 #include "multiaudio.h"
+#include "widgets/codeccombo.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -38,7 +39,7 @@ QString summarize(const QStringList &names)
 class Editor::Row : public QWidget
 {
 public:
-    Row(MultitrackModel &model, QWidget *parent)
+    Row(MultitrackModel &model, const QStringList &encoders, QWidget *parent)
         : QWidget(parent)
         , m_model(model)
     {
@@ -75,13 +76,9 @@ public:
         m_export = new QCheckBox(text("Export this audio track"), body);
         m_export->setObjectName("audioOutputEnabled");
         form->addRow(m_export);
-        m_codec = new QComboBox(body);
+        m_codec = new CodecCombo(body);
         m_codec->setObjectName("audioOutputCodec");
-        m_codec->setEditable(true);
-        m_codec->addItem(text("Use export codec"), QString());
-        m_codec->addItem(text("Stream copy"), "copy");
-        for (const auto codec : {"aac", "ac3", "eac3", "flac", "libopus", "libmp3lame", "pcm_s24le"})
-            m_codec->addItem(codec, codec);
+        m_codec->setEncoders(encoders, false, true);
         form->addRow(text("Codec"), m_codec);
         m_bitrate = new QLineEdit(body);
         m_bitrate->setObjectName("audioOutputBitrate");
@@ -102,7 +99,6 @@ public:
         form->addRow(text("Stream flags (FFmpeg dispositions)"), m_disposition);
         connect(m_export, &QCheckBox::clicked, this, [this] { editEncoding(); });
         connect(m_codec, &QComboBox::activated, this, [this] { editEncoding(); });
-        connect(m_codec->lineEdit(), &QLineEdit::editingFinished, this, [this] { editEncoding(); });
         connect(m_bitrate, &QLineEdit::editingFinished, this, [this] { editEncoding(); });
         connect(m_channels, &QSpinBox::editingFinished, this, [this] { editEncoding(); });
         connect(m_channelLayout, &QLineEdit::editingFinished, this, [this] { editEncoding(); });
@@ -180,10 +176,8 @@ public:
             m_language->setText(output.language);
         m_export->setChecked(output.exportEnabled);
         const auto codecIndex = m_codec->findData(copy ? QStringLiteral("copy") : output.codec);
-        if (codecIndex >= 0)
-            m_codec->setCurrentIndex(codecIndex);
-        else
-            m_codec->setEditText(output.codec);
+        m_codec->setPlaceholderText(codecIndex < 0 ? output.codec : QString());
+        m_codec->setCurrentIndex(codecIndex);
         m_bitrate->setText(output.bitrate);
         m_channels->setValue(output.channels);
         m_channelLayout->setText(output.layout);
@@ -257,9 +251,8 @@ private:
         auto &output = list[m_index];
         output.exportEnabled = m_export->isChecked();
         if (!m_copy && m_codec->isEnabled()) {
-            const auto index = m_codec->findText(m_codec->currentText());
-            output.codec = index < 0 ? m_codec->currentText().trimmed()
-                                     : m_codec->itemData(index).toString();
+            if (m_codec->currentIndex() >= 0)
+                output.codec = m_codec->currentData().toString();
             output.bitrate = m_bitrate->text().trimmed();
             output.channels = m_channels->value();
             output.layout = m_channelLayout->text().trimmed();
@@ -326,7 +319,7 @@ private:
     bool m_copy = false;
     bool m_separate = false;
     QCheckBox *m_export;
-    QComboBox *m_codec;
+    CodecCombo *m_codec;
     QLineEdit *m_bitrate;
     QSpinBox *m_channels;
     QLineEdit *m_channelLayout;
@@ -398,7 +391,7 @@ void Editor::updateTracks()
         });
         if (match == previous.end() && i < previous.size() && previous[i]->id.isEmpty())
             match = previous.begin() + i;
-        auto row = match == previous.end() ? new Row(m_model, this) : *match;
+        auto row = match == previous.end() ? new Row(m_model, m_encoders, this) : *match;
         if (match != previous.end())
             previous.erase(match);
         else

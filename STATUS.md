@@ -1,3 +1,22 @@
+# Durchsuchbare Encoder-Auswahl
+
+Copyright (C) 2026 NanoTank.
+
+Video, globales Audio und individuelle Audioausgänge verwenden dieselbe
+Codec-Auswahl. MLT liefert die unterstützten Encoder. Die gebündelte
+FFmpeg-Liste liefert Familien und Beschreibungen; bekannte Implementierungen
+erhalten kurze Anzeigenamen. Die Dropdown-Suche filtert nach Namen, IDs,
+Beschreibungen und Aliasen. Export und Presets verwenden weiterhin die
+technischen IDs. Die bestehende Geräteprüfung für Hardware-Encoding bleibt
+erhalten.
+
+Der Host-Anwendungstest bestätigte Sortierung, Suchtreffer, Auswahl per Maus
+und Tastatur, technische Werte in alten und neuen Presets, SVT-AV1-Rendering,
+Stream-Copy und Wiederherstellung individueller Einstellungen. Bericht
+`4fda64c1c00947aa987b24c782f74675`.
+
+---
+
 # Automatischer Kapitelimport
 
 Copyright (C) 2026 NanoTank.

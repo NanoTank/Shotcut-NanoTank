@@ -16,7 +16,7 @@
 ## Repository and continuity
 
 - All active development, including native MLT extensions, belongs in
-  `NanoTank/shotcut`. `NanoTank/ShotcutPlugins` is historical reference only.
+  `NanoTank/Shotcut-NanoTank`. `NanoTank/ShotcutPlugins` is historical reference only.
 - Work in `feature/*` based on `main`; do not change `master`, merge a PR,
   overwrite `main`, or publish a release without explicit authorization.
 - Read `STATUS.md`, `extensions/README.md`, and

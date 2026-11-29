@@ -1,3 +1,19 @@
+# Einheitliche Stream-Copy-Checkboxen
+
+Copyright (C) 2026 NanoTank.
+
+Nach der technischen Abnahme verwendet der Export in **Video** und **Audio**
+dieselbe Checkbox. Audio erzwingt bei globaler Kopie den angezeigten
+Codec-Modus und behält individuelle Encoderwerte für das Ausschalten.
+Projekt- und Preset-Migration, unveränderter Standardexport sowie reiner und
+gemischter Stream-Copy-Auftrag wurden im aktualisierten Paket geprüft.
+
+Abnahme-AppImage aus `ea0738f2` unter
+`out/stream-copy-export/abnahme/ux/Shotcut-NanoTank-ea0738f2-x86_64.AppImage`.
+[Bedienung und Prüfnachweise](extensions/docs/STREAM-COPY-EXPORT.md).
+
+---
+
 # Stream-Copy und individueller Audioexport
 
 Copyright (C) 2026 NanoTank.

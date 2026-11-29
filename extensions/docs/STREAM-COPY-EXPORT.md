@@ -178,3 +178,30 @@ systematisch vermessen.
 Datei `out/stream-copy-export/abnahme/Shotcut-NanoTank-4aedb21a-x86_64.AppImage`.
 Quell-Commit `4aedb21a`, SHA-256
 `24797c84f97bdf0a447d1379e8e1f73f294cd16c0eed262f1a621f74f6e64d51`.
+
+## Abnahme der einheitlichen Stream-Copy-Bedienung
+
+Die technische Abnahme des ursprünglichen Pakets ist erfolgt. Die
+UX-Korrektur verwendet dieselbe Checkbox am Anfang der Tabs **Video** und
+**Audio**. Audio zeigt bei globaler Kopie den tatsächlich verwendeten
+Codec-Modus an. Die gespeicherten Einzelwerte werden dabei nicht geändert.
+Kompatibilitätsprüfung und Mux-Auftrag stammen aus der technisch
+abgenommenen Version.
+
+Die Anwendungsprüfung des neuen Pakets bestand bei 25 und 30000/1001 fps.
+Sie prüft die Position, identische Beschriftung und deutsche Übersetzung der
+Checkboxen sowie die Migration der früheren Preset- und Projektmodi. Sie
+prüft außerdem die wiederhergestellten Video-, Codec-, Bitraten-, Kanal- und
+Layoutwerte, editierbare Audio-Metadaten und Auswahl bei aktiver Kopie sowie
+den regulären Export, Remux, gemischten Export und Abbruch. Die kopierten
+Pakete wurden erneut per SHA-256 und PTS verglichen. Host- und SDK-CTest
+bestanden jeweils 11/11. Die Kapitelmarker- und Multi-Audio-Regressionen
+bestanden im Paket. Der Multi-Audio-Test nutzte den Qt-QML-Interpreter.
+
+Paketberichte `f30a13efc094443d9dda8d791a48626f` und
+`c2ebbfda0bc1482cb1006172dc3d3036`.
+
+Aktualisiertes Paket
+`out/stream-copy-export/abnahme/ux/Shotcut-NanoTank-ea0738f2-x86_64.AppImage`.
+Quell-Commit `ea0738f2`, SHA-256
+`30db224351e62b73a17dffe7a22a96bd26a0abb47f7b629c3eb5731c47af2745`.

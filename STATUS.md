@@ -1,3 +1,29 @@
+# Abschluss von Stream-Copy, Kapitelimport und Encoder-Auswahl
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat `feature/stream-copy-export` manuell abgenommen. Die
+Abschlussregressionen bestanden im getesteten AppImage `b8203a2c` mit
+isolierten App-Daten. Host-CTest bestand 11/11. Die Paketprüfungen
+deckten Standardexport, SVT-AV1, Stream-Copy, Multi-Audio einschließlich
+Import und RNNoise, Kapitelimport und -export für CFR und VFR, manuelle
+Kapitelmarker, SpeedRamp, Foto-Blitz und NVENC bei 25 und 30000/1001 fps ab.
+
+Der Quellhash nach dem Paketverfahren stimmt mit dem Buildmanifest überein.
+Seit dem Paketbau wurde ausschließlich `STATUS.md` geändert. Die
+Dateiprüfsumme wurde bestätigt. Das vorhandene Abnahme-AppImage bleibt gültig.
+
+Abschlussberichte unter `test-work/reports/`.
+
+- Kapitelimport `8e2be30b4bf74fc69e8391a002fe4df4` und `bf2d14b1f69c45139ad0707ee120bc09`.
+- Stream-Copy und Encoder-Auswahl `31602768ddc846128b21de2d7ca705ca`.
+- Manuelle Kapitel `d322eac862b143afb64936b72ff4dbce` und `9e265e4cac564eb4bcb8f200dc92b93c`.
+- Multi-Audio-Import `4fd69ad6f4e64d78a28644ae4fdcf753` und `be904ca85c4f47d9810ee3d49d35745e`.
+- NVENC `2c01cebaf01949778ed50c98ffc7d903` und `c7842901446844059d42e74d72be2c4b`.
+- Foto-Blitz `4a90e685123e4d67be7af6f1d93f2574` und SpeedRamp `acd75547cf21411899222d5a58f3a4ef`.
+
+---
+
 # Kapitelimport mit einheitlicher Markerdarstellung und Quelltiteln
 
 Copyright (C) 2026 NanoTank.

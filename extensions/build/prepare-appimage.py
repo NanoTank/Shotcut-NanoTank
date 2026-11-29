@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -67,6 +68,10 @@ if not runtime_link.is_symlink() or runtime_link.resolve() != runtime_dir:
 sources = root / '.local-sdk/sources'
 mlt = sources / ('mlt-' + lock['mlt_commit'])
 extract_input(asset_path('mlt.tar.gz'), mlt)
+mlt_project = (mlt / 'CMakeLists.txt').read_text()
+mlt_version = re.search(r'project\(MLT\s+VERSION\s+(7\.\d+\.\d+)', mlt_project)
+if not mlt_version:
+    raise RuntimeError('The pinned MLT source does not declare a supported MLT 7 version')
 # Generated at container path /work; these files never enter version control.
 pc=root/'.local-sdk/sdk-pkgconfig';pc.mkdir(exist_ok=True)
 for name,lib,include in [('mlt-framework-7','mlt-7',''),('mlt++-7','mlt++-7','/mlt++')]:
@@ -75,7 +80,7 @@ libdir=${{prefix}}/lib
 includedir=/work/.local-sdk/sources/mlt-{lock['mlt_commit']}/src
 Name: {name}
 Description: Pinned official Shotcut runtime ABI
-Version: 7.41.0
+Version: {mlt_version[1]}
 Libs: -L${{libdir}} -l{lib}
 Cflags: -I${{includedir}}{include} -I${{includedir}} -I/work/.local-sdk/mlt-config/src/framework
 '''+('Requires: mlt-framework-7\n' if include else ''))

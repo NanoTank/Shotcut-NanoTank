@@ -88,7 +88,7 @@ env=dict(os.environ,ARCH='x86_64',SOURCE_DATE_EPOCH=subprocess.check_output(
 with tempfile.TemporaryDirectory(dir=out) as staging:
     staged_image = Path(staging) / output.name
     run([str(tool), '-n', '--runtime-file', str(asset_path(lock['appimage_runtime_asset'])),
-         '--mksquashfs-opt', '-processors', '4', str(appdir), str(staged_image)], check=True, env=env)
+         '--mksquashfs-opt', '-processors', '--mksquashfs-opt', '4', str(appdir), str(staged_image)], check=True, env=env)
     with staged_image.open('rb') as image:
         sha = hashlib.file_digest(image, 'sha256').hexdigest()
     checksum = staged_image.with_suffix('.AppImage.sha256')

@@ -18,7 +18,7 @@ jobs:
         run: |
           set -o pipefail
           ./build.sh 2>&1 | tee appimage-build.log
-      - name: Extract review artifact without FUSE
+      - name: Extract the test package without FUSE
         run: |
           mkdir -p build/package-test
           cd build/package-test
@@ -37,7 +37,7 @@ jobs:
           export PATH="$PWD/build/package-test/squashfs-root/usr/bin:$PATH"
           command -v ffmpeg ffprobe
           build/package-test/squashfs-root/usr/bin/ffmpeg -version | tee build/package-ffmpeg.log
-          python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --review 2>&1 | tee build/package-render-test.log
+          python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-render-test.log
           python3 extensions/tests/application.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-application-test.log
           python3 extensions/tests/scrolltext_regression.py --build build/integration-sdk --runtime build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-scrolltext-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 1920x1080 2>&1 | tee build/package-hd-test.log

@@ -47,6 +47,7 @@ static void markerToProperties(const Markers::Marker &marker,
         properties->set("preciseChapterTiming", int(marker.preciseChapterTiming));
         properties->set("chapterStartOffsetNs", int64_t(marker.chapterStartOffsetNs));
         properties->set("chapterEndOffsetNs", int64_t(marker.chapterEndOffsetNs));
+        properties->set("chapterDurationNs", int64_t(marker.chapterDurationNs));
         properties->set("chapterTags",
                         QJsonDocument(marker.chapterTags).toJson(QJsonDocument::Compact).constData());
     }
@@ -78,6 +79,7 @@ static void propertiesToMarker(Mlt::Properties *properties,
             marker.preciseChapterTiming = properties->get_int("preciseChapterTiming");
             marker.chapterStartOffsetNs = properties->get_int64("chapterStartOffsetNs");
             marker.chapterEndOffsetNs = properties->get_int64("chapterEndOffsetNs");
+            marker.chapterDurationNs = properties->get_int64("chapterDurationNs");
             marker.chapterTags = QJsonDocument::fromJson(properties->get("chapterTags")).object();
         }
         marker.clipId = QString::fromUtf8(properties->get("clipId"));

@@ -25,13 +25,13 @@ def main():
     metadata = work / "chapters.txt"
     metadata.write_text(
         ";FFMETADATA1\n"
-        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=113\nEND=741\ntitle=Opening\ncomment=Source comment\n"
-        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=741\nEND=1801\ntitle=Middle\n"
-        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=1801\nEND=2923\ntitle=Close\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=113\nEND=741\nTiTlE=Auftakt – Grüße 東京 #; 100%\ncomment=Source comment\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=741\nEND=1801\nTITLE=Überblick & Musik\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=1801\nEND=2923\ntitle=Schluss – Épilog\n"
     )
     for file, variable, chapters in (
         ("plain.mkv", False, False), ("cfr.mp4", False, True),
-        ("cfr.mov", False, True), (source, not args.cfr, True),
+        ("cfr.mov", False, True), ("audio-lead.mkv", False, True), (source, not args.cfr, True),
     ):
         command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                    "testsrc2=size=160x90:rate=25:duration=3",
@@ -42,6 +42,8 @@ def main():
         command += ["-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264",
                     "-preset", "ultrafast", "-threads", "2", "-c:a",
                     "pcm_s16le" if file.endswith(".mkv") else "aac"]
+        if file == "audio-lead.mkv":
+            command[3:3] = ["-itsoffset", "0.200"]
         if variable:
             command += ["-vf", "select=not(mod(n\\,3))+not(mod(n\\,5))", "-fps_mode", "vfr"]
         run([*command, work / file])
@@ -49,7 +51,7 @@ def main():
     data = work / "appdata"
     data.mkdir()
     (data / "shotcut.ini").write_text(
-        "language=en\n[player]\nprofile=atsc_1080p_25\noldVideoOutput=true\n"
+        "language=en\n[player]\nprofile=atsc_1080p_25\noldVideoOutput=true\npreviewHardwareDecoder=false\n[encode]\nfreeSpaceCheck=false\n"
     )
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                SDL_AUDIODRIVER="dummy", SHOTCUT_NANOTANK_APPDATA=str(data),
@@ -68,10 +70,10 @@ def main():
     original = probe(source)
     report = {}
     for file, titles, times in (
-        ("unchanged.mkv", ["Opening", "Middle", "Close"],
+        ("unchanged.mkv", ["Auftakt – Grüße 東京 #; 100%", "Überblick & Musik", "Schluss – Épilog"],
          [(113, 741), (741, 1801), (1801, 2923)]),
-        ("edited.mkv", ["Renamed", "Middle", "New"],
-         [(113, 741), (840, 1880), (2400, None)]),
+        ("edited.mkv", ["Renamed", "Überblick & Musik", "New"],
+         [(113, 741), (840, 1900), (2400, None)]),
         ("disabled.mkv", [], []),
     ):
         result = probe(file)

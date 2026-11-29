@@ -7,6 +7,7 @@
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "multiaudioimport.h"
+#include "settings.h"
 
 #include <MltChain.h>
 #include <QApplication>
@@ -77,6 +78,15 @@ void chapterImportSelfTest(MainWindow *window)
             require(markers->getMarkers().isEmpty(), "undo MOV");
             stack->undo();
 
+            const QStringList titles{QStringLiteral("Auftakt – Grüße 東京 #; 100%"),
+                                     QStringLiteral("Überblick & Musik"),
+                                     QStringLiteral("Schluss – Épilog")};
+            append("audio-lead.mkv");
+            require(markers->getMarkers().size() == 3 && markers->getMarker(0).text == titles[0]
+                        && markers->getMarker(0).start == 0,
+                    "chapter retains its title when video starts after audio");
+            stack->undo();
+
             bool selectedStreams = false;
             QTimer importChoice;
             QObject::connect(&importChoice, &QTimer::timeout, window, [&] {
@@ -97,8 +107,21 @@ void chapterImportSelfTest(MainWindow *window)
             require(markers->getMarkers().size() == 3, "only video carries imported chapters");
             for (const auto &marker : markers->getMarkers())
                 require(marker.chapter && marker.clipBound && marker.active && marker.importedChapter
-                            && marker.preciseChapterTiming && marker.end > marker.start,
-                        "active bound range with source timing");
+                            && marker.preciseChapterTiming && marker.end == marker.start
+                            && marker.color == Settings.markerColor(),
+                        "import uses the normal point marker appearance with a clip binding");
+            for (int index = 0; index < titles.size(); ++index)
+                require(markers->getMarker(index).text == titles[index], "imported Unicode title");
+            markers->append({"Manual", 61, 61, Settings.markerColor()});
+            auto manual = markers->getMarker(3);
+            manual.chapter = true;
+            markers->update(3, manual);
+            const auto imported = markers->getMarker(0);
+            require(manual.color == imported.color && manual.end - manual.start == imported.end - imported.start
+                        && manual.clipBound == imported.clipBound && manual.chapter == imported.chapter,
+                    "manual and imported chapters share color and point presentation");
+            stack->undo();
+            stack->undo();
             stack->undo();
             require(markers->getMarkers().isEmpty(), "undo whole multi-audio import");
             stack->redo();
@@ -185,6 +208,8 @@ void chapterImportSelfTest(MainWindow *window)
                 }
                 require(success, file + ' ' + rejection);
             };
+            for (int index = 0; index < titles.size(); ++index)
+                require(markers->getMarker(index).text == titles[index], "Unicode title after reopening");
             run("unchanged.mkv");
             auto first = markers->getMarker(0);
             first.text = "Renamed";

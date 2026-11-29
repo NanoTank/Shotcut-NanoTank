@@ -1,3 +1,17 @@
+# Kapitelimport mit einheitlicher Markerdarstellung und Quelltiteln
+
+Copyright (C) 2026 NanoTank.
+
+Der Import erzeugt clipgebundene Punktmarker in der eingestellten Markerfarbe.
+Die Quelldauer bleibt in den Exportdaten gespeichert. Ein Kapitel, das vor
+dem ersten Videoframe beginnt und den Clipanfang umfasst, erhält seinen
+Quelltitel am Clipanfang. Der Import übernimmt Titel auch bei abweichender
+Schlüsselschreibweise. Der VFR-Hosttest prüfte Unicode, Sonderzeichen,
+Positionsbindung, Projekt-Roundtrip und identische Stream-Copy-Pakete.
+Bericht `d901a5be73ec47ff89cb985c69cfc397`.
+
+---
+
 # Abnahme-AppImage mit Kapitelimport und Encoder-Suche
 
 Copyright (C) 2026 NanoTank.

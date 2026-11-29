@@ -207,40 +207,47 @@ void ImportedChapters::redo(MultitrackModel &model, const QVector<QUuid> &clips)
             for (const auto &entry : info.value("chapters").toArray()) {
                 ++number;
                 const auto chapter = entry.toObject();
-                const auto start = chapterSeconds(chapter, "start", "start_time") - origin;
+                auto start = chapterSeconds(chapter, "start", "start_time") - origin;
                 auto end = chapterSeconds(chapter, "end", "end_time") - origin;
-                if (!std::isfinite(start) || !std::isfinite(end)
-                    || start * fps < clip->frame_in - 0.000001L
+                if (!std::isfinite(start) || !std::isfinite(end))
+                    continue;
+                // A container chapter can begin before the first decoded video
+                // frame (for example when audio starts first). Keep its title
+                // at the head of an untrimmed clip if the chapter spans it.
+                if (clip->frame_in == 0 && start < 0 && end > 0)
+                    start = 0;
+                if (start * fps < clip->frame_in - 0.000001L
                     || start * fps >= clip->frame_out + 1)
                     continue;
                 end = std::min(end, (clip->frame_out + 1) / fps);
                 const int first = qBound(clip->frame_in, int(std::round(start * fps)), clip->frame_out);
-                const int pastEnd = end > start
-                                        ? qBound(first + 1, int(std::round(end * fps)), clip->frame_out + 1)
-                                        : first;
                 const auto firstSource = mapping.sourceFrame(first);
-                const auto lastSource = mapping.sourceFrame(qMax(first, pastEnd - 1));
-                if (!firstSource || !lastSource)
+                if (!firstSource)
                     continue;
                 Markers::Marker marker;
-                marker.text = StreamCopy::tag(chapter, "title");
-                if (marker.text.isEmpty())
+                marker.chapterTags = chapter.value("tags").toObject();
+                marker.text = marker.chapterTags.value("title").toString();
+                if (marker.text.trimmed().isEmpty()) {
+                    for (auto tag = marker.chapterTags.constBegin(); tag != marker.chapterTags.constEnd(); ++tag) {
+                        if (tag.key().compare("title", Qt::CaseInsensitive) == 0
+                            && !tag.value().toString().trimmed().isEmpty()) {
+                            marker.text = tag.value().toString();
+                            break;
+                        }
+                    }
+                }
+                if (marker.text.trimmed().isEmpty())
                     marker.text = QObject::tr("Chapter %1").arg(number);
-                marker.start = clip->start + first - clip->frame_in;
-                marker.end = clip->start + pastEnd - clip->frame_in;
-                marker.color = QColor("#3daee9");
+                marker.start = marker.end = clip->start + first - clip->frame_in;
+                marker.color = Settings.markerColor();
                 marker.chapter = marker.clipBound = marker.importedChapter = marker.preciseChapterTiming = true;
-                marker.range = pastEnd > first;
                 marker.clipId = ClipAnchor::ensureIdentity(producer);
                 m_anchors.insert(id, marker.clipId);
-                marker.sourceStart = *firstSource;
-                marker.sourceEnd = *lastSource;
-                marker.outputStart = first;
-                marker.outputEnd = qMax(first, pastEnd - 1);
+                marker.sourceStart = marker.sourceEnd = *firstSource;
+                marker.outputStart = marker.outputEnd = first;
                 marker.chapterStartOffsetNs = qint64(std::round((start - first / fps) * 1000000000));
-                if (marker.range)
-                    marker.chapterEndOffsetNs = qint64(std::round((end - pastEnd / fps) * 1000000000));
-                marker.chapterTags = chapter.value("tags").toObject();
+                if (end > start)
+                    marker.chapterDurationNs = qint64(std::round((end - start) * 1000000000));
                 m_markers.append(marker);
             }
         }

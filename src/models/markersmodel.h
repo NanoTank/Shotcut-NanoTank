@@ -48,6 +48,7 @@ public:
     bool preciseChapterTiming = false;
     qint64 chapterStartOffsetNs = 0;
     qint64 chapterEndOffsetNs = 0;
+    qint64 chapterDurationNs = 0;
     QJsonObject chapterTags;
 };
 

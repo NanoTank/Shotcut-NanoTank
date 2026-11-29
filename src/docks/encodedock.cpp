@@ -3053,6 +3053,9 @@ QByteArray EncodeDock::chapterMetadata(const QString &container, int first, int 
             if (marker.end > marker.start)
                 chapter.end = qBound(tick + 1, ticks(marker.end - first,
                                     marker.preciseChapterTiming ? marker.chapterEndOffsetNs : 0), limit);
+            else if (marker.preciseChapterTiming && marker.chapterDurationNs > 0)
+                chapter.end = qBound(tick + 1, ticks(marker.start - first,
+                                    marker.chapterStartOffsetNs + marker.chapterDurationNs), limit);
         }
         chapters.insert(tick, chapter);
     }

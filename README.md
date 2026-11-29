@@ -1,87 +1,52 @@
-> **NanoTank-Fork:** Eigene native Erweiterungen, Build und AppImage:
-> [extensions/README.md](extensions/README.md). Aktueller Stand: [STATUS.md](STATUS.md).
-> `master` bleibt die Upstream-Spur, eigene Änderungen gehen per PR nach `main`.
+# Shotcut NanoTank
 
-[![build-shotcut-linux](https://github.com/mltframework/shotcut/workflows/build-shotcut-linux/badge.svg)](https://github.com/mltframework/shotcut/actions?query=workflow%3Abuild-shotcut-linux+is%3Acompleted+branch%3Amaster)
-[![build-shotcut-macos](https://github.com/mltframework/shotcut/workflows/build-shotcut-macos/badge.svg)](https://github.com/mltframework/shotcut/actions?query=workflow%3Abuild-shotcut-macos+is%3Acompleted+branch%3Amaster)
-[![build-shotcut-windows](https://github.com/mltframework/shotcut/workflows/build-shotcut-windows/badge.svg)](https://github.com/mltframework/shotcut/actions?query=workflow%3Abuild-shotcut-windows+is%3Acompleted+branch%3Amaster)
+[Deutsch](README.de.md)
 
+Shotcut NanoTank is an unofficial, extended Linux edition of the Shotcut video editor, maintained by NanoTank. It adds tools for timeline editing, footage repair and export. Thanks to the Shotcut and MLT contributors for the editor and media framework on which this project is based. [Official Shotcut](https://shotcut.org/) · [Upstream source](https://github.com/mltframework/shotcut) · [Shotcut credits](https://shotcut.org/credits/)
 
-# Shotcut - a free, open source, cross-platform **video editor**
+## NanoTank features
 
-<div align="center">
+- **Numeric speed ramps.** Set forward speed and keyframes numerically. Source-time ramps can adjust the clip duration to match the ramp. [Speed ramp notes](STATUS.md#quellzeitbasierte-speedramp-mit-automatischer-clipverkürzung)
+- **RIFE interpolation.** Use an external RIFE executable and model to generate slow-motion footage. The timeline tool can apply a ramp to the result with braking and acceleration phases and optional audio pitch correction. [RIFE workflow](extensions/docs/RIFE-PHASE-3.md)
+- **Transitions and camera flash.** Use SpeedZoom with motion blur and an optional frame-based crossfade, or fade through a chosen color. Camera flashes can follow a clip position or use an absolute timeline position. They are silent by default and can synchronize a local PCM WAV file to the flash. [SpeedZoom crossfade](extensions/docs/SPEEDZOOM-BLEND.md) · [Color fade](extensions/docs/FADE-THROUGH-WHITE.md) · [Camera flash](extensions/docs/CAMERA-FLASH.md)
+- **ScrollText.** Create scrolling titles and credits with rich text, HTML import, motion settings and optional shadows. [ScrollText](extensions/docs/SCROLLTEXT-PHASE-1C.md)
+- **Timeline markers and chapters.** Bind markers to source frames, import embedded chapters as editable timeline markers and include active chapters in supported exports. [Markers and chapters](extensions/docs/CHAPTER-MARKERS.md)
+- **Multi-audio import and export.** Import source audio streams as separate timeline tracks. Configure individual outputs, mixes, names, languages and disposition flags where supported. Tracks can use Shotcut filters such as RNNoise before encoding. [Import](extensions/docs/MULTI-AUDIO-IMPORT.md) · [Export](extensions/docs/MULTI-AUDIO-EXPORT.md)
+- **Stream copy and codec search.** Copy eligible video or audio streams without re-encoding, combine copied and encoded outputs, and search the video and audio encoder lists by name or family. [Stream copy](extensions/docs/STREAM-COPY-EXPORT.md)
+- **NanoTank Cleanup.** Diagnose source footage, inspect original frames, correct aspect ratio and preview frame repairs. Supported repairs can produce a separate rendered file and can be adopted in the timeline in eligible cases. The `feature/adaptive-frame-repair` development branch also implements adaptive cadence detection. [Cleanup](extensions/docs/CLEANUP-PHASE-2C.md)
 
-<img src="https://www.shotcut.org/assets/img/screenshots/Shotcut-18.11.18.png" alt="screenshot" />
+## Install on Linux
 
-</div>
+The tested package format is an x86_64 Linux AppImage. When a release is available, download its AppImage and matching `.AppImage.sha256` file from the project's Releases page. In the download directory, set `image` to the exact downloaded filename.
 
-- Features: https://www.shotcut.org/features/
-- Roadmap: https://www.shotcut.org/roadmap/
-
-## Install
-
-Binaries are regularly built and are available at https://www.shotcut.org/download/.
-
-## Contributors
-
-- Dan Dennedy <<http://www.dennedy.org>> : main author
-- Brian Matherly <<code@brianmatherly.com>> : contributor
-
-## Dependencies
-
-Shotcut's direct (linked or hard runtime) dependencies are:
-
-- [MLT](https://www.mltframework.org/): multimedia authoring framework
-- [Qt 6 (6.4 minimum)](https://www.qt.io/): application and UI framework
-- [FFTW](https://fftw.org/)
-- [FFmpeg](https://www.ffmpeg.org/): multimedia format and codec libraries
-- [Frei0r](https://www.dyne.org/software/frei0r/): video plugins
-- [SDL](http://www.libsdl.org/): cross-platform audio playback
-
-See https://shotcut.org/credits/ for a more complete list including indirect
-and bundled dependencies.
-
-## License
-
-GPLv3. See [COPYING](COPYING).
-
-## How to build
-
-**Warning**: building Shotcut should only be reserved to beta testers or contributors who know what they are doing.
-
-### Qt Creator
-
-The fastest way to build and try Shotcut development version is through [Qt Creator](https://www.qt.io/download#qt-creator).
-
-### From command line
-
-First, check dependencies are satisfied and various paths are correctly set to find different libraries and include files (Qt, MLT, frei0r and so forth).
-
-#### Configure
-
-In a new directory in which to make the build (separate from the source):
-
-```
-cmake -DCMAKE_INSTALL_PREFIX=/usr/local/ /path/to/shotcut
+```bash
+image='REPLACE_WITH_THE_DOWNLOADED_FILENAME.AppImage'
+sha256sum -c "$image.sha256" && chmod +x "$image" && "./$image"
 ```
 
-We recommend using the Ninja generator by adding `-GNinja` to the above command line.
+If FUSE is unavailable, run `"./$image" --appimage-extract` in a writable directory and start `./squashfs-root/AppRun`. The AppImage uses a separate `shotcut-nanotank` data directory under the XDG data directory. Set `SHOTCUT_NANOTANK_APPDATA` to choose another location.
 
-#### Build
+## Build from source
 
-```
-cmake --build .
-```
+Use a Linux x86_64 checkout with Docker, Python 3 with tar archive extraction filters, and curl. From the repository root, pull the SDK image named in the lockfile and run the build script. It downloads and verifies the pinned runtime and tools, builds the MLT timeremap overlay and application, runs the SDK tests and packages the result.
 
-#### Install
-
-If you do not install, Shotcut may fail when you run it because it cannot locate its QML
-files that it reads at run-time.
-
-```
-cmake --install .
+```bash
+sdk_image=$(python3 -c 'import json; print(json.load(open("extensions/build/appimage.lock.json"))["sdk_image"])')
+docker pull "$sdk_image"
+bash extensions/build/appimage.sh --download
 ```
 
-## Translation
+The AppImage, checksum and build provenance are written to `out/`. Native development builds and isolated launchers are described in the build guide. [Build and test guide](extensions/README.md) · [SDK and runtime lockfile](extensions/build/appimage.lock.json)
 
-If you want to translate Shotcut to another language, please use [Transifex](https://explore.transifex.com/ddennedy/shotcut/).
+## Known limitations
+
+- NanoTank integrations have been tested on Linux x86_64. Codec and hardware encoding availability depends on the FFmpeg build, device and drivers.
+- Stream copy applies to eligible streams with compatible timing and container support. Cuts, mixing, filters, proxies or speed changes can require encoding. Chapter and track metadata support varies by container.
+- RIFE requires a separately installed compatible executable and model. Keep space for generated footage. Cleanup timeline adoption is restricted to verified constant-frame-rate cases. Variable-frame-rate workflows retain separate diagnostic and experimental repair paths.
+- Keep original media and project files. A custom camera-flash WAV remains an external file referenced by the project.
+
+## License and credits
+
+The Shotcut-derived application is licensed under the GNU General Public License version 3 or later as specified in the applicable source notices. Third-party code and assets retain their own notices and terms. A distributed AppImage requires the applicable notices and corresponding source for the components it contains, including the build and packaging materials required by their licenses. [GPL text](COPYING) · [Upstream credits](https://shotcut.org/credits/)
+
+For fork-specific bug reports, include the version or commit, Linux distribution, and reproducible steps. Use synthetic or licensed examples and remove private paths, credentials and project data before sharing logs. Issues reproducible in official Shotcut can be reported through its support channels. [Official Shotcut support](https://shotcut.org/howtos/)

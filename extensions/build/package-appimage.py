@@ -71,13 +71,13 @@ shutil.copyfile(root/'extensions/build/AppRun',appdir/'AppRun')
 desktop=(root/'packaging/linux/org.shotcut.Shotcut.desktop').read_text()
 desktop=desktop.replace('Name=Shotcut','Name=Shotcut NanoTank').replace('Icon=org.shotcut.Shotcut','Icon=org.nanotank.Shotcut')
 (appdir/'org.nanotank.Shotcut.desktop').write_text(desktop)
-manifest={'repository':'NanoTank/shotcut','commit':commit,'dirty':dirty,'source_sha256':source_sha,
+manifest={'repository':'NanoTank/Shotcut-NanoTank','commit':commit,'dirty':dirty,'source_sha256':source_sha,
           'mlt_overlay':mlt_overlay,
           'dependencies':json.loads((root/'extensions/build/appimage.lock.json').read_text()),
           'runtime_sources':(bundle/'versions').read_text().splitlines()}
 (bundle/'nanotank-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 # Keep the runtime's original provenance, and add the actual fork source revision.
-with (bundle/'versions').open('a') as f:f.write(f'NanoTank/shotcut {commit} dirty={dirty}\n')
+with (bundle/'versions').open('a') as f:f.write(f'NanoTank/Shotcut-NanoTank {commit} dirty={dirty}\n')
 tool_asset=next(asset for asset in lock['assets'] if asset['file']==lock['appimagetool_asset'])
 # Never reuse an extraction from a different, previously verified tool image.
 toolroot=root/'.local-sdk/appimagetool'/tool_asset['sha256']

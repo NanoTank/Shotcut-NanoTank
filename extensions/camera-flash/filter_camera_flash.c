@@ -3,14 +3,150 @@
 #include <framework/mlt.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define MAX_SHUTTER_SECONDS 10
+
+struct shutter_sound
+{
+    int rate;
+    int frames;
+    int impulse;
+    float samples[];
+};
+
+static uint32_t read_le(const uint8_t *bytes, int count)
+{
+    uint32_t value = 0;
+    for (int i = 0; i < count; ++i)
+        value |= (uint32_t) bytes[i] << (8 * i);
+    return value;
+}
+
+static struct shutter_sound *read_shutter(FILE *file)
+{
+    uint8_t header[16];
+    if (fread(header, 1, 12, file) != 12 || memcmp(header, "RIFF", 4)
+        || memcmp(header + 8, "WAVE", 4))
+        return NULL;
+
+    int rate = 0, channels = 0, bytes = 0;
+    while (fread(header, 1, 8, file) == 8) {
+        const uint32_t size = read_le(header + 4, 4);
+        if (size >= INT32_MAX)
+            return NULL;
+        if (!memcmp(header, "fmt ", 4)) {
+            if (size < 16 || fread(header, 1, 16, file) != 16)
+                return NULL;
+            channels = read_le(header + 2, 2);
+            const uint32_t sample_rate = read_le(header + 4, 4);
+            const int bits = read_le(header + 14, 2);
+            const int encoding = read_le(header, 2);
+            bytes = bits / 8;
+            if (channels < 1 || channels > 2 || sample_rate < 8000 || sample_rate > 192000
+                || (bits != 16 && bits != 24 && bits != 32)
+                || read_le(header + 12, 2) != (uint32_t) (channels * bytes))
+                return NULL;
+            rate = sample_rate;
+            uint32_t consumed = 16;
+            if (encoding == 0xfffe) {
+                const uint8_t pcm_guid[] = {1, 0, 0, 0, 0, 0, 0x10, 0,
+                                            0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71};
+                uint8_t extension[24];
+                if (size < 40 || fread(extension, 1, 24, file) != 24
+                    || read_le(extension, 2) < 22 || read_le(extension + 2, 2) != (uint32_t) bits
+                    || memcmp(extension + 8, pcm_guid, sizeof(pcm_guid)))
+                    return NULL;
+                consumed = 40;
+            } else if (encoding != 1) {
+                return NULL;
+            }
+            if (fseek(file, size - consumed + (size & 1), SEEK_CUR))
+                return NULL;
+        } else if (!memcmp(header, "data", 4)) {
+            if (!rate || !size || size % (channels * bytes))
+                return NULL;
+            const uint32_t frames = size / (channels * bytes);
+            if (frames > (uint32_t) (rate * MAX_SHUTTER_SECONDS))
+                return NULL;
+            struct shutter_sound *sound = malloc(sizeof(*sound) + frames * 2 * sizeof(float));
+            if (!sound)
+                return NULL;
+            sound->rate = rate;
+            sound->frames = frames;
+            sound->impulse = 0;
+            float peak = 0;
+            const int64_t range = INT64_C(1) << (bytes * 8);
+            for (uint32_t i = 0; i < frames; ++i) {
+                if (fread(header, bytes, channels, file) != (size_t) channels) {
+                    free(sound);
+                    return NULL;
+                }
+                for (int c = 0; c < channels; ++c) {
+                    int64_t sample = read_le(header + c * bytes, bytes);
+                    if (sample >= range / 2)
+                        sample -= range;
+                    const float value = (float) sample / (range / 2);
+                    sound->samples[2 * i + c] = value;
+                    if (fabsf(value) > peak) {
+                        peak = fabsf(value);
+                        sound->impulse = i;
+                    }
+                }
+                if (channels == 1)
+                    sound->samples[2 * i + 1] = sound->samples[2 * i];
+            }
+            return sound;
+        } else if (fseek(file, size + (size & 1), SEEK_CUR)) {
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+static mlt_properties shutter_cache(mlt_filter filter)
+{
+    mlt_properties props = MLT_FILTER_PROPERTIES(filter);
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&lock);
+    const char *path = mlt_properties_get(props, "av.filename");
+    mlt_properties cache = mlt_properties_get_data(props, "_shutter_cache", NULL);
+    if (path && *path && (!cache || strcmp(path, mlt_properties_get(cache, "path")))) {
+        cache = mlt_properties_new();
+        if (cache) {
+            mlt_properties_set(cache, "path", path);
+            FILE *file = mlt_fopen(path, "rb");
+            if (file) {
+                mlt_properties_set_data(cache, "sound", read_shutter(file), 0, free, NULL);
+                fclose(file);
+            }
+            mlt_properties_set_data(props, "_shutter_cache", cache, 0,
+                                    (mlt_destructor) mlt_properties_close, NULL);
+        }
+    }
+    if (!path || !*path)
+        cache = NULL;
+    if (cache)
+        mlt_properties_inc_ref(cache);
+    pthread_mutex_unlock(&lock);
+    return cache;
+}
 
 struct flash_image
 {
     float strength;
     float bloom;
     int white;
+};
+
+struct flash_audio
+{
+    const struct shutter_sound *sound;
+    double start;
+    double frame_seconds;
+    float gain;
 };
 
 static float clamp(float value, float low, float high)
@@ -225,6 +361,57 @@ static int render_image(mlt_frame frame, uint8_t **image, mlt_image_format *form
     return 0;
 }
 
+static int mix_audio(mlt_frame frame, void **buffer, mlt_audio_format *format,
+                     int *frequency, int *channels, int *samples)
+{
+    const struct flash_audio *flash = mlt_frame_pop_audio(frame);
+    *format = mlt_audio_f32le;
+    mlt_frame_get_audio(frame, buffer, format, frequency, channels, samples);
+    if (!*buffer || *format != mlt_audio_f32le || *frequency <= 0 || *samples <= 0 || *channels <= 0)
+        return 0;
+    const int size = mlt_audio_format_size(*format, *samples, *channels);
+    float *mixed = size > 0 ? mlt_pool_alloc(size) : NULL;
+    if (!mixed)
+        return 0;
+    memcpy(mixed, *buffer, size);
+    const struct shutter_sound *sound = flash->sound;
+    const double step = (double) sound->rate / *frequency;
+    const double frame_start = round(flash->frame_seconds * *frequency);
+    const double sound_start = round(flash->start * *frequency);
+    const double first = (frame_start - sound_start) * step;
+    for (int i = 0; i < *samples; ++i) {
+        double position = first + i * step;
+        if (position < 0 || position >= sound->frames)
+            continue;
+        const int index = (int) position;
+        const float t = (float) (position - index);
+        float stereo[2];
+        for (int c = 0; c < 2; ++c) {
+            const float a = sound->samples[2 * index + c];
+            const float b = index + 1 < sound->frames ? sound->samples[2 * (index + 1) + c] : 0;
+            stereo[c] = flash->gain * (a + t * (b - a));
+        }
+        float *dst = mixed + (size_t) i * *channels;
+        // Reduce only the added signal. Keep stereo balance under overload.
+        float scale = 1.f;
+        const int fronts = *channels == 1 ? 1 : 2;
+        if (fronts == 1)
+            stereo[0] = .5f * (stereo[0] + stereo[1]);
+        for (int c = 0; c < fronts; ++c) {
+            if (stereo[c] > 0)
+                scale = fminf(scale, fmaxf(0, (1.f - dst[c]) / stereo[c]));
+            else if (stereo[c] < 0)
+                scale = fminf(scale, fmaxf(0, (-1.f - dst[c]) / stereo[c]));
+        }
+        for (int c = 0; c < fronts; ++c)
+            dst[c] += scale * stereo[c];
+    }
+    *buffer = mixed;
+    mlt_frame_set_audio(frame, mixed, *format, size, mlt_pool_release);
+    mlt_properties_set_int(MLT_FRAME_PROPERTIES(frame), "test_audio", 0);
+    return 0;
+}
+
 static mlt_frame process(mlt_filter filter, mlt_frame frame)
 {
     const int64_t position = mlt_frame_get_position(frame);
@@ -247,6 +434,40 @@ static mlt_frame process(mlt_filter filter, mlt_frame frame)
             mlt_frame_push_service(frame, image);
             mlt_frame_push_get_image(frame, render_image);
         }
+    }
+    mlt_profile profile = mlt_service_profile(MLT_FILTER_SERVICE(filter));
+    if (profile && profile->frame_rate_num > 0 && profile->frame_rate_den > 0
+        && mlt_properties_get_int(props, "shutter")) {
+        mlt_properties cache = shutter_cache(filter);
+        if (!cache)
+            return frame;
+        const struct shutter_sound *sound = mlt_properties_get_data(cache, "sound", NULL);
+        if (!sound) {
+            mlt_properties_close(cache);
+            return frame;
+        }
+        const double frame_seconds = (double) profile->frame_rate_den / profile->frame_rate_num;
+        const double now = position * frame_seconds;
+        const double sync = (peak + bounded(props, "offset", -5, 5)) * frame_seconds;
+        const double start = sync - (double) sound->impulse / sound->rate;
+        const double end = start + (double) sound->frames / sound->rate;
+        if (now + frame_seconds > start && now < end) {
+            struct flash_audio *audio = malloc(sizeof(*audio));
+            if (audio) {
+                *audio = (struct flash_audio){sound, start, now,
+                                               powf(10.f, bounded(props, "gain", -30, 6) / 20.f)};
+                mlt_properties_set_data(mlt_frame_unique_properties(frame, MLT_FILTER_SERVICE(filter)),
+                                        "shutter_cache", cache, 0,
+                                        (mlt_destructor) mlt_properties_close, NULL);
+                mlt_properties_set_data(mlt_frame_unique_properties(frame, MLT_FILTER_SERVICE(filter)),
+                                        "shutter", audio, 0, free, NULL);
+                mlt_properties_set_int(MLT_FRAME_PROPERTIES(frame), "test_audio", 0);
+                mlt_frame_push_audio(frame, audio);
+                mlt_frame_push_audio(frame, mix_audio);
+                return frame;
+            }
+        }
+        mlt_properties_close(cache);
     }
     return frame;
 }

@@ -21,6 +21,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFileInfo>
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -43,6 +44,10 @@
 namespace {
 
 constexpr auto service = "nanotank_camera_flash";
+// MLT resolves this filter property relative to the project when opening XML.
+constexpr auto shutterPathProperty = "av.filename";
+constexpr auto shutterPathKey = "shutter_path";
+constexpr auto clipboardSoundType = "application/x-shotcut-camera-flash-sound";
 constexpr auto clipboardType = "application/x-shotcut-camera-flash";
 constexpr auto clipFlashesProperty = "shotcut:clipCameraFlashes";
 constexpr auto derivedProperty = "shotcut:cameraFlashDerived";
@@ -66,6 +71,7 @@ struct Flash
     QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     int peak = 0;
     Parameters parameters = natural;
+    QString shutterPath;
     QString clipId;
     int source = -1;
     int output = -1;
@@ -77,7 +83,7 @@ struct Flash
     bool operator==(const Flash &other) const
     {
         return id == other.id && peak == other.peak && parameters == other.parameters
-               && clipId == other.clipId && source == other.source && output == other.output;
+               && shutterPath == other.shutterPath && clipId == other.clipId && source == other.source && output == other.output;
     }
 };
 
@@ -134,6 +140,9 @@ QList<Flash> flashes(MultitrackModel &model)
                 flash.id = id;
                 flash.peak = filter->get_int("peak");
                 flash.parameters = readParameters(*filter);
+                flash.shutterPath = QString::fromUtf8(filter->get(shutterPathProperty));
+                if (flash.shutterPath.isEmpty())
+                    flash.parameters[6] = 0;
                 result.append(flash);
             }
         }
@@ -160,6 +169,9 @@ QList<Flash> flashes(MultitrackModel &model)
             flash.output = payload.value("output").toInt(-1);
             for (size_t i = 0; i < keys.size(); ++i)
                 flash.parameters[i] = values.at(i).toInt();
+            flash.shutterPath = payload.value(shutterPathKey).toString();
+            if (flash.shutterPath.isEmpty())
+                flash.parameters[6] = 0;
             const auto mapped = map.outputFrame(flash.source, clip.frame_in, clip.frame_out, flash.output);
             flash.active = mapped.has_value();
             flash.peak = clip.start;
@@ -241,6 +253,7 @@ void configureFilter(Mlt::Filter &filter, const Flash &value)
     filter.set(derivedProperty, !value.clipId.isEmpty());
     filter.set("peak", value.peak);
     writeParameters(filter, value.parameters);
+    filter.set(shutterPathProperty, qUtf8Printable(value.shutterPath));
 }
 
 void attachFilter(Mlt::Tractor &tractor, const Flash &value, int index = -1)
@@ -284,7 +297,8 @@ private:
                     parameters.append(parameter);
                 stored.insert(flash.id, QJsonObject{{"source", flash.source},
                                                     {"output", flash.output},
-                                                    {"parameters", parameters}});
+                                                    {"parameters", parameters},
+                                                    {shutterPathKey, flash.shutterPath}});
             } else {
                 stored.remove(flash.id);
             }
@@ -432,22 +446,42 @@ bool edit(TimelineDock &timeline, std::optional<Flash> before, Flash value,
     auto amount = spin(tr("Bloom intensity"), 0, 100, QStringLiteral(" %"), "cameraFlashBloom");
     auto shutter = new QCheckBox(&dialog);
     form->addRow(tr("Camera shutter"), shutter);
+    auto soundRow = new QHBoxLayout;
+    auto soundPath = new QLineEdit(&dialog);
+    soundPath->setObjectName("cameraFlashSoundPath");
+    soundPath->setPlaceholderText(tr("No sound selected"));
+    soundPath->setReadOnly(true);
+    auto browse = new QPushButton(tr("Browse…"), &dialog);
+    browse->setObjectName("cameraFlashBrowseSound");
+    soundRow->addWidget(soundPath, 1);
+    soundRow->addWidget(browse);
+    form->addRow(tr("Shutter sound"), soundRow);
+    QObject::connect(browse, &QPushButton::clicked, &dialog, [&] {
+        const auto path = QFileDialog::getOpenFileName(&dialog, tr("Choose Shutter Sound"),
+                                                       soundPath->text(), tr("PCM WAV files (*.wav)"));
+        if (!path.isEmpty()) {
+            soundPath->setText(path);
+            shutter->setChecked(true);
+        }
+    });
     auto gain = spin(tr("Shutter volume"), -30, 6, QStringLiteral(" dB"), "cameraFlashGain");
     auto offset = spin(tr("Shutter offset"), -5, 5, tr(" frames"), "cameraFlashOffset");
     auto syncEnabled = [&] {
         bloom->setEnabled(mode->currentIndex() == 0);
         amount->setEnabled(bloom->isEnabled() && bloom->isChecked());
-        gain->setEnabled(shutter->isChecked());
-        offset->setEnabled(shutter->isChecked());
+        shutter->setEnabled(!soundPath->text().isEmpty());
+        gain->setEnabled(shutter->isEnabled() && shutter->isChecked());
+        offset->setEnabled(gain->isEnabled());
     };
-    auto set = [&](const Parameters &p) {
+    auto set = [&](const Parameters &p, const QString &path = QString()) {
+        soundPath->setText(path);
         mode->setCurrentIndex(qBound(0, p[0], 1));
         duration->setValue(p[1]);
         intensity->setValue(p[2]);
         curve->setCurrentIndex(qBound(0, p[3], 1));
         bloom->setChecked(p[4]);
         amount->setValue(p[5]);
-        shutter->setChecked(p[6]);
+        shutter->setChecked(p[6] && !path.isEmpty());
         gain->setValue(p[7]);
         offset->setValue(p[8]);
         syncEnabled();
@@ -467,10 +501,11 @@ bool edit(TimelineDock &timeline, std::optional<Flash> before, Flash value,
         remove->setEnabled(false);
     };
     fillPresets();
-    set(value.parameters);
+    set(value.parameters, value.shutterPath);
     QObject::connect(mode, &QComboBox::currentIndexChanged, &dialog, syncEnabled);
     QObject::connect(bloom, &QCheckBox::toggled, &dialog, syncEnabled);
     QObject::connect(shutter, &QCheckBox::toggled, &dialog, syncEnabled);
+    QObject::connect(soundPath, &QLineEdit::textChanged, &dialog, syncEnabled);
     constexpr int firstCustom = 4;
     QObject::connect(presetBox, &QComboBox::activated, &dialog, [&](int index) {
         remove->setEnabled(index >= firstCustom);
@@ -481,8 +516,9 @@ bool edit(TimelineDock &timeline, std::optional<Flash> before, Flash value,
         case 3: set(cinematic); break;
         default:
             writeParameters(draft, natural);
+            draft.set(shutterPathProperty, "");
             presets.preset(presetBox->itemText(index));
-            set(readParameters(draft));
+            set(readParameters(draft), QString::fromUtf8(draft.get(shutterPathProperty)));
         }
     });
     QObject::connect(save, &QPushButton::clicked, &dialog, [&] {
@@ -502,6 +538,8 @@ bool edit(TimelineDock &timeline, std::optional<Flash> before, Flash value,
         for (const auto key : keys)
             names.append(QString::fromLatin1(key));
         writeParameters(draft, get());
+        names.append(QString::fromLatin1(shutterPathProperty));
+        draft.set(shutterPathProperty, qUtf8Printable(soundPath->text()));
         if (presets.savePreset(names, name) < 0) {
             QMessageBox::warning(&dialog, title, tr("The preset could not be saved."));
             return;
@@ -557,6 +595,7 @@ bool edit(TimelineDock &timeline, std::optional<Flash> before, Flash value,
     }
     value.peak = peak->value();
     value.parameters = get();
+    value.shutterPath = soundPath->text();
     if (!before || !(value == *before))
         MAIN.undoStack()->push(new FlashCommand(*timeline.model(), before, value, title));
     if (result == 2 && value.active)
@@ -572,6 +611,7 @@ void copyFlash(const Flash &flash)
     stream << qint32(!flash.clipId.isEmpty());
     auto mime = new QMimeData;
     mime->setData(clipboardType, bytes);
+    mime->setData(clipboardSoundType, flash.shutterPath.toUtf8());
     QApplication::clipboard()->setMimeData(mime);
 }
 
@@ -580,6 +620,7 @@ bool duplicateFlash(TimelineDock &timeline, const Flash &flash, int peak)
     Flash copy;
     copy.peak = peak;
     copy.parameters = flash.parameters;
+    copy.shutterPath = flash.shutterPath;
     return edit(timeline, std::nullopt, copy, tr("Duplicate Camera Flash"), !flash.clipId.isEmpty());
 }
 
@@ -668,6 +709,7 @@ void CameraFlash::manage(TimelineDock &timeline)
         qint32 preferBinding = 0;
         if (!stream.atEnd())
             stream >> preferBinding;
+        value.shutterPath = QString::fromUtf8(mime->data(clipboardSoundType));
         if (edit(timeline, std::nullopt, value, tr("Paste Camera Flash"), preferBinding != 0))
             reload(list->currentRow());
     });

@@ -542,7 +542,9 @@ für 4K/hohe FPS. Die P0-Bedienoberfläche zeigt keine wirkungslosen Zoom-/Blur-
 ## Verbindliche Festlegung vom 24.10.2026
 
 Der Projektauftrag bestätigt ausdrücklich: **Alle zukünftigen Eigenentwicklungen
-bleiben dauerhaft in `NanoTank/shotcut`, einschließlich nativer MLT-Erweiterungen.**
+bleiben im aktiven Repository `NanoTank/Shotcut-NanoTank`, einschließlich
+nativer MLT-Erweiterungen.** Der vorherige Entwicklungsstand ist im
+privaten Archiv `NanoTank/shotcut` erhalten.
 `NanoTank/ShotcutPlugins` ist nur noch historische Übernahmequelle und wird später
 archiviert. Neue Implementierungen dort fortzuführen oder den aktiven MLT-Code
 in zwei Repositories zu spiegeln, würde dieser Festlegung widersprechen.

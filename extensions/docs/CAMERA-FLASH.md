@@ -256,16 +256,19 @@ arbeitet der Dienst in RGBA8 und verwendet MLT-Zeilenslices. Der Effekt ist für
 SDR vorgesehen. Innerhalb inaktiver Frames bleiben nur die Positionsprüfungen
 pro Eintrag, ohne Bild- oder Audio-Callback.
 
-Die bereitgestellte Aufnahme liegt bytegleich als 24-Bit-Stereo-PCM mit
-48 kHz und 128 ms im Repository. WAV-Spitzenpegel −0,493 dBFS, keine
-Vollbereichssamples und keine stille Passage von 40 ms unter −45 dBFS.
-Der stärkste kurze Energieanstieg im ersten Hauptimpuls setzt rund um 60 ms
-ein. Das spätere mechanische Geräusch ist Teil der Aufnahme. Der Sync-Punkt
-ist das Quellsample 2880. Die vollständige WAV wird beim Build in das Modul
-eingebettet. Projekte speichern keinen Pfad zur Aufnahme. Der Sync-Punkt
-folgt dem visuellen Peak plus Frameversatz. Bei 48 kHz wird die originale
-Samplefolge am nächstliegenden Ausgabesample addiert. Bei anderen
-Sampleraten wird linear interpoliert.
+Neue Blitze und eingebaute Vorgaben sind stumm. Über **Shutter-Sound** und
+**Durchsuchen…** kann pro Blitz eine eigene PCM-WAV-Datei ausgewählt werden.
+Unterstützt sind Mono und Stereo mit 16, 24 oder 32 Bit, 8 bis 192 kHz und bis zu
+10 Sekunden Dauer. Das Projekt speichert den lokalen Dateipfad. Die Audiodatei
+muss am gespeicherten Ort verfügbar bleiben. Fehlt sie oder enthält ein
+Altprojekt nur die frühere Standardton-Einstellung, wird der Blitz stumm
+gerendert.
+
+Die erste Stelle mit dem höchsten absoluten Samplepegel wird auf das visuelle
+Blitzmaximum plus Frameversatz gelegt. Die Mischung übernimmt die bisherige
+samplegenaue Zeitzuordnung und lineare Interpolation bei abweichender
+Samplerate. Bei einem clipgebundenen Blitz folgen Ton und Bild gemeinsam dem
+aufgelösten Quellframe.
 
 Bei knapper Reserve begrenzt der Mixer die hinzuaddierte Komponente
 sampleweise und gemeinsam für links/rechts. Das vorhandene Signal dient als
@@ -276,8 +279,8 @@ Stereomittelwert, Mehrkanalton die vorderen Links-/Rechtskanäle.
 
 ## Geänderte Komponenten
 
-- `extensions/camera-flash/filter_camera_flash.c` und `shutter.wav` enthalten
-  Verarbeitung und Originalaufnahme.
+- `extensions/camera-flash/filter_camera_flash.c` implementiert Bildverarbeitung
+  und Mischung der gewählten PCM-WAV-Datei.
 - `extensions/camera-flash/cameraflashdialog.{cpp,h}` enthält Einfüge-,
   Bearbeitungs- und Verwaltungsdialoge sowie die Undo-Kommandos.
 - `extensions/CMakeLists.txt` baut und paketiert den Dienst,

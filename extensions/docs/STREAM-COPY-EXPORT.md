@@ -47,7 +47,9 @@ Projekte und Presets öffnen standardmäßig im bisherigen Encoding-Modus.
   Encoder. Aktive Bearbeitungen und nicht eindeutige Zuordnungen werden
   pro Ausgang abgelehnt.
 - `src/multiaudio*` erweitert die bestehenden stabilen Track- und
-  Ausgangs-IDs und speichert die FFprobe-Streamdaten an den importierten
+  Ausgangs-IDs. Neu hinzugefügte Spuren erhalten ihre Export-ID aus der
+  Producer-UUID, die Add/Insert-Track bei Undo/Redo wiederherstellen.
+  Der Import speichert die FFprobe-Streamdaten an den importierten
   Produzenten. Die MLT-Quelldatei und der absolute Stream-Index bleiben
   direkt mit dem Clip verknüpft. Entfernen, Wiederherstellen und Verschieben
   verwenden die bestehende Timeline und Undo-Historie.
@@ -64,7 +66,7 @@ Projekte und Presets öffnen standardmäßig im bisherigen Encoding-Modus.
 
 - Stream-Copy ist für die gesamte Timeline oder einen einzelnen vollständigen
   lokalen Quellclip vorgesehen. Markerbereich-, Stapel-, Aufnahme- und
-  Netzwerkexporte verwenden den normalen Pfad. Einzelne Audiospuren
+  Netzwerkexporte stehen im normalen Export zur Verfügung. Einzelne Audiospuren
   erfordern die Timeline. Smart Rendering und verlustfreie Videoschnitte
   sind außerhalb des Umfangs.
 - Ein kopierter Ausgang braucht einen eindeutig zugeordneten Quellstream.
@@ -82,6 +84,14 @@ Projekte und Presets öffnen standardmäßig im bisherigen Encoding-Modus.
   den Auftrag weiterhin abbrechen. Das Ziel wird erst nach erfolgreichem
   Muxen ersetzt.
 
+### Weitere geänderte Dateien
+
+`src/CMakeLists.txt` registriert die Kompatibilitätsprüfung.
+`extensions/CMakeLists.txt` und `extensions/tests/integration_selftest.cpp`
+binden `extensions/tests/stream_copy_selftest.cpp` ein.
+`extensions/tests/stream_copy.py` erzeugt die Medien und wertet die Exporte
+aus. `STATUS.md` verlinkt die Abnahme und den Feature-Stand.
+
 ## Nachweise
 
 `extensions/tests/stream_copy.py` startet die Exportoberfläche in einem
@@ -97,6 +107,7 @@ Ausführung gegen ein entpacktes Review-AppImage:
 ```sh
 python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun
 python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun --fps 30000/1001
+python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun --fps 60000/1001
 python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun --size 3840x2160
 ```
 
@@ -124,7 +135,7 @@ Zentraler Bericht `9e41483814e44e39a1b98485235284a3`.
 | Prüfung | Ergebnis |
 | --- | --- |
 | CTest auf dem Host und im gepinnten SDK | Je 11 von 11 bestanden |
-| Exportoberfläche im entpackten AppImage, 25 und 30000/1001 fps | Bestanden |
+| Exportoberfläche im entpackten AppImage, 25, 30000/1001 und 60000/1001 fps | Bestanden |
 | Exportoberfläche im entpackten AppImage, 4K und 8K VFR bei 25 fps | Bestanden |
 | Vollständiger Remux | Null MLT-Renderphasen, 35 Video- und 84 Audiopakete mit übereinstimmenden Paket-Hashes im 25-fps-Fall |
 | Gemischter Export | Jeweils genau eine Renderphase für die betroffene Video- oder Audioausgabe. Übrige ausgewählte Pakete blieben unverändert. |
@@ -132,11 +143,30 @@ Zentraler Bericht `9e41483814e44e39a1b98485235284a3`.
 | Zuordnungen und JobQueue | Speichern, Wiederöffnen, Löschen, Verschieben, Undo/Redo, Konfliktmeldung, Abbruch und Bereinigung bestanden. |
 | Timeline-Kapitel | Einbettung bei reiner Kopie und gemischtem Export in MKV, MOV und MP4 sowie Export ohne Kapitel bestanden. |
 
-Zentrale AppImage-Berichte für 25 fps, NTSC, 4K und 8K
-`4b586aafd87f48aea3dbd4223825bf43`,
-`77afdffb56e9416ba2c66a79e588ab44`,
-`8e93e49ac66a452a95703c358fcf082a` und
-`9e062854387c4563b231122b7ceda71d`.
+Die zentralen AppImage-Berichte liegen unter `test-work/reports/` in der
+Reihenfolge 25 fps, 29,97 fps, 59,94 fps, 4K und 8K.
+`b01f990282684a92a14da08389b4c8e3`,
+`acd1f3d32f964889b09bd2dd1805b73d`,
+`cc29c450210845279dcaf4f7962b8c8e`,
+`44c2b829fe9a4f5ca3a1e879a9fdfd48` und
+`af998bb139f44e4bada804ee316b90c5`.
+
+Kapitelmarker, Standardexport, Multi-Audio-Export, Import-Roundtrip,
+Wiedergabe und RNNoise bestanden im Abnahme-AppImage. Der Foto-Blitz-Test
+bestand mit `QV4_FORCE_INTERPRETER=1` einschließlich Vorschau, Clipankern,
+Undo/Redo, Speichern, Wiederöffnen und Export. Ohne den Schalter traten
+in der Offscreen-Anwendung Timeouts und ein Absturz im
+Clipanker-/Geschwindigkeitstest auf. Der reine Foto-Blitz-Renderertest
+bestand ohne den Schalter. Ein Lauf mit dem Main-Paket bestand, und ein
+früherer Main-Lauf dokumentiert ebenfalls ein Offscreen-Timeout.
+Der NVENC-Export auf einer RTX 4070 bestand bei 25 und 30000/1001 fps
+(Berichte `e572b4530d47420b82b94f4aa6c8f6dd` und
+`2b683fc774b6466695ba2451ae402f6f`). Beim ersten 29,97-fps-Lauf
+lief der Offscreen-Test vor dem Hardware-Export in ein Timeout. Der
+Wiederholungslauf nutzte den Qt-QML-Interpreter.
+Der SpeedRamp-Anwendungstest bestand im Abnahme-AppImage bei 25 und
+30000/1001 fps. Die optionalen Node-Tests konnten mangels Node-Laufzeit
+nicht starten.
 
 Der Paket-Hashvergleich deckt die in der Anwendung getesteten H.264- und
 FLAC-Streams ab. Die übrigen Codec-Kombinationen durchliefen den separaten
@@ -144,6 +174,6 @@ Muxertest. Weitere Zeitstempel-Sonderfälle wie negative Eingabe-PTS,
 abweichende Edit Lists und Priming für nativ kopiertes AAC wurden nicht
 systematisch vermessen.
 
-Datei `out/stream-copy-export/Shotcut-NanoTank-25b91c3e-x86_64.AppImage`.
-Quell-Commit `25b91c3e`, SHA-256
-`d20437a6fe5488a03b7fc3012b80468adc189a38ec752677b863b815c4997118`.
+Datei `out/stream-copy-export/abnahme/Shotcut-NanoTank-4aedb21a-x86_64.AppImage`.
+Quell-Commit `4aedb21a`, SHA-256
+`24797c84f97bdf0a447d1379e8e1f73f294cd16c0eed262f1a621f74f6e64d51`.

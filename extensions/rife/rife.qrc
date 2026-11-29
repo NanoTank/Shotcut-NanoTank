@@ -1,3 +1,5 @@
+<!-- Copyright (C) 2026 NanoTank. -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <RCC><qresource prefix="/nanotank-rife">
 <file alias="interpolate.py">../prototypes/rife/interpolate.py</file>
 <file alias="gui_worker.py">../prototypes/rife/gui_worker.py</file>

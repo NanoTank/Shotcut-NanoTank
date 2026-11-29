@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 # All path calculations happen before loading bundled libraries.
 SZ_APPDIR=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
 SZ_BUNDLE="$SZ_APPDIR/usr/bin"

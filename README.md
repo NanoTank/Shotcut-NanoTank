@@ -17,7 +17,7 @@ Shotcut NanoTank is an unofficial, extended Linux edition of the Shotcut video e
 
 ## Build a local AppImage
 
-Use x86_64 Linux with Docker Engine (local daemon accessible to your regular user), Git, curl, Python 3.12+ or a backport with tar extraction filters, and `flock` from util-linux. No host compiler, Qt or MLT SDK is needed. Ubuntu 24.04 and 26.04 provide the build prerequisites. For other distributions, use equivalent packages. The first build needs access to GitHub and Docker Hub.
+Use x86_64 Linux with Docker Engine (local, rootful daemon accessible to your regular user), Git, curl, Python 3.12+ or a backport with tar extraction filters, and `flock` from util-linux. No host compiler, Qt or MLT SDK is needed. Ubuntu 24.04 and 26.04 provide the build prerequisites. For other distributions, use equivalent packages. The first build needs access to GitHub and Docker Hub.
 
 ```bash
 git clone https://github.com/NanoTank/Shotcut-NanoTank.git
@@ -27,7 +27,7 @@ cd Shotcut-NanoTank
 
 The script downloads the pinned official SDK, portable Shotcut runtime and packaging tools, verifies the input hashes, builds the checked-out sources and runs the SDK tests. The executable `out/Shotcut-NanoTank-<commit>-x86_64.AppImage`, its `.AppImage.sha256` and `out/nanotank-build.json` are produced locally. Verify the checksum from inside `out/` with `sha256sum -c <filename>.AppImage.sha256`, then launch the corresponding AppImage. It uses a separate `shotcut-nanotank` application data directory, configurable with `SHOTCUT_NANOTANK_APPDATA`.
 
-After `git pull`, run `./build.sh` again. Checkouts that contain this entry point use the lockfile from that revision. Downloads and extracted inputs in `.local-sdk/`, Docker's SDK image and incremental compilation in `build/` are reused. After builds and tests finish, you can remove generated SDK build directories under `build/` and the extracted packaging area under `test-work/packaging/` if it was retained. Keep `.local-sdk/downloads/` for future builds. `out/` contains your finished files. Adjust parallelism with `SHOTCUT_JOBS` (default six).
+After `git pull`, run `./build.sh` again. Checkouts that contain this entry point use the lockfile from that revision. Downloads and extracted inputs in `.local-sdk/`, Docker's SDK image and incremental compilation in `build/` are reused. For a clean compile, remove `build/integration-sdk`, `build/mlt-timeremap` and `.local-sdk/mlt-config` after builds and tests finish. Successful packaging cleans its temporary files automatically. Failed runs can leave diagnostic files in `build/appimage-install.*` or `test-work/packaging/`. Keep `.local-sdk/downloads/` for future builds. `out/` contains your finished files. Adjust parallelism with `SHOTCUT_JOBS` (default six).
 
 Direct AppImage launch requires working FUSE. On Ubuntu 24.04/26.04, install `libfuse2t64` for FUSE 2 userspace support. If FUSE is unavailable, run the AppImage with `--appimage-extract` in a writable directory and run `./squashfs-root/AppRun`. The portable runtime requires the host graphics stack. On minimal Ubuntu installs, install `libva2 libva-drm2 libva-x11-2 libopengl0 libegl1 libgl1 libglx0` if missing. A graphical launch requires a desktop session. [Build and test guide](extensions/README.md) · [SDK and runtime lockfile](extensions/build/appimage.lock.json)
 

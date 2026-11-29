@@ -1,3 +1,42 @@
+# Eigenständiger lokaler AppImage-Build
+
+Copyright (C) 2026 NanoTank.
+
+`feature/standalone-build` bietet `./build.sh` als Einstieg für die
+vorhandene SDK- und AppImage-Pipeline. Der Build verwendet die Lockdatei
+des Checkouts, bezieht die offizielle portable Basis und die Werkzeuge per
+geprüftem Download und kompiliert Anwendung und Erweiterungen im gepinnten
+offiziellen Docker-SDK. Downloads werden per SHA-256 wiederverwendet. Der
+Linux-Workflow behält die lokalen Build- und Regressionstests auf dem Runner
+bei und lädt keine Binär- oder Diagnoseartefakte hoch. Die Upstream-Ressourcen
+einschließlich Sonniss und ihre Lizenzhinweise bleiben erhalten.
+
+**Lokale Abnahme auf Ubuntu 26.04.1 x86_64, Buildstand `71adf028`.**
+Ein vollständiger neuer Checkout ohne Download- oder Buildcache und mit
+leerem, getrenntem Docker-Image-Speicher baute in 156,74 Sekunden.
+Der inkrementelle Folgebuild im selben Checkout brauchte 17,65 Sekunden.
+Die Download-Dateien blieben unverändert, Ninja meldete keine ausstehenden
+Kompilierungen und beide AppImages hatten die gleiche SHA-256-Prüfsumme.
+Nach dem Kaltbuild belegte der Checkout rund 2,0 GiB einschließlich 164 MiB
+Download-Cache und 252 MiB AppImage. Der separate Docker-Speicher belegte
+weitere 5,2 GiB. Temporäre Paketierdateien kommen während des Builds hinzu.
+
+- AppImage `Shotcut-NanoTank-71adf028-x86_64.AppImage` mit 264.030.712 Bytes.
+- SHA-256 `a68e87ad09f0f9e63d8ba70bb8763927351f5ad991fc61e30b54b238c981849c`.
+- Checksummenprüfung, Manifestabgleich, direkter FUSE-Start und Start des
+  extrahierten Pakets bestätigten Shotcut 26.11.15.
+- CTest in beiden Builds 11/11. Am Paket bestanden Qt-Anwendung und
+  Export-Auftragswarteschlange, ScrollText, Render-Matrix, HD- und 4K-Smokes,
+  Multi-Audio bei 25 und 30000/1001 fps, Foto-Blitz einschließlich eigener WAV,
+  CFR-/VFR-Kapitelimport, Kapitelmarker, Stream-Copy und numerische SpeedRamp.
+  Die Multi-Audio-Assertion prüft über den gesamten Export auf das Ausbleiben
+  des früheren Standard-Shutters. Die Anwendungsfunktion wurde nicht geändert.
+- Die Pakettests liefen mit isolierten Anwendungsdaten und Qt Offscreen.
+  Hardware-Encoding, weitere Distributionen und der geänderte Actions-Workflow
+  wurden in dieser Abnahme nicht ausgeführt.
+
+---
+
 # Veröffentlichungsvorbereitung · Shutter-Sound entfernt
 
 Copyright (C) 2026 NanoTank.

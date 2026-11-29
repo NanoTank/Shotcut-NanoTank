@@ -4,13 +4,13 @@
 """Render the native Camera Flash on a multitrack MLT output."""
 import argparse
 from array import array
-import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import wave
 from time import monotonic
 from xml.etree import ElementTree as ET
 
@@ -174,15 +174,33 @@ def main():
     assert before[80] != before[81]
     report["layered_motion_hold_resume"] = True
 
-    wav = (ROOT / "extensions/camera-flash/shutter.wav").read_bytes()
-    expected_samples = [int.from_bytes(wav[i:i + 3], "little", signed=True) * 256
-                        for i in range(102, len(wav), 3)]
+    sound = work / "custom shutter.wav"
+    # Unique peak with a lead-in. The render should put this peak on the flash frame.
+    frames, impulse = 6144, 2880
+    waveform = [max(0, 12000 - 9 * abs(i - impulse)) for i in range(frames)]
+    waveform[impulse] = 30000
+    stereo = array("h", (value for sample in waveform for value in (sample, -sample)))
+    expected_samples = [value << 16 for value in stereo]
+    if sys.byteorder != "little":
+        stereo.byteswap()
+    with wave.open(str(sound), "wb") as wav:
+        wav.setparams((2, 2, 48000, frames, "NONE", "not compressed"))
+        wav.writeframes(stereo.tobytes())
+
+    silent, _ = render("silent-default", rate, [white(14, 3)], length=30)
+    legacy, _ = render("legacy-default", rate, [white(14, 3, shutter=1)], length=30)
+    missing, _ = render("missing-custom", rate,
+                        [white(14, 3, shutter=1, **{"av.filename": work / "missing.wav"})], length=30)
+    assert not any(audio(silent)) and not any(audio(legacy)) and not any(audio(missing))
+    assert video(silent) == video(legacy) == video(missing)
+    assert set(video(silent)[14]) == {255}
+    report["silent_default_legacy_and_missing"] = True
     rates = [(24000, 1001), (24, 1), rate, (30000, 1001), (30, 1), (50, 1),
              (60000, 1001), (60, 1)]
     sync_report = {}
     for num, den in rates:
         movie, _ = render(f"sync-{num}-{den}", (num, den),
-                          [white(14, 3, shutter=1, offset=-2, gain=0)], length=30)
+                          [white(14, 3, shutter=1, offset=-2, gain=0, **{"av.filename": sound})], length=30)
         samples = audio(movie)
         # Align the entire waveform by least squared error around the expected
         # fractional sample timing. The encoded PCM is measured after decoding.
@@ -205,7 +223,7 @@ def main():
                    "aevalsrc=0.98*sin(2*PI*440*t)|0.98*sin(2*PI*880*t):s=48000:d=1.2",
                    "-c:a", "pcm_s24le", music], check=True, timeout=30)
     clean, _ = render("headroom-clean", rate, [], length=30, audio_file=music)
-    overlap = [white(14, 3, shutter=1, gain=6), white(15, 3, shutter=1, gain=6)]
+    overlap = [white(14, 3, shutter=1, gain=6, **{"av.filename": sound}), white(15, 3, shutter=1, gain=6, **{"av.filename": sound})]
     with_flash, _ = render("headroom-overlap", rate, overlap, length=30, audio_file=music)
     original, combined = audio(clean), audio(with_flash)
     assert len(original) == len(combined) == 30 * 1920 * 2
@@ -285,9 +303,9 @@ def main():
             workspace.run([launcher], env=ui_env, stdout=log, stderr=log,
                           check=True, timeout=90)
         assert (work / "camera-flash.mlt.passed").read_text() == "passed\n"
-        saved = work / "camera-flash.mlt"
+        saved = work / "camera-flash-roundtrip.mlt"
         contents = saved.read_text()
-        assert "nanotank_camera_flash" in contents and "shutter.wav" not in contents
+        assert "nanotank_camera_flash" in contents and sound.name in contents
         movie = work / "saved-export.mkv"
         with (work / "saved-export.log").open("wb") as log:
             workspace.run([melt, saved, "-consumer", f"avformat:{movie}", "vcodec=ffv1",
@@ -334,7 +352,6 @@ def main():
         report["marker_drag_shutter_shift_samples"] = delay // 2
         report["shotcut_dialog_undo_redo_save_reopen_export"] = True
 
-    report["wav_sha256"] = hashlib.sha256(wav).hexdigest()
     (work / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     if args.bloom_gallery:

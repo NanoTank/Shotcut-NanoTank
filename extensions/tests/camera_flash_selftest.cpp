@@ -16,6 +16,8 @@
 #include <QMimeData>
 #include <QDialog>
 #include <QFile>
+#include <QFileDialog>
+#include <QLineEdit>
 #include <QEventLoop>
 #include <QListWidget>
 #include <QJsonArray>
@@ -131,6 +133,18 @@ void cameraFlashSelfTest(MainWindow *window)
                 if (failure)
                     std::rethrow_exception(failure);
             };
+            const auto soundPath = work + "/custom shutter.wav";
+            const auto chooseSound = [&](QDialog *editor) {
+                runModal([&] { control<QPushButton>(editor, "cameraFlashBrowseSound")->click(); },
+                         [&](QDialog *prompt) {
+                             auto picker = qobject_cast<QFileDialog *>(prompt);
+                             require(picker, "shutter sound picker");
+                             picker->selectFile(soundPath);
+                             require(QMetaObject::invokeMethod(picker, "accept"), "select WAV file");
+                         });
+                require(control<QLineEdit>(editor, "cameraFlashSoundPath")->text() == soundPath,
+                        "custom shutter path selected");
+            };
             const auto insert = control<QAction>(dock, "timelineInsertCameraFlash");
             const auto manage = control<QAction>(dock, "timelineManageCameraFlashes");
             require(insert->text() == QStringLiteral("Foto-Blitz einfügen…"), "German menu");
@@ -144,6 +158,9 @@ void cameraFlashSelfTest(MainWindow *window)
                         "playhead default");
                 require(control<QComboBox>(dialog, "cameraFlashBinding")->currentIndex() == 0,
                         "new flash is clip-bound by default");
+                require(control<QLineEdit>(dialog, "cameraFlashSoundPath")->text().isEmpty()
+                            && !control<QSpinBox>(dialog, "cameraFlashGain")->isEnabled(),
+                        "new flash has no shutter sound");
                 const auto preset = control<QComboBox>(dialog, "cameraFlashPreset");
                 preset->setCurrentIndex(2);
                 require(QMetaObject::invokeMethod(preset, "activated", Q_ARG(int, 2)),
@@ -182,6 +199,7 @@ void cameraFlashSelfTest(MainWindow *window)
                 require(preset->count() == 4, "delete user preset");
                 require(QMetaObject::invokeMethod(preset, "activated", Q_ARG(int, 2)),
                         "reload Transition preset");
+                chooseSound(dialog);
                 dialog->accept();
             });
             const QList<int> initial{25, 5, 100, -3};
@@ -203,6 +221,8 @@ void cameraFlashSelfTest(MainWindow *window)
                 });
                 runModal([&] { control<QPushButton>(dialog, "cameraFlashDuplicate")->click(); },
                          [&](QDialog *editor) {
+                    require(control<QLineEdit>(editor, "cameraFlashSoundPath")->text() == soundPath,
+                            "duplicated event sound");
                     control<QSpinBox>(editor, "cameraFlashPeak")->setValue(25);
                     control<QSpinBox>(editor, "cameraFlashIntensity")->setValue(100);
                     editor->accept();
@@ -215,6 +235,8 @@ void cameraFlashSelfTest(MainWindow *window)
                          [&](QDialog *editor) {
                     require(control<QSpinBox>(editor, "cameraFlashIntensity")->value() == 82,
                             "copied event parameters");
+                    require(control<QLineEdit>(editor, "cameraFlashSoundPath")->text() == soundPath,
+                            "copied event sound");
                     editor->reject();
                 });
                 control<QPushButton>(dialog, "cameraFlashDelete")->click();
@@ -351,6 +373,7 @@ void cameraFlashSelfTest(MainWindow *window)
             window->setWindowModified(false);
             require(window->open(path, nullptr, false, true), "reopen Camera Flash project");
             require(state(*model) == QList<QList<int>>{duplicate}, "reloaded Camera Flash state");
+            require(window->saveXML(work + "/camera-flash-roundtrip.mlt"), "save reopened flash");
             geometry();
             require(bar->isVisible() && markers().size() == 1, "marker after reopening");
             model->setTrackLock(track, false);
@@ -368,6 +391,8 @@ void cameraFlashSelfTest(MainWindow *window)
                             "anchored test playhead");
                     if (absolute)
                         control<QComboBox>(dialog, "cameraFlashBinding")->setCurrentIndex(1);
+                    if (!absolute)
+                        chooseSound(dialog);
                     dialog->accept();
                 });
             };

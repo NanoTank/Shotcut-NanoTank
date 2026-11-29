@@ -1,3 +1,17 @@
+# Veröffentlichungsvorbereitung · Shutter-Sound entfernt
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/remove-bundled-shutter` sind der mitgelieferte Shutter-Sound
+und seine Build-Einbettung entfernt. Neue Foto-Blitze sind stumm. Eine
+eigene PCM-WAV lässt sich pro Blitz auswählen und folgt dem Blitzmaximum
+und der Positionsbindung. Altprojekte mit dem früheren Standardton bleiben
+stumm. Der neue Host-Build, 11 CTest-Fälle und die Foto-Blitz-Regressionssuite
+mit Projekt-Roundtrip und PCM-Export bestanden. Die AppImage-Eingaben
+wurden geprüft. [Bedienung und Tonoptionen](extensions/docs/CAMERA-FLASH.md).
+
+---
+
 # Abschluss von Stream-Copy, Kapitelimport und Encoder-Auswahl
 
 Copyright (C) 2026 NanoTank.

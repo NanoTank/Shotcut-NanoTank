@@ -24540,6 +24540,26 @@ Click to select, drag to change position</source>
         <translation>Kamera-Shutter</translation>
     </message>
     <message>
+        <source>Shutter sound</source>
+        <translation>Shutter-Sound</translation>
+    </message>
+    <message>
+        <source>No sound selected</source>
+        <translation>Kein Sound ausgewählt</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Choose Shutter Sound</source>
+        <translation>Shutter-Sound auswählen</translation>
+    </message>
+    <message>
+        <source>PCM WAV files (*.wav)</source>
+        <translation>PCM-WAV-Dateien (*.wav)</translation>
+    </message>
+    <message>
         <source>Shutter volume</source>
         <translation>Shutter-Lautstärke</translation>
     </message>

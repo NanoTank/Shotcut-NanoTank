@@ -8,7 +8,7 @@
 
 namespace StreamCopy {
 QString executable(const QString &name);
-QJsonObject probe(const QString &path);
+QJsonObject probe(const QString &path, bool includeChapters = false);
 QString tag(const QJsonObject &stream, const QString &name);
 QString dispositions(const QJsonObject &stream);
 

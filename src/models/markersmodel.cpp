@@ -25,6 +25,7 @@
 #include "extensions/timeline/clipanchor.h"
 #endif
 #include "settings.h"
+#include <QJsonDocument>
 #include "shotcut_mlt_properties.h"
 
 enum Columns {
@@ -41,6 +42,14 @@ static void markerToProperties(const Markers::Marker &marker,
                                Mlt::Producer *producer)
 {
     properties->set("chapter", int(marker.chapter));
+    if (marker.importedChapter) {
+        properties->set("importedChapter", 1);
+        properties->set("preciseChapterTiming", int(marker.preciseChapterTiming));
+        properties->set("chapterStartOffsetNs", int64_t(marker.chapterStartOffsetNs));
+        properties->set("chapterEndOffsetNs", int64_t(marker.chapterEndOffsetNs));
+        properties->set("chapterTags",
+                        QJsonDocument(marker.chapterTags).toJson(QJsonDocument::Compact).constData());
+    }
     properties->set("clipId", qUtf8Printable(marker.clipId));
     properties->set("active", int(marker.active));
     properties->set("sourceStart", marker.sourceStart);
@@ -64,6 +73,13 @@ static void propertiesToMarker(Mlt::Properties *properties,
 {
     if (properties && properties->is_valid()) {
         marker.chapter = properties->get_int("chapter");
+        marker.importedChapter = properties->get_int("importedChapter");
+        if (marker.importedChapter) {
+            marker.preciseChapterTiming = properties->get_int("preciseChapterTiming");
+            marker.chapterStartOffsetNs = properties->get_int64("chapterStartOffsetNs");
+            marker.chapterEndOffsetNs = properties->get_int64("chapterEndOffsetNs");
+            marker.chapterTags = QJsonDocument::fromJson(properties->get("chapterTags")).object();
+        }
         marker.clipId = QString::fromUtf8(properties->get("clipId"));
         marker.clipBound = !marker.clipId.isEmpty();
         marker.active = !marker.clipBound || properties->get_int("active");
@@ -191,6 +207,7 @@ void MarkersModel::refreshAnchors()
         int endMatches = 0;
         bool preferredStart = false;
         bool preferredEnd = false;
+        bool precise = false;
     };
     QList<Pending> pending;
     QMultiHash<QString, int> byClip;
@@ -224,6 +241,8 @@ void MarkersModel::refreshAnchors()
                         item.start = clip.start + *start - clip.frame_in;
                         ++item.startMatches;
                         item.preferredStart = preferred;
+                        item.precise = mapping.unchangedTiming()
+                                       && qstrcmp(clip.producer->get("mlt_service"), "timewarp");
                     }
                 } else if (id == ids.first() && !item.start) {
                     const auto first = mapping.sourceFrame(clip.frame_in);
@@ -257,10 +276,12 @@ void MarkersModel::refreshAnchors()
                         && (!marker.range || (item.endMatches == 1 && *item.end > *item.start));
         marker.start = qBound(0, item.start.value_or(marker.start), qMax(0, m_producer->get_length() - 1));
         marker.end = marker.active && marker.range ? *item.end : marker.start;
+        marker.preciseChapterTiming = marker.importedChapter && marker.active && item.precise;
         QScopedPointer<Mlt::Properties> properties(getMarkerProperties(item.row));
         Markers::Marker before;
         propertiesToMarker(properties.get(), before, m_producer);
-        if (before.start != marker.start || before.end != marker.end || before.active != marker.active) {
+        if (before.start != marker.start || before.end != marker.end || before.active != marker.active
+            || before.preciseChapterTiming != marker.preciseChapterTiming) {
             markerToProperties(marker, properties.get(), m_producer);
             emit dataChanged(index(item.row, 0), index(item.row, COLUMN_COUNT - 1),
                              {Qt::DisplayRole, StartRole, EndRole, ActiveRole});
@@ -482,6 +503,10 @@ void MarkersModel::update(int markerIndex, const Markers::Marker &marker)
             }
         }
     }
+    if (edited.start != oldMarker.start)
+        edited.chapterStartOffsetNs = 0;
+    if (edited.end != oldMarker.end)
+        edited.chapterEndOffsetNs = 0;
     Markers::UpdateCommand *command
         = new Markers::UpdateCommand(*this, edited, oldMarker, markerIndex);
     MAIN.undoStack()->push(command);

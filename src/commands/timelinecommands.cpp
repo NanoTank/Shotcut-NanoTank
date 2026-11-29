@@ -31,10 +31,13 @@
 #include "proxymanager.h"
 #include "qmltypes/qmlmetadata.h"
 #include "settings.h"
+#include "streamcopy.h"
 #include "shotcut_mlt_properties.h"
 #include "util.h"
 
 #include <QMetaObject>
+#include <QJsonArray>
+#include <cmath>
 #include <QSet>
 #include <QUuid>
 
@@ -138,6 +141,130 @@ static void prepareRestoredProducer(Mlt::Producer &producer)
         producer.set("mlt_type", "mlt_producer");
 }
 
+#ifdef SHOTCUT_OWN_EXTENSIONS
+static long double chapterSeconds(const QJsonObject &object, const char *ticks, const char *decimal)
+{
+    const auto rational = object.value("time_base").toString().split('/');
+    if (object.contains(ticks) && rational.size() == 2 && rational[1].toLongLong() > 0) {
+        const auto value = object.value(ticks);
+        const auto count = value.isString() ? value.toString().toLongLong() : value.toInteger();
+        return static_cast<long double>(count) * rational[0].toLongLong()
+               / rational[1].toLongLong();
+    }
+    return object.value(decimal).toString().toDouble();
+}
+#endif
+
+void ImportedChapters::redo(MultitrackModel &model, const QVector<QUuid> &clips)
+{
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    auto dock = MAIN.timelineDock();
+    if (dock->model() != &model || !model.tractor())
+        return;
+    m_model = dock->markersModel();
+    m_firstRow = m_model->getMarkers().size();
+    if (!m_probed) {
+        m_probed = true;
+        QHash<QString, QJsonObject> media;
+        const auto profile = model.tractor()->get_profile();
+        if (!profile || profile->frame_rate_num <= 0 || profile->frame_rate_den <= 0)
+            return;
+        const auto fps = static_cast<long double>(profile->frame_rate_num) / profile->frame_rate_den;
+        for (const auto &id : clips) {
+            int row, index;
+            const auto clip = model.findClipByUuid(id, row, index);
+            if (!clip || model.trackList().at(row).type != VideoTrackType)
+                continue;
+            auto &producer = *clip->producer;
+            const auto service = QString::fromUtf8(producer.get("mlt_service"));
+            if ((service != "avformat" && service != "avformat-novalidate")
+                || producer.get_int("set.test_image") || !producer.property_exists("video_index")
+                || producer.get_int("video_index") < 0)
+                continue;
+            ClipAnchor::Mapping mapping(producer);
+            if (!mapping.unchangedTiming())
+                continue;
+            const QFileInfo file(ProxyManager::resource(producer));
+            if (!file.isFile())
+                continue;
+            const auto path = file.canonicalFilePath();
+            if (!media.contains(path))
+                media.insert(path, StreamCopy::probe(path, true));
+            const auto info = media.value(path);
+            const auto formats = info.value("format").toObject().value("format_name").toString().split(',');
+            if (!formats.contains("matroska") && !formats.contains("mov")
+                && !formats.contains("mp4"))
+                continue;
+            long double origin = 0;
+            for (const auto &entry : info.value("streams").toArray()) {
+                const auto stream = entry.toObject();
+                if (stream.value("index").toInt(-1) == producer.get_int("video_index")) {
+                    origin = chapterSeconds(stream, "start_pts", "start_time");
+                    break;
+                }
+            }
+            int number = 0;
+            for (const auto &entry : info.value("chapters").toArray()) {
+                ++number;
+                const auto chapter = entry.toObject();
+                const auto start = chapterSeconds(chapter, "start", "start_time") - origin;
+                auto end = chapterSeconds(chapter, "end", "end_time") - origin;
+                if (!std::isfinite(start) || !std::isfinite(end)
+                    || start * fps < clip->frame_in - 0.000001L
+                    || start * fps >= clip->frame_out + 1)
+                    continue;
+                end = std::min(end, (clip->frame_out + 1) / fps);
+                const int first = qBound(clip->frame_in, int(std::round(start * fps)), clip->frame_out);
+                const int pastEnd = end > start
+                                        ? qBound(first + 1, int(std::round(end * fps)), clip->frame_out + 1)
+                                        : first;
+                const auto firstSource = mapping.sourceFrame(first);
+                const auto lastSource = mapping.sourceFrame(qMax(first, pastEnd - 1));
+                if (!firstSource || !lastSource)
+                    continue;
+                Markers::Marker marker;
+                marker.text = StreamCopy::tag(chapter, "title");
+                if (marker.text.isEmpty())
+                    marker.text = QObject::tr("Chapter %1").arg(number);
+                marker.start = clip->start + first - clip->frame_in;
+                marker.end = clip->start + pastEnd - clip->frame_in;
+                marker.color = QColor("#3daee9");
+                marker.chapter = marker.clipBound = marker.importedChapter = marker.preciseChapterTiming = true;
+                marker.range = pastEnd > first;
+                marker.clipId = ClipAnchor::ensureIdentity(producer);
+                m_anchors.insert(id, marker.clipId);
+                marker.sourceStart = *firstSource;
+                marker.sourceEnd = *lastSource;
+                marker.outputStart = first;
+                marker.outputEnd = qMax(first, pastEnd - 1);
+                marker.chapterStartOffsetNs = qint64(std::round((start - first / fps) * 1000000000));
+                if (marker.range)
+                    marker.chapterEndOffsetNs = qint64(std::round((end - pastEnd / fps) * 1000000000));
+                marker.chapterTags = chapter.value("tags").toObject();
+                m_markers.append(marker);
+            }
+        }
+    } else {
+        // Redo recreates the clip from its input XML. Put back the identity
+        // assigned during the first insertion before restoring its markers.
+        for (auto anchor = m_anchors.cbegin(); anchor != m_anchors.cend(); ++anchor) {
+            int row, index;
+            if (const auto clip = model.findClipByUuid(anchor.key(), row, index))
+                ClipAnchor::ensureIdentity(*clip->producer, anchor.value());
+        }
+    }
+    for (const auto &marker : std::as_const(m_markers))
+        m_model->doAppend(marker);
+#endif
+}
+
+void ImportedChapters::undo()
+{
+    if (m_model)
+        for (int index = m_markers.size(); index > 0; --index)
+            m_model->doRemove(m_firstRow + index - 1);
+}
+
 AppendCommand::AppendCommand(MultitrackModel &model,
                              int trackIndex,
                              const QString &xml,
@@ -203,10 +330,12 @@ void AppendCommand::redo()
     longTask.reportProgress(QObject::tr("Finishing"), 0, 0);
     delete producer;
     m_undoHelper.recordAfterState();
+    m_importedChapters.redo(m_model, m_uuids);
 }
 
 void AppendCommand::undo()
 {
+    m_importedChapters.undo();
     LOG_DEBUG() << "trackIndex" << m_trackIndex;
     m_undoHelper.undoChanges();
 }
@@ -317,6 +446,7 @@ void InsertCommand::redo()
         m_markersShift = shift;
         m_markersModel.doShift(m_position, m_markersShift);
     }
+    m_importedChapters.redo(m_model, m_uuids);
 }
 
 void InsertCommand::restoreSplitDest()
@@ -372,6 +502,7 @@ bool InsertCommand::undoByRemovingInserted()
 
 void InsertCommand::undo()
 {
+    m_importedChapters.undo();
     LOG_DEBUG() << "trackIndex" << m_trackIndex << "position" << m_position;
     if (m_rippleAllTracks || !undoByRemovingInserted())
         m_undoHelper.undoChanges();
@@ -451,10 +582,12 @@ void OverwriteCommand::redo()
         m_model.overwrite(m_trackIndex, clip, m_position, m_seek);
     }
     m_undoHelper.recordAfterState();
+    m_importedChapters.redo(m_model, m_uuids);
 }
 
 void OverwriteCommand::undo()
 {
+    m_importedChapters.undo();
     LOG_DEBUG() << "trackIndex" << m_trackIndex << "position" << m_position;
     m_undoHelper.undoChanges();
 }

@@ -22,7 +22,7 @@ void visitClips(MultitrackModel &model, std::optional<int> position,
                 const std::function<bool(Mlt::ClipInfo &, int, int)> &visit);
 QStringList identities(Mlt::Producer &producer);
 QString identity(Mlt::Producer &producer);
-QString ensureIdentity(Mlt::Producer &producer);
+QString ensureIdentity(Mlt::Producer &producer, const QString &storedId = {});
 void rekey(Mlt::Producer &producer, const QUuid &copy);
 void splitIdentity(Mlt::Producer &left, int splitFrame);
 void retainIdentity(Mlt::Producer &from, Mlt::Producer &to);
@@ -33,6 +33,7 @@ public:
     explicit Mapping(Mlt::Producer &producer);
     ~Mapping();
 
+    bool unchangedTiming() const;
     std::optional<int> sourceFrame(int output);
     std::optional<int> outputFrame(int source, int in, int out, int preferred = -1);
 

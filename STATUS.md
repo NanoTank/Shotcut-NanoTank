@@ -1,3 +1,20 @@
+# Automatischer Kapitelimport
+
+Copyright (C) 2026 NanoTank.
+
+MKV, MP4 und MOV liefern eingebettete Kapitel über den bestehenden FFprobe-Pfad.
+Append, Insert und Overwrite erzeugen die gebundenen Marker im Undo-Schritt des
+Videoclips. Multi-Audio fügt sie einmal hinzu. Präzise Start- und Endkorrekturen
+bleiben für unverändertes Quelltiming erhalten. Das Projekt speichert eine
+ausdrückliche Kapitel-Exportauswahl getrennt von der automatischen Vorgabe.
+
+Der VFR-Anwendungstest auf dem Host bestätigt Import, Undo/Redo,
+Speichern/Wiederöffnen, Kapitelbearbeitung und identische Paket-Hashes bei
+unverändertem, bearbeitetem und deaktiviertem Kapitelexport. Bericht
+`8c8678cb02b646d3998feab3f7fb7289`.
+
+---
+
 # Einheitliche Stream-Copy-Checkboxen
 
 Copyright (C) 2026 NanoTank.

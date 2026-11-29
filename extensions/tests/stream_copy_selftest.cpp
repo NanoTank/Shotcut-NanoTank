@@ -300,7 +300,7 @@ void streamCopySelfTest(MainWindow *window)
             check(reordered.size() == 2 && reordered[0].id == outputs[2].id
                       && reordered[1].id == outputs[0].id, "order follows the timeline");
             from->setCurrentIndex(from->findData("timeline"));
-            chapters->setChecked(false);
+            chapters->click();
             run("reordered.mkv");
             QFile passed(work + "/passed");
             check(passed.open(QIODevice::WriteOnly), "write result");

@@ -63,11 +63,12 @@ QString ClipAnchor::identity(Mlt::Producer &producer)
     return QString::fromUtf8(producer.get(identityProperty));
 }
 
-QString ClipAnchor::ensureIdentity(Mlt::Producer &producer)
+QString ClipAnchor::ensureIdentity(Mlt::Producer &producer, const QString &storedId)
 {
     auto id = identity(producer);
     if (id.isEmpty()) {
-        id = MLT.ensureHasUuid(producer).toString(QUuid::WithoutBraces);
+        id = storedId.isEmpty() ? MLT.ensureHasUuid(producer).toString(QUuid::WithoutBraces)
+                                : storedId;
         producer.set(identityProperty, qUtf8Printable(id));
     }
     return id;
@@ -174,6 +175,11 @@ ClipAnchor::Mapping::Mapping(Mlt::Producer &producer)
     } else {
         m_remap.reset();
     }
+}
+
+bool ClipAnchor::Mapping::unchangedTiming() const
+{
+    return m_supported && !m_remap;
 }
 
 ClipAnchor::Mapping::~Mapping() = default;

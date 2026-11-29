@@ -3105,6 +3105,10 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
         <source>Copy without encoding (Stream Copy)</source>
         <translation>Unverändert übernehmen (Stream-Copy)</translation>
     </message>
+    <message>
+        <source>The project has no active chapter markers.</source>
+        <translation>Das Projekt enthält keine aktiven Kapitelmarken.</translation>
+    </message>
 </context>
 <context>
     <name>EncodeJob</name>
@@ -10037,6 +10041,10 @@ Wenn ja, wählen Sie unten ein Format und klicken Sie dann auf OK, um einen Date
         <location filename="../src/dialogs/audiomixingassistantdialog.cpp" line="1109"/>
         <source>Gain adjustment to bring the premixed program closer to the target loudness.</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Chapter %1</source>
+        <translation>Kapitel %1</translation>
     </message>
 </context>
 <context>

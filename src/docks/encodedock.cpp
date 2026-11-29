@@ -52,6 +52,7 @@
 #define TO_ABSOLUTE(min, max, rel) qRound(float(min) + float((max) - (min)) * float(rel) / 100.0f)
 #define TO_RELATIVE(min, max, abs) qRound(100.0f * float((abs) - (min)) / float((max) - (min)))
 static const int kOpenCaptureFileDelayMs = 1500;
+static constexpr auto kChapterExportPreference = "shotcut:embedChapters";
 static constexpr auto kProjectCopyVideo = "shotcut:copyVideo";
 static constexpr auto kProjectAudioExportMode = "shotcut:audioExportMode";
 static constexpr auto kProjectCopyAudio = "shotcut:copyAudio";
@@ -146,6 +147,16 @@ EncodeDock::EncodeDock(QWidget *parent)
     connect(model, &MultitrackModel::modelReset, this, &EncodeDock::updateAudioOutputs,
             Qt::QueuedConnection);
     connect(ui->disableAudioCheckbox, &QCheckBox::toggled, this, &EncodeDock::updateAudioOutputs);
+    auto markers = static_cast<MainWindow *>(parent)->timelineDock()->markersModel();
+    connect(markers, &MarkersModel::modified, this, &EncodeDock::updateChapterOption);
+    connect(markers, &MarkersModel::dataChanged, this, &EncodeDock::updateChapterOption);
+    connect(markers, &MarkersModel::modelReset, this, &EncodeDock::updateChapterOption);
+    connect(ui->embedChaptersCheckBox, &QCheckBox::clicked, this, [model](bool enabled) {
+        if (auto tractor = model->tractor()) {
+            tractor->set(kChapterExportPreference, int(enabled));
+            emit model->modified();
+        }
+    });
     connect(ui->advancedTextEdit, &QPlainTextEdit::textChanged, this, &EncodeDock::updateChapterOption);
     Util::setColorsToHighlight(ui->resampleWarningLabel);
     hideResampleWarning(true);
@@ -2987,11 +2998,22 @@ void EncodeDock::updateChapterOption()
     const bool format = (configured.isEmpty() && m_extension.isEmpty())
                         || !EncodeJob::chapterContainer(configured, "export." + m_extension).isEmpty();
     auto checkbox = ui->embedChaptersCheckBox;
-    checkbox->setEnabled(timeline && format);
+    const auto dock = timeline ? MAIN.timelineDock() : nullptr;
+    const auto tractor = dock ? dock->model()->tractor() : nullptr;
+    const auto markers = dock ? dock->markersModel()->getMarkers() : QList<Markers::Marker>{};
+    const bool hasChapters = std::any_of(markers.cbegin(), markers.cend(), [](const auto &marker) {
+        return marker.active && marker.chapter;
+    });
+    checkbox->setEnabled(timeline && format && hasChapters);
+    checkbox->setChecked(hasChapters && (!tractor || !tractor->property_exists(kChapterExportPreference)
+                                         || tractor->get_int(kChapterExportPreference)));
+
     if (!timeline)
         checkbox->setToolTip(tr("Chapter markers are available for timeline exports."));
     else if (!format)
         checkbox->setToolTip(tr("Chapter embedding requires a Matroska, MP4, or MOV container."));
+    else if (!hasChapters)
+        checkbox->setToolTip(tr("The project has no active chapter markers."));
     else
         checkbox->setToolTip(tr("Embed active markers selected for chapter export."));
 }
@@ -3002,38 +3024,63 @@ QByteArray EncodeDock::chapterMetadata(const QString &container, int first, int 
     if (!profile || profile->frame_rate_num <= 0 || profile->frame_rate_den <= 0 || first >= pastEnd)
         return {};
     const int ticksPerSecond = container == "matroska" ? 1000000000 : 1000;
-    const auto ticks = [&](int frame) {
-        return qint64(std::round(static_cast<long double>(frame) * profile->frame_rate_den
-                                 * ticksPerSecond / profile->frame_rate_num));
+    const auto ticks = [&](int frame, qint64 offsetNs = 0) {
+        const auto seconds = static_cast<long double>(frame) * profile->frame_rate_den
+                             / profile->frame_rate_num + offsetNs / 1000000000.0L;
+        return qint64(std::round(seconds * ticksPerSecond));
     };
-    QMap<qint64, QString> chapters;
+    struct Chapter {
+        QString title;
+        qint64 end = -1;
+        QJsonObject tags;
+    };
+    QMap<qint64, Chapter> chapters;
+    bool hasImported = false;
+    const auto limit = ticks(pastEnd - first);
     const auto markers = MAIN.timelineDock()->markersModel()->getMarkers();
     for (const auto &marker : markers) {
-        if (marker.active && marker.chapter && marker.start >= first && marker.start < pastEnd) {
-            const auto tick = ticks(marker.start - first);
-            const auto existing = chapters.constFind(tick);
-            if (tick < ticks(pastEnd - first)
-                && (existing == chapters.cend() || marker.text < *existing))
-                chapters.insert(tick, marker.text);
+        if (!marker.active || !marker.chapter || marker.start < first || marker.start >= pastEnd)
+            continue;
+        const auto tick = qMax(qint64(0), ticks(marker.start - first,
+                                    marker.preciseChapterTiming ? marker.chapterStartOffsetNs : 0));
+        const auto existing = chapters.constFind(tick);
+        if (tick >= limit || (existing != chapters.cend() && marker.text >= existing->title))
+            continue;
+        Chapter chapter{marker.text};
+        if (marker.importedChapter) {
+            hasImported = true;
+            chapter.tags = marker.chapterTags;
+            if (marker.end > marker.start)
+                chapter.end = qBound(tick + 1, ticks(marker.end - first,
+                                    marker.preciseChapterTiming ? marker.chapterEndOffsetNs : 0), limit);
         }
+        chapters.insert(tick, chapter);
     }
     if (chapters.isEmpty())
         return {};
-    if (!chapters.contains(0))
-        chapters.insert(0, tr("Start"));
+    if (!hasImported && !chapters.contains(0))
+        chapters.insert(0, {tr("Start")});
 
+    const auto escape = [](QString value) {
+        value.replace("\r\n", "\n").replace('\r', '\n');
+        return value.replace("\\", "\\\\").replace("=", "\\=").replace(";", "\\;")
+                    .replace("#", "\\#").replace("\n", "\\\n");
+    };
     QString metadata = QStringLiteral(";FFMETADATA1\n");
     for (auto it = chapters.cbegin(); it != chapters.cend(); ++it) {
         const auto next = std::next(it);
-        auto title = it.value();
-        title.replace("\r\n", "\n").replace('\r', '\n');
-        title.replace("\\", "\\\\").replace("=", "\\=").replace(";", "\\;")
-             .replace("#", "\\#").replace("\n", "\\\n");
+        const auto implicitEnd = next == chapters.cend() ? limit : next.key();
         metadata += QStringLiteral("[CHAPTER]\nTIMEBASE=1/%1\nSTART=%2\nEND=%3\ntitle=%4\n")
                         .arg(ticksPerSecond)
                         .arg(it.key())
-                        .arg(next == chapters.cend() ? ticks(pastEnd - first) : next.key())
-                        .arg(title);
+                        .arg(it->end < 0 ? implicitEnd : it->end)
+                        .arg(escape(it->title));
+        for (auto tag = it->tags.begin(); tag != it->tags.end(); ++tag) {
+            const auto key = tag.key().toLower();
+            if (key != "title" && key != "timebase" && key != "start" && key != "end"
+                && !key.startsWith('[') && !key.isEmpty() && tag.value().isString())
+                metadata += escape(tag.key()) + '=' + escape(tag.value().toString()) + '\n';
+        }
     }
     return metadata.toUtf8();
 }

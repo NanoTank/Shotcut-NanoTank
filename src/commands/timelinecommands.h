@@ -26,6 +26,7 @@
 #include <MltProducer.h>
 #include <MltTransition.h>
 #include <QObject>
+#include <QHash>
 #include <QSet>
 #include <QString>
 #include <QUndoCommand>
@@ -75,6 +76,20 @@ struct ClipPosition
     int clipIndex;
 };
 
+class ImportedChapters
+{
+public:
+    void redo(MultitrackModel &model, const QVector<QUuid> &clips);
+    void undo();
+
+private:
+    MarkersModel *m_model = nullptr;
+    QList<Markers::Marker> m_markers;
+    QHash<QUuid, QString> m_anchors;
+    int m_firstRow = 0;
+    bool m_probed = false;
+};
+
 class AppendCommand : public QUndoCommand
 {
 public:
@@ -95,6 +110,7 @@ private:
     bool m_skipProxy;
     bool m_seek;
     QVector<QUuid> m_uuids;
+    ImportedChapters m_importedChapters;
 };
 
 class InsertCommand : public QUndoCommand
@@ -138,6 +154,7 @@ private:
     bool m_rippleMarkers;
     int m_markersShift;
     QVector<QUuid> m_uuids;
+    ImportedChapters m_importedChapters;
     SplitDest m_splitDest;
 };
 
@@ -161,6 +178,7 @@ private:
     UndoHelper m_undoHelper;
     bool m_seek;
     QVector<QUuid> m_uuids;
+    ImportedChapters m_importedChapters;
 };
 
 class LiftCommand : public QUndoCommand

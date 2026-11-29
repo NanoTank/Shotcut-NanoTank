@@ -195,8 +195,9 @@ void chapterMarkersSelfTest(MainWindow *window)
                 audio->setCurrentText(acodec);
                 require(from->findData(selection) >= 0, "source choice exists");
                 from->setCurrentIndex(from->findData(selection));
-                require(embed->isEnabled(), "supported container");
-                embed->setChecked(true);
+                const bool noMarkers = file == "no-markers.mkv";
+                require(embed->isEnabled() != noMarkers && embed->isChecked() != noMarkers,
+                        "chapter export follows active markers");
 
                 const auto target = work + '/' + file;
                 bool successful = false;

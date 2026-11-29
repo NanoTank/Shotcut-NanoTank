@@ -21,6 +21,7 @@
 #include <MltProducer.h>
 #include <QAbstractItemModel>
 #include <QColor>
+#include <QJsonObject>
 #include <QString>
 
 class TimelineDock;
@@ -43,6 +44,11 @@ public:
     int outputStart = -1;
     int outputEnd = -1;
     bool range = false;
+    bool importedChapter = false;
+    bool preciseChapterTiming = false;
+    qint64 chapterStartOffsetNs = 0;
+    qint64 chapterEndOffsetNs = 0;
+    QJsonObject chapterTags;
 };
 
 } // namespace Markers

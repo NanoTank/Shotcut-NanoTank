@@ -110,13 +110,17 @@ QString executable(const QString &name)
     return QFileInfo(bundled).isExecutable() ? bundled : QStandardPaths::findExecutable(binary);
 }
 
-QJsonObject probe(const QString &path)
+QJsonObject probe(const QString &path, bool includeChapters)
 {
     const auto program = executable("ffprobe");
     if (program.isEmpty())
         return {};
     QProcess process;
-    process.start(program, {"-v", "error", "-show_streams", "-show_format", "-of", "json", path});
+    QStringList arguments{"-v", "error", "-show_streams", "-show_format"};
+    if (includeChapters)
+        arguments << "-show_chapters";
+    arguments << "-of" << "json" << path;
+    process.start(program, arguments);
     return wait(process, 3000) ? QJsonDocument::fromJson(process.readAllStandardOutput()).object()
                                : QJsonObject{};
 }

@@ -10,6 +10,15 @@ Schlüsselschreibweise. Der VFR-Hosttest prüfte Unicode, Sonderzeichen,
 Positionsbindung, Projekt-Roundtrip und identische Stream-Copy-Pakete.
 Bericht `d901a5be73ec47ff89cb985c69cfc397`.
 
+Das Abnahme-AppImage aus `b8203a2c` liegt unter
+`out/stream-copy-export/abnahme/kapitel-korrektur/Shotcut-NanoTank-b8203a2c-x86_64.AppImage`.
+Host- und SDK-CTest bestanden je 11/11. Im Paket bestanden Kapitelimport,
+Projekt-Roundtrip und vollständiges Stream-Copy für CFR und VFR sowie die
+Regression für manuell angelegte Kapitelmarker. Die Anwendungstests liefen
+mit isolierten App-Daten und Qt-QML-Interpreter. Paketberichte
+`27d5ceec1e8f4c078ae490f285597a82`, `74c219829038417395518f09911a8b6a`,
+`ee273a55644d4cd885f1766dc42f506a` und `167fa1ea26474265b1373801c97f84c0`.
+
 ---
 
 # Abnahme-AppImage mit Kapitelimport und Encoder-Suche

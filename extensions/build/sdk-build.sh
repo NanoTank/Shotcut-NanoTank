@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs *inside* the pinned official upstream image, with only this checkout mounted.
 set -euo pipefail
 cd /work

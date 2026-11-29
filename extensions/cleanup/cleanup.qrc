@@ -1,3 +1,5 @@
+<!-- Copyright (C) 2026 NanoTank. -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <RCC><qresource prefix="/nanotank-cleanup">
 <file alias="framerepair_worker.py">framerepair_worker.py</file>
 <file alias="framerepair_vfr.py">framerepair_vfr.py</file>

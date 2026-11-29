@@ -1,4 +1,5 @@
 # Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Write an offline overview and a paginated review gallery."""
 from base64 import b64encode
 from html import escape

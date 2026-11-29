@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 cd -- "$(dirname -- "$0")/../.."
 python3 extensions/build/prepare-sdk.py "$@"

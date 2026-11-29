@@ -63,6 +63,16 @@ void streamCopySelfTest(MainWindow *window)
             marker.chapter = true;
             markers->update(0, marker);
 
+            auto stack = window->undoStack();
+            stack->push(new Timeline::AddTrackCommand(*model, false));
+            const auto temporaryTrack = MultiAudio::outputs(*model, true).last().id;
+            check(!temporaryTrack.isEmpty(), "new audio output gets its stable identity");
+            stack->undo();
+            stack->redo();
+            check(MultiAudio::outputs(*model, true).last().id == temporaryTrack,
+                  "undo and redo preserve identity of a newly added audio track");
+            stack->undo();
+
             const auto project = work + "/project.mlt";
             check(window->saveXML(project), "save test project");
             window->setWindowModified(false);

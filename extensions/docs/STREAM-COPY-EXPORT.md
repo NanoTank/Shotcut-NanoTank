@@ -99,3 +99,51 @@ python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun
 python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun --fps 30000/1001
 python3 extensions/tests/stream_copy.py /path/to/squashfs-root/AppRun --size 3840x2160
 ```
+
+### Gemessene Container-Kompatibilität
+
+Die gepinnte FFmpeg-Runtime `n9.0.2-12-gc867e13549` wurde für jede Kombination
+mit einem synthetischen Stream aus Matroska geprüft. Auf einen erfolgreichen
+Ein-Paket-Probelauf folgte jeweils ein vollständiges Remuxing mit `-c copy`.
+Weitere Profile und Darstellungsvarianten werden beim jeweiligen Export
+geprüft.
+
+| Codec | MKV | MP4 | MOV |
+| --- | --- | --- | --- |
+| H.264, HEVC | Ja | Ja | Ja |
+| AV1, VP9 | Ja | Ja | Abgelehnt |
+| AAC, AC3, E-AC3, DTS, MP3 | Ja | Ja | Ja |
+| TrueHD | Ja | Abgelehnt | Abgelehnt |
+| FLAC, Opus | Ja | Ja | Abgelehnt |
+| PCM 16/24 Bit Little Endian | Ja | Ja | Ja |
+
+Zentraler Bericht `9e41483814e44e39a1b98485235284a3`.
+
+### Ergebnisse für den Review-Build
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| CTest auf dem Host und im gepinnten SDK | Je 11 von 11 bestanden |
+| Exportoberfläche im entpackten AppImage, 25 und 30000/1001 fps | Bestanden |
+| Exportoberfläche im entpackten AppImage, 4K und 8K VFR bei 25 fps | Bestanden |
+| Vollständiger Remux | Null MLT-Renderphasen, 35 Video- und 84 Audiopakete mit übereinstimmenden Paket-Hashes im 25-fps-Fall |
+| Gemischter Export | Jeweils genau eine Renderphase für die betroffene Video- oder Audioausgabe. Übrige ausgewählte Pakete blieben unverändert. |
+| Externe FLAC-Spur | 200 ms Timeline-Versatz bei 25 fps, überprüft per PTS und Paket-Hash. |
+| Zuordnungen und JobQueue | Speichern, Wiederöffnen, Löschen, Verschieben, Undo/Redo, Konfliktmeldung, Abbruch und Bereinigung bestanden. |
+| Timeline-Kapitel | Einbettung bei reiner Kopie und gemischtem Export in MKV, MOV und MP4 sowie Export ohne Kapitel bestanden. |
+
+Zentrale AppImage-Berichte für 25 fps, NTSC, 4K und 8K
+`4b586aafd87f48aea3dbd4223825bf43`,
+`77afdffb56e9416ba2c66a79e588ab44`,
+`8e93e49ac66a452a95703c358fcf082a` und
+`9e062854387c4563b231122b7ceda71d`.
+
+Der Paket-Hashvergleich deckt die in der Anwendung getesteten H.264- und
+FLAC-Streams ab. Die übrigen Codec-Kombinationen durchliefen den separaten
+Muxertest. Weitere Zeitstempel-Sonderfälle wie negative Eingabe-PTS,
+abweichende Edit Lists und Priming für nativ kopiertes AAC wurden nicht
+systematisch vermessen.
+
+Datei `out/stream-copy-export/Shotcut-NanoTank-25b91c3e-x86_64.AppImage`.
+Quell-Commit `25b91c3e`, SHA-256
+`d20437a6fe5488a03b7fc3012b80468adc189a38ec752677b863b815c4997118`.

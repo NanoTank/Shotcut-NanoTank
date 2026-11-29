@@ -228,8 +228,11 @@ QList<Track> tracks(MultitrackModel &model, bool assignIds)
             continue;
         auto id = QString::fromUtf8(track->get(trackId));
         if (assignIds && (id.isEmpty() || seen.contains(id))) {
-            id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-            track->set(trackId, id.toUtf8().constData());
+            // AddTrackCommand and InsertTrackCommand keep the producer UUID across redo.
+            id = MLT.ensureHasUuid(*track).toString(QUuid::WithoutBraces);
+            if (seen.contains(id))
+                id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            track->set(trackId, qUtf8Printable(id));
         }
         seen.insert(id);
         QJsonObject source;

@@ -14,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path, help="AppRun or isolated application wrapper")
     parser.add_argument("--size", default="160x90")
-    parser.add_argument("--fps", choices=("25", "30000/1001"), default="25")
+    parser.add_argument("--fps", choices=("25", "30000/1001", "60000/1001"), default="25")
     parser.add_argument("--keep-for-review", action="store_true")
     args = parser.parse_args()
     workspace = Workspace("stream-copy", "packet-identity", manual=args.keep_for_review)
@@ -33,7 +33,8 @@ def main():
          "-c:a", "flac", work / "external.flac"])
     appdata = work / "appdata"
     appdata.mkdir()
-    profile = "atsc_1080p_25" if args.fps == "25" else "atsc_1080p_2997"
+    profiles = {"25": "atsc_1080p_25", "30000/1001": "atsc_1080p_2997", "60000/1001": "atsc_1080p_5994"}
+    profile = profiles[args.fps]
     (appdata / "shotcut.ini").write_text(
         f"language=en\n[player]\nprofile={profile}\noldVideoOutput=true\n"
     )

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Analyze native decoded video frames and write a review bundle."""
 import argparse
 from contextlib import nullcontext

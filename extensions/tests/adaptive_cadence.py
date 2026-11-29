@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Generate labeled sources and measure adaptive cadence and the old pair baseline."""
 import argparse
 import csv

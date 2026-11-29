@@ -1,4 +1,5 @@
 # Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Visual evidence and local cadence fitting in decoded presentation order."""
 from collections import Counter
 

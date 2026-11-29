@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+# Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Prepare a pinned Shotcut source and a project-local development overlay; no root."""
 import argparse
 import hashlib

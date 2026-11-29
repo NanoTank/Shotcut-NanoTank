@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+# Copyright (C) 2026 NanoTank.
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pinned official portable runtime + matching MLT headers, only in .local-sdk."""
 import argparse
 import hashlib

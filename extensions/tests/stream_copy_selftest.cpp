@@ -6,16 +6,21 @@
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "multiaudio.h"
+#include "qmltypes/qmlapplication.h"
 
 #include <MltChain.h>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEventLoop>
+#include <QGridLayout>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QToolButton>
+#include <QTranslator>
 #include <QTimer>
 #include <QUndoStack>
 #include <stdexcept>
@@ -73,6 +78,7 @@ void streamCopySelfTest(MainWindow *window)
                   "undo and redo preserve identity of a newly added audio track");
             stack->undo();
 
+            model->tractor()->set("shotcut:audioExportMode", 1);
             const auto project = work + "/project.mlt";
             check(window->saveXML(project), "save test project");
             window->setWindowModified(false);
@@ -86,13 +92,37 @@ void streamCopySelfTest(MainWindow *window)
             auto format = encode->findChild<QComboBox *>("formatCombo");
             auto from = encode->findChild<QComboBox *>("fromCombo");
             auto videoCopy = encode->findChild<QCheckBox *>("videoStreamCopy");
-            auto audioMode = encode->findChild<QComboBox *>("audioEncodingMode");
+            auto audioCopy = encode->findChild<QCheckBox *>("audioStreamCopy");
             auto videoCodec = encode->findChild<QComboBox *>("videoCodecCombo");
             auto audioCodec = encode->findChild<QComboBox *>("audioCodecCombo");
             auto chapters = encode->findChild<QCheckBox *>("embedChaptersCheckBox");
             auto start = encode->findChild<QPushButton *>("encodeButton");
-            check(format && from && videoCopy && audioMode && videoCodec && audioCodec && chapters && start,
+            check(format && from && videoCopy && audioCopy && videoCodec && audioCodec && chapters && start,
                   "export controls");
+            check(videoCopy->text() == audioCopy->text()
+                      && !encode->findChild<QComboBox *>("audioEncodingMode"),
+                  "matching stream-copy checkboxes replace the global dropdown");
+            QTranslator german;
+            check(german.load("shotcut_de", QmlApplication::dataDir().filePath("shotcut/translations"))
+                      && german.translate("EncodeDock", qUtf8Printable(videoCopy->text()))
+                             == QStringLiteral("Unverändert übernehmen (Stream-Copy)"),
+                  "shared German checkbox translation");
+            for (auto box : {videoCopy, audioCopy}) {
+                const auto grid = qobject_cast<QGridLayout *>(box->parentWidget()->layout());
+                check(grid && grid->itemAtPosition(0, 0)->widget() == box, "checkbox at the top");
+            }
+            check(audioCopy->isChecked(), "legacy global copy project loads as checked");
+            Mlt::Properties legacyPreset;
+            legacyPreset.set("meta.preset.audio_mode", 1);
+            encode->loadPresetFromProperties(legacyPreset);
+            check(audioCopy->isChecked(), "legacy global copy preset loads as checked");
+            legacyPreset.set("meta.preset.audio_mode", 2);
+            encode->loadPresetFromProperties(legacyPreset);
+            check(!audioCopy->isChecked() && MultiAudio::outputs(*model, true).size() == 3,
+                  "legacy individual preset leaves global copy unchecked");
+            legacyPreset.set("meta.preset.audio_mode", 0);
+            encode->loadPresetFromProperties(legacyPreset);
+            check(!audioCopy->isChecked(), "legacy regular preset leaves global copy unchecked");
             format->setCurrentText("matroska");
             from->setCurrentIndex(from->findData("timeline"));
             videoCodec->setCurrentText("libx264");
@@ -145,21 +175,32 @@ void streamCopySelfTest(MainWindow *window)
                       name + ' ' + rejection);
                 check(QFile::exists(target) == (!reject && !cancel), name + " result publication");
             };
+            run("regular.mkv");
             videoCopy->setChecked(true);
-            audioMode->setCurrentIndex(1);
+            audioCopy->setChecked(true);
+            auto width = encode->findChild<QSpinBox *>("widthSpinner");
+            auto audioChannels = encode->findChild<QComboBox *>("audioChannelsCombo");
+            const auto originalWidth = width->value();
+            check(!width->isEnabled() && !videoCodec->isEnabled() && !audioCodec->isEnabled()
+                      && !audioChannels->isEnabled(), "both global encoding panels are disabled");
             run("remux.mkv");
             run("cancelled.mkv", false, true);
             videoCopy->setChecked(false);
+            check(width->isEnabled() && width->value() == originalWidth
+                      && videoCodec->isEnabled() && videoCodec->currentText() == "libx264",
+                  "video options are restored");
             run("video-encoded.mkv");
 
             videoCopy->setChecked(true);
-            audioMode->setCurrentIndex(0);
+            audioCopy->setChecked(false);
+            check(audioCodec->isEnabled() && audioCodec->currentText() == "aac"
+                      && audioChannels->isEnabled(), "global audio options are restored");
             format->setCurrentText("mov");
             run("audio-encoded.mov");
             format->setCurrentText("mp4");
             run("audio-encoded.mp4");
             format->setCurrentText("matroska");
-            audioMode->setCurrentIndex(1);
+            audioCopy->setChecked(true);
 
             auto outputs = MultiAudio::outputs(*model, true);
             check(outputs.size() == 3, "one audio output per source track");
@@ -174,10 +215,9 @@ void streamCopySelfTest(MainWindow *window)
                 if (outputs[index].tracks.contains(id)) {
                     filteredOutput = index;
                     outputs[index].codec = "aac";
-                    outputs[index].name = "Audio commentary";
-                    outputs[index].editedName = true;
-                    outputs[index].language = "eng";
-                    outputs[index].disposition = "comment";
+                    outputs[index].bitrate = "128k";
+                    outputs[index].channels = 2;
+                    outputs[index].layout = "stereo";
                 }
             }
             check(filteredOutput == 1, "filter follows timeline output order");
@@ -187,13 +227,55 @@ void streamCopySelfTest(MainWindow *window)
             filtered->attach(gain);
 
             videoCopy->setChecked(true);
+            const auto audioRow = [&] {
+                return encode->findChild<QWidget *>(QStringLiteral("audioOutputRow%1").arg(filteredOutput));
+            };
+            const auto settleEditor = [&] {
+                QTimer::singleShot(20, &settle, &QEventLoop::quit);
+                settle.exec();
+            };
+            settleEditor();
+            auto rowWidget = audioRow();
+            rowWidget->findChild<QToolButton *>("audioOutputHeader")->setChecked(true);
+            auto rowCodec = rowWidget->findChild<QComboBox *>("audioOutputCodec");
+            auto rowBitrate = rowWidget->findChild<QLineEdit *>("audioOutputBitrate");
+            auto rowChannels = rowWidget->findChild<QSpinBox *>("audioOutputChannels");
+            auto rowLayout = rowWidget->findChild<QLineEdit *>("audioOutputLayout");
+            auto include = rowWidget->findChild<QCheckBox *>("audioOutputEnabled");
+            auto defaultTrack = rowWidget->findChild<QCheckBox *>("audioOutputDefault");
+            check(!rowCodec->isEnabled() && rowCodec->currentData() == "copy"
+                      && !rowBitrate->isEnabled() && !rowChannels->isEnabled()
+                      && !rowLayout->isEnabled() && include->isEnabled() && defaultTrack->isEnabled(),
+                  "global copy forces copy and leaves selection and metadata enabled");
+            const auto setMetadata = [&](const char *objectName, const QString &value) {
+                auto field = rowWidget->findChild<QLineEdit *>(objectName);
+                check(field && field->isEnabled(), objectName);
+                field->setText(value);
+                QMetaObject::invokeMethod(field, "editingFinished");
+                settleEditor();
+            };
+            setMetadata("audioOutputName", "Audio commentary");
+            setMetadata("audioOutputLanguage", "eng");
+            setMetadata("audioOutputDisposition", "comment");
+            defaultTrack->click();
+            settleEditor();
             run("rejected.mkv", true);
-            audioMode->setCurrentIndex(2);
+            include->click();
+            settleEditor();
+            run("excluded.mkv");
+            include->click();
+            settleEditor();
+            audioCopy->setChecked(false);
+            check(rowCodec->isEnabled() && rowCodec->currentData() == "aac"
+                      && rowBitrate->isEnabled() && rowBitrate->text() == "128k"
+                      && rowChannels->isEnabled() && rowChannels->value() == 2
+                      && rowLayout->isEnabled() && rowLayout->text() == "stereo",
+                  "individual encoding settings are restored after global copy");
             const auto title = encode->findChild<QLineEdit *>("metaTitleLineEdit");
             title->setText("Overridden title");
             run("mixed.mkv");
             title->clear();
-            QMetaObject::invokeMethod(audioMode, "activated", Q_ARG(int, 2));
+            QMetaObject::invokeMethod(audioCopy, "clicked", Q_ARG(bool, false));
             check(window->saveXML(project), "save individual audio options");
             window->setWindowModified(false);
             check(window->open(project, nullptr, false, true), "reopen individual audio options");
@@ -203,7 +285,7 @@ void streamCopySelfTest(MainWindow *window)
             check(reloaded.size() == 3 && reloaded[filteredOutput].codec == "aac"
                       && reloaded[filteredOutput].tracks.contains(id)
                       && reloaded[filteredOutput].name == "Audio commentary"
-                      && videoCopy->isChecked() && audioMode->currentIndex() == 2,
+                      && videoCopy->isChecked() && !audioCopy->isChecked(),
                   "individual settings, metadata and source identity survive reopening");
 
             const auto remove = new Timeline::RemoveTrackCommand(*model, row);

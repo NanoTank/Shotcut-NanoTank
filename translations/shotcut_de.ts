@@ -3030,28 +3030,12 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
         <translation>Export: Bilder/Sekunde</translation>
     </message>
     <message>
-        <source>Copy video stream without encoding</source>
-        <translation>Videostream unverändert übernehmen (Stream-Copy)</translation>
-    </message>
-    <message>
         <source>Copy original metadata</source>
         <translation>Original-Metadaten übernehmen</translation>
     </message>
     <message>
         <source>Applies to stream-copy and individual audio exports.</source>
         <translation>Gilt für Stream-Copy und individuelle Audio-Ausgaben.</translation>
-    </message>
-    <message>
-        <source>Encode all audio tracks</source>
-        <translation>Alle Audiospuren encodieren</translation>
-    </message>
-    <message>
-        <source>Copy all audio streams</source>
-        <translation>Alle Audiospuren unverändert übernehmen</translation>
-    </message>
-    <message>
-        <source>Individual audio track settings</source>
-        <translation>Individuelle Einstellungen pro Audiospur</translation>
     </message>
     <message>
         <source>Select the entire timeline or a local source clip.</source>
@@ -3106,10 +3090,6 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
         <translation>Stream-Copy erfordert eine lokale Quelle mit wählbarer Wiedergabeposition.</translation>
     </message>
     <message>
-        <source>Video resolution, frame rate and color settings apply only to encoding.</source>
-        <translation>Videoauflösung, Bildrate und Farbeinstellungen gelten nur beim Encodieren.</translation>
-    </message>
-    <message>
         <source>Uses the source codec and original frame timestamps.</source>
         <translation>Verwendet den Quellcodec und die ursprünglichen Bildzeitstempel.</translation>
     </message>
@@ -3120,6 +3100,10 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
     <message>
         <source>Invalid audio encoder for %1.</source>
         <translation>Ungültiger Audioencoder für %1.</translation>
+    </message>
+    <message>
+        <source>Copy without encoding (Stream Copy)</source>
+        <translation>Unverändert übernehmen (Stream-Copy)</translation>
     </message>
 </context>
 <context>

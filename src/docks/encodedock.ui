@@ -318,7 +318,14 @@
               <property name="bottomMargin">
                <number>0</number>
               </property>
-              <item row="1" column="0">
+              <item row="0" column="0" colspan="2">
+               <widget class="QCheckBox" name="videoStreamCopy">
+                <property name="text">
+                 <string>Copy without encoding (Stream Copy)</string>
+                </property>
+               </widget>
+              </item>
+              <item row="2" column="0">
                <widget class="QWidget" name="widget" native="true">
                 <layout class="QGridLayout" name="gridLayout_2">
                  <property name="verticalSpacing">
@@ -1542,6 +1549,13 @@ in temporal compression</string>
               <property name="verticalSpacing">
                <number>3</number>
               </property>
+              <item row="0" column="0" colspan="2">
+               <widget class="QCheckBox" name="audioStreamCopy">
+                <property name="text">
+                 <string>Copy without encoding (Stream Copy)</string>
+                </property>
+               </widget>
+              </item>
               <item row="1" column="0">
                <widget class="QLabel" name="channelsLabel">
                 <property name="text">
@@ -2274,6 +2288,7 @@ in temporal compression</string>
   <tabstop>hwencodeButton</tabstop>
   <tabstop>formatCombo</tabstop>
   <tabstop>tabWidget</tabstop>
+  <tabstop>videoStreamCopy</tabstop>
   <tabstop>widthSpinner</tabstop>
   <tabstop>heightSpinner</tabstop>
   <tabstop>resolutionComboBox</tabstop>
@@ -2309,6 +2324,7 @@ in temporal compression</string>
   <tabstop>videoCodecThreadsSpinner</tabstop>
   <tabstop>dualPassCheckbox</tabstop>
   <tabstop>disableVideoCheckbox</tabstop>
+  <tabstop>audioStreamCopy</tabstop>
   <tabstop>audioChannelsCombo</tabstop>
   <tabstop>sampleRateCombo</tabstop>
   <tabstop>audioCodecCombo</tabstop>

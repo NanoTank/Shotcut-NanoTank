@@ -166,11 +166,14 @@ private:
         AudioChannels6,
     };
     bool extendedMux() const;
+    int audioExportMode() const;
+    bool separateAudioOutputs() const;
+    void loadAudioCopySettings(int previousMode, bool copy);
+    void updateSharedCopyControls();
     void updateCopyControls();
     void saveCopySettings();
-    QCheckBox *m_copyVideo;
     QCheckBox *m_originalMetadata;
-    QComboBox *m_audioMode;
+    bool m_separateAudio = false;
     QLabel *m_sourceVideoInfo;
     MultiAudio::Editor *m_audioOutputs = nullptr;
     Ui::EncodeDock *ui;

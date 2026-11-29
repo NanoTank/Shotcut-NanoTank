@@ -9,7 +9,8 @@ Die Abnahme-AppImage aus `4aedb21a` liegt unter
 `out/stream-copy-export/abnahme/Shotcut-NanoTank-4aedb21a-x86_64.AppImage`.
 Host- und SDK-CTest bestanden je 11/11. Die Paketprüfung bestätigte
 Stream-Copy per Paket-Hash und PTS bei 25, 30000/1001 und 60000/1001 fps
-sowie mit 4K und 8K. Manuelle Abnahme steht aus. Bedienung, Architektur,
+sowie mit 4K und 8K. NanoTank hat diesen Stand technisch abgenommen und
+eine einheitliche Checkbox für Video und Audio angefordert. Bedienung, Architektur,
 Einschränkungen und Prüfnachweise stehen in
 [Stream-Copy-Export](extensions/docs/STREAM-COPY-EXPORT.md).
 

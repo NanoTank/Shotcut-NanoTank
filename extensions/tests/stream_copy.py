@@ -60,10 +60,14 @@ def main():
     external = probe(work / "external.flac")
     original = [packets(source, i) for i in range(3)] + [packets(external, 0)]
     assert len({b[1] - a[1] for a, b in zip(original[0], original[0][1:])}) > 2
+    regular = probe(work / "regular.mkv")
+    assert [stream["codec_name"] for stream in regular["streams"]] == ["h264", "aac"]
+    assert "Multiplexing selected streams" not in (work / "regular.mkv.log").read_text()
     report = {}
     cases = [("remux.mkv", {i: i for i in range(4)}, 0, 4),
              ("video-encoded.mkv", {1: 1, 2: 2, 3: 3}, 1, 4),
              ("mixed.mkv", {0: 0, 1: 1, 3: 3}, 1, 4),
+             ("excluded.mkv", {0: 0, 1: 1, 2: 3}, 0, 3),
              ("audio-encoded.mov", {0: 0}, 1, 2),
              ("audio-encoded.mp4", {0: 0}, 1, 2),
              ("reordered.mkv", {0: 0, 1: 3, 2: 1}, 0, 3)]
@@ -88,6 +92,7 @@ def main():
         if file == "mixed.mkv":
             assert data["format"]["tags"]["title"] == "Overridden title"
             assert streams[2]["codec_name"] == "aac" and streams[2]["disposition"]["comment"]
+            assert streams[2]["disposition"]["default"] and streams[2]["channels"] == 2
             assert streams[2]["tags"]["title"] == "Audio commentary"
             assert streams[2]["tags"]["language"] == "eng"
         report[file] = {"copied_packet_counts": {i: len(original[source_index]) for i, source_index in copied.items()},

@@ -4,15 +4,14 @@ Copyright (C) 2026 NanoTank.
 
 ## Bedienung
 
-1. Im erweiterten Export unter **Video** die Option **Videostream unverändert
-   übernehmen (Stream-Copy)** setzen. **Video deaktivieren** schließt den Stream
+1. Im erweiterten Export unter **Video** die Option **Unverändert übernehmen (Stream-Copy)** setzen. **Video deaktivieren** schließt den Stream
    vollständig aus.
-2. Unter **Audio** normales Encoding, Stream-Copy für alle Ausgänge oder
-   individuelle Einstellungen wählen. Im individuellen Modus zeigt jeder
-   Abschnitt die zugeordnete Timeline-Spur und bietet Codec, Bitrate,
-   Kanalanzahl und Kanalanordnung. **Diese Audiospur exportieren** steuert die
-   Auswahl pro Ausgang. **Audio deaktivieren** schließt sämtliche Audioausgänge
-   aus.
+2. Unter **Audio** erzwingt **Unverändert übernehmen (Stream-Copy)** die
+   Kopie für die ausgewählten Ausgänge. Der effektive Codec erscheint
+   ausgegraut. Nach dem Ausschalten gelten wieder die gespeicherten
+   Einstellungen jedes Ausgangs, einschließlich individuell gewählter
+   Stream-Copy. **Diese Audiospur exportieren** steuert die Auswahl pro
+   Ausgang. **Audio deaktivieren** schließt sämtliche Audioausgänge aus.
 3. Namen, ISO-639-2-Sprachen und Kennzeichnungen lassen sich im jeweiligen
    Audioabschnitt bearbeiten. Die Kennzeichnungen verwenden die
    FFmpeg-Schreibweise, beispielsweise `forced+hearing_impaired+comment`.
@@ -31,9 +30,11 @@ Copyright (C) 2026 NanoTank.
 Separate Audioausgänge folgen der Timeline-Reihenfolge. Ausgänge mit
 expliziten Mischzuordnungen bleiben erhalten. Im Stream-Copy- und
 individuellen Modus erhält jede übrige Audioquelle einen eigenen Ausgang.
-Die globalen Modi und individuellen Optionen werden im Projekt gespeichert.
-Benutzerdefinierte Export-Presets speichern die globalen Modi. Bestehende
-Projekte und Presets öffnen standardmäßig im bisherigen Encoding-Modus.
+Projekte speichern die Checkbox und die individuellen Optionen. Presets
+speichern die globale Auswahl. Der frühere globale Kopiermodus lädt die
+Checkbox aktiviert. Der frühere individuelle Modus behält seine separaten
+Ausgänge mit ausgeschalteter Checkbox. Projekte ohne Stream-Copy-Auswahl
+und individuelle Vorgaben verwenden ihren bisherigen Encoding-Pfad.
 
 ## Implementierung
 

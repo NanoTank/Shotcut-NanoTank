@@ -24,6 +24,7 @@
 class QDomDocument;
 
 #include <QThread>
+#include <QMap>
 #include <QTemporaryDir>
 #include <memory>
 
@@ -39,9 +40,24 @@ public:
     ~EncodeJob() override;
 
     static QString chapterContainer(const QString &format, const QString &target);
+    struct Source {
+        QString path;
+        int index = -1;
+        qint64 offsetUs = 0;
+        QString disposition;
+        qint64 size = 0;
+        qint64 modifiedMs = 0;
+    };
+    struct MuxOptions {
+        Source video;
+        QList<Source> audio;
+        QString metadataSource;
+        bool originalMetadata = true;
+        QMap<QString, QString> metadata;
+    };
     bool setAudioOutputs(const QDomDocument &document, const QDomDocument &videoDocument,
                          const QString &container,
-                         const MultiAudio::Outputs &outputs, bool video, qint64 durationUs);
+                         const MultiAudio::Outputs &outputs, bool video, qint64 durationUs, const MuxOptions *options = nullptr);
     void setChapters(QString container, QByteArray metadata);
     void start() override;
 
@@ -63,6 +79,10 @@ private:
         QString audioCodec;
         QStringList media;
         QStringList xml;
+        QStringList renderLabels;
+        QList<Source> inputs;
+        MuxOptions options;
+        bool extended = false;
         MultiAudio::Outputs outputs;
         qint64 durationUs = 0;
         int phase = 0;

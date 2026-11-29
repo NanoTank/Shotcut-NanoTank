@@ -31,7 +31,7 @@ target_sources(shotcut PRIVATE rife/rifedialog.cpp rife/rifedialog.h rife/rife.q
 option(SHOTCUT_EXTENSIONS_TESTS "Build and run native extension integration tests" OFF)
 if(SHOTCUT_EXTENSIONS_TESTS)
     target_sources(shotcut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_selftest.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cleanup_media_selftest.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/framerepair_gui_selftest.cpp" tests/forward_speed_selftest.cpp tests/camera_flash_selftest.cpp tests/chapter_markers_selftest.cpp tests/multi_audio_selftest.cpp tests/multi_audio_import_selftest.cpp tests/multi_audio_playback_selftest.cpp)
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/framerepair_gui_selftest.cpp" tests/forward_speed_selftest.cpp tests/camera_flash_selftest.cpp tests/chapter_markers_selftest.cpp tests/multi_audio_selftest.cpp tests/stream_copy_selftest.cpp tests/multi_audio_import_selftest.cpp tests/multi_audio_playback_selftest.cpp)
     target_compile_definitions(shotcut PRIVATE NANOTANK_INTEGRATION_SELFTEST)
     target_sources(shotcut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/rife_selftest.cpp")
     target_compile_definitions(shotcut PRIVATE RIFE_ENABLE_SELFTEST)

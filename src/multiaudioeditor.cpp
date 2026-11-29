@@ -6,6 +6,8 @@
 
 #include <QCheckBox>
 #include <QCoreApplication>
+#include <QComboBox>
+#include <QSpinBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -69,6 +71,36 @@ public:
         form->addRow(text("Language (ISO 639-2)"), m_language);
         m_default = new QCheckBox(text("Default audio track"), body);
         form->addRow(m_default);
+        m_export = new QCheckBox(text("Export this audio track"), body);
+        form->addRow(m_export);
+        m_codec = new QComboBox(body);
+        m_codec->setEditable(true);
+        m_codec->addItem(text("Use export codec"), QString());
+        m_codec->addItem(text("Stream copy"), "copy");
+        for (const auto codec : {"aac", "ac3", "eac3", "flac", "libopus", "libmp3lame", "pcm_s24le"})
+            m_codec->addItem(codec, codec);
+        form->addRow(text("Codec"), m_codec);
+        m_bitrate = new QLineEdit(body);
+        m_bitrate->setPlaceholderText("192k");
+        form->addRow(text("Bitrate"), m_bitrate);
+        m_channels = new QSpinBox(body);
+        m_channels->setRange(0, 32);
+        m_channels->setSpecialValueText(text("Use export channels"));
+        form->addRow(text("Channels"), m_channels);
+        m_channelLayout = new QLineEdit(body);
+        m_channelLayout->setPlaceholderText("stereo, 5.1");
+        form->addRow(text("Channel layout"), m_channelLayout);
+        m_disposition = new QLineEdit(body);
+        m_disposition->setPlaceholderText("forced+hearing_impaired+comment");
+        form->addRow(text("Stream flags (FFmpeg dispositions)"), m_disposition);
+        m_form = form;
+        connect(m_export, &QCheckBox::clicked, this, [this] { editEncoding(); });
+        connect(m_codec, &QComboBox::activated, this, [this] { editEncoding(); });
+        connect(m_codec->lineEdit(), &QLineEdit::editingFinished, this, [this] { editEncoding(); });
+        connect(m_bitrate, &QLineEdit::editingFinished, this, [this] { editEncoding(); });
+        connect(m_channels, &QSpinBox::editingFinished, this, [this] { editEncoding(); });
+        connect(m_channelLayout, &QLineEdit::editingFinished, this, [this] { editEncoding(); });
+        connect(m_disposition, &QLineEdit::editingFinished, this, [this] { editEncoding(); });
         m_shutter = new QCheckBox(text("Include camera flash shutter sounds"), body);
         form->addRow(m_shutter);
         auto selection = new QWidget(body);
@@ -95,17 +127,22 @@ public:
         });
         connect(m_name, &QLineEdit::editingFinished, this, [this] { editText(); });
         connect(m_language, &QLineEdit::editingFinished, this, [this] { editText(); });
-        connect(m_default, &QCheckBox::clicked, this, [this] {
-            auto list = outputs(m_model);
+        connect(m_default, &QCheckBox::clicked, this, [this](bool selected) {
+            auto list = outputs(m_model, m_mode != 0);
             if (valid(list)) {
-                for (auto &output : list)
-                    output.isDefault = false;
-                list[m_index].isDefault = true;
+                if (selected) {
+                    for (auto &output : list) {
+                        output.isDefault = false;
+                        output.editedDefault = true;
+                    }
+                }
+                list[m_index].isDefault = selected;
+                list[m_index].editedDefault = true;
                 setOutputs(m_model, list);
             }
         });
         connect(m_shutter, &QCheckBox::clicked, this, [this](bool checked) {
-            auto list = outputs(m_model);
+            auto list = outputs(m_model, m_mode != 0);
             if (valid(list)) {
                 list[m_index].shutter = checked;
                 setOutputs(m_model, list);
@@ -114,13 +151,14 @@ public:
         connect(all, &QPushButton::clicked, this, [this] { selectTracks(-1, true); });
         connect(none, &QPushButton::clicked, this, [this] { selectTracks(-1, false); });
         connect(m_remove, &QPushButton::clicked, this, [this] {
-            if (valid(outputs(m_model)))
+            if (valid(outputs(m_model, m_mode != 0)))
                 remove(m_model, m_index);
         });
     }
 
-    void updateRow(int index, const Output &output, const QList<Track> &tracks, bool removable)
+    void updateRow(int index, const Output &output, const QList<Track> &tracks, bool removable, int mode)
     {
+        m_mode = mode;
         m_index = index;
         id = output.id;
         setObjectName(QStringLiteral("audioOutputRow%1").arg(index));
@@ -132,8 +170,29 @@ public:
             m_name->setText(output.name);
         if (!m_language->isModified() || !m_language->hasFocus())
             m_language->setText(output.language);
+        m_export->setChecked(output.exportEnabled);
+        const auto codecIndex = m_codec->findData(output.codec);
+        if (codecIndex >= 0)
+            m_codec->setCurrentIndex(codecIndex);
+        else
+            m_codec->setEditText(output.codec);
+        m_bitrate->setText(output.bitrate);
+        m_channels->setValue(output.channels);
+        m_channelLayout->setText(output.layout);
+        m_disposition->setText(output.disposition);
+        for (QWidget *field : {static_cast<QWidget *>(m_export), static_cast<QWidget *>(m_disposition)})
+            m_form->setRowVisible(field, mode != 0);
+        for (QWidget *field : {static_cast<QWidget *>(m_codec), static_cast<QWidget *>(m_bitrate),
+                              static_cast<QWidget *>(m_channels), static_cast<QWidget *>(m_channelLayout)})
+            m_form->setRowVisible(field, mode == 2);
+        const bool encode = output.codec != "copy" && output.exportEnabled;
+        const bool lossless = output.codec.startsWith("pcm_") || output.codec == "flac"
+                              || output.codec == "alac" || output.codec == "truehd";
+        m_bitrate->setEnabled(encode && !lossless);
+        m_channels->setEnabled(encode);
+        m_channelLayout->setEnabled(encode);
         m_default->setChecked(output.isDefault);
-        m_default->setEnabled(!output.isDefault);
+        m_default->setEnabled(mode || !output.isDefault);
         m_shutter->setChecked(output.shutter);
         m_remove->setEnabled(removable);
         while (m_checks.size() > tracks.size())
@@ -160,6 +219,20 @@ public:
         else
             m_summary->setText(selected.isEmpty() ? text("No timeline tracks assigned") : summarize(selected));
         m_summary->setToolTip(selected.join(QStringLiteral(", ")));
+        if (mode && output.tracks.size() == 1) {
+            for (const auto &track : tracks) {
+                if (!output.tracks.contains(track.id) || track.source.isEmpty())
+                    continue;
+                const auto codec = track.source.value("codec_name").toString();
+                const auto layout = track.source.value("channel_layout").toString();
+                const auto rate = track.source.value("sample_rate").toString();
+                auto description = QStringList{codec, layout, rate.isEmpty() ? rate : rate + " Hz"};
+                description.removeAll(QString());
+                if (!description.isEmpty())
+                    m_summary->setText(m_summary->text() + QStringLiteral(" · ") + description.join(" · "));
+                break;
+            }
+        }
     }
 
     QString id;
@@ -172,16 +245,48 @@ private:
                && (id.isEmpty() || list[m_index].id == id);
     }
 
-    void editText()
+    void editEncoding()
     {
-        auto list = outputs(m_model);
+        if (!m_mode)
+            return;
+        auto list = outputs(m_model, true);
         if (!valid(list))
             return;
         auto &output = list[m_index];
-        output.name = m_name->text().trimmed();
+        output.exportEnabled = m_export->isChecked();
+        if (m_mode == 2) {
+            const auto index = m_codec->findText(m_codec->currentText());
+            output.codec = index < 0 ? m_codec->currentText().trimmed()
+                                     : m_codec->itemData(index).toString();
+            output.bitrate = m_bitrate->text().trimmed();
+            output.channels = m_channels->value();
+            output.layout = m_channelLayout->text().trimmed();
+        }
+        const auto disposition = m_disposition->text().trimmed();
+        output.editedDisposition |= output.disposition != disposition;
+        output.disposition = disposition;
+        if (output.codec == "copy") {
+            m_bitrate->setEnabled(false);
+            m_channels->setEnabled(false);
+            m_channelLayout->setEnabled(false);
+        }
+        setOutputs(m_model, list);
+    }
+
+    void editText()
+    {
+        auto list = outputs(m_model, m_mode != 0);
+        if (!valid(list))
+            return;
+        auto &output = list[m_index];
+        const auto name = m_name->text().trimmed();
+        output.editedName |= output.name != name;
+        output.name = name;
         const auto language = m_language->text();
-        if (language.isEmpty() || language.size() == 3)
+        if (language.isEmpty() || language.size() == 3) {
+            output.editedLanguage |= output.language != language;
             output.language = language;
+        }
         m_name->setModified(false);
         m_language->setText(output.language);
         setOutputs(m_model, list);
@@ -189,7 +294,7 @@ private:
 
     void selectTracks(int index, bool checked)
     {
-        auto list = outputs(m_model);
+        auto list = outputs(m_model, m_mode != 0);
         if (!valid(list))
             return;
         auto &output = list[m_index];
@@ -216,6 +321,14 @@ private:
 
     MultitrackModel &m_model;
     int m_index = -1;
+    int m_mode = 0;
+    QFormLayout *m_form;
+    QCheckBox *m_export;
+    QComboBox *m_codec;
+    QLineEdit *m_bitrate;
+    QSpinBox *m_channels;
+    QLineEdit *m_channelLayout;
+    QLineEdit *m_disposition;
     QLabel *m_summary;
     QLineEdit *m_name;
     QLineEdit *m_language;
@@ -250,7 +363,7 @@ Editor::Editor(MultitrackModel &model, QWidget *parent)
             delete m_rows.takeLast();
     });
     connect(m_add, &QPushButton::clicked, this, [this] {
-        auto list = outputs(m_model);
+        auto list = outputs(m_model, m_mode != 0);
         Output output;
         output.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         list.append(output);
@@ -268,13 +381,14 @@ Editor::Editor(MultitrackModel &model, QWidget *parent)
 
 void Editor::updateTracks()
 {
-    const auto list = outputs(m_model);
-    const auto sources = tracks(m_model);
+    const auto list = outputs(m_model, m_mode != 0);
+    const auto sources = tracks(m_model, m_mode != 0);
     auto previous = m_rows;
     m_rows.clear();
     QStringList empty;
     QSet<QString> used;
     const bool standard = isStandard(list);
+    m_add->setVisible(m_mode == 0);
     for (int i = 0; i < list.size(); ++i) {
         const auto &output = list[i];
         auto match = std::find_if(previous.begin(), previous.end(), [&](Row *row) {
@@ -290,7 +404,7 @@ void Editor::updateTracks()
         m_rows.append(row);
         if (m_rowsLayout->indexOf(row) != i)
             m_rowsLayout->insertWidget(i, row);
-        row->updateRow(i, output, sources, list.size() > 1);
+        row->updateRow(i, output, sources, list.size() > 1 && !m_mode, m_mode);
         used.unite(output.tracks);
         if (!standard && !hasSources(output, sources))
             empty.append(label(output, i));

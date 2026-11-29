@@ -48,11 +48,16 @@ extern void frameRepairSelfTest(MainWindow *window);
 extern void forwardSpeedSelfTest(MainWindow *window);
 extern void chapterMarkersSelfTest(MainWindow *window);
 extern void multiAudioSelfTest(MainWindow *window);
+extern void streamCopySelfTest(MainWindow *window);
 extern void multiAudioImportSelfTest(MainWindow *window);
 extern void multiAudioPlaybackSelfTest(MainWindow *window);
 extern void cameraFlashSelfTest(MainWindow *window);
 void integrationSelfTest(MainWindow *window)
 {
+    if (qEnvironmentVariableIsSet("NANOTANK_STREAM_COPY_SELFTEST")) {
+        streamCopySelfTest(window);
+        return;
+    }
     if (qEnvironmentVariableIsSet("NANOTANK_MULTI_AUDIO_PLAYBACK_SELFTEST")) {
         multiAudioPlaybackSelfTest(window);
         return;

@@ -49,6 +49,10 @@ protected:
     bool filterAcceptsRow(int source_row, const QModelIndex &source_parent) const;
 };
 
+class QCheckBox;
+class QComboBox;
+class QLabel;
+
 class EncodeDock : public QDockWidget
 {
     Q_OBJECT
@@ -161,6 +165,13 @@ private:
         AudioChannels4,
         AudioChannels6,
     };
+    bool extendedMux() const;
+    void updateCopyControls();
+    void saveCopySettings();
+    QCheckBox *m_copyVideo;
+    QCheckBox *m_originalMetadata;
+    QComboBox *m_audioMode;
+    QLabel *m_sourceVideoInfo;
     MultiAudio::Editor *m_audioOutputs = nullptr;
     Ui::EncodeDock *ui;
     Mlt::Properties *m_presets;

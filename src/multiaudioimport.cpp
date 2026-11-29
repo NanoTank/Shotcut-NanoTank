@@ -1,5 +1,6 @@
 /* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
 #include "multiaudioimport.h"
+#include "streamcopy.h"
 
 #include "commands/timelinecommands.h"
 #include "docks/timelinedock.h"
@@ -22,9 +23,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
-#include <QProcess>
 #include <QScrollArea>
-#include <QStandardPaths>
 #include <QUndoStack>
 #include <QUuid>
 #include <MltChain.h>
@@ -53,6 +52,8 @@ struct Stream
     bool isDefault;
     double start;
     double end;
+    QJsonObject metadata;
+    QString title;
 };
 
 double seconds(const QJsonValue &value, double fallback)
@@ -62,46 +63,12 @@ double seconds(const QJsonValue &value, double fallback)
     return valid && std::isfinite(number) ? number : fallback;
 }
 
-QString tag(const QJsonObject &stream, const QString &name)
-{
-    const auto tags = stream.value("tags").toObject();
-    for (auto it = tags.begin(); it != tags.end(); ++it) {
-        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
-            return it.value().toString();
-    }
-    return {};
-}
-
 QString languageCode(const QString &tag)
 {
     const auto code = tag.toLower();
     const auto language = QLocale::codeToLanguage(code);
     const auto normalized = QLocale::languageToCode(language, QLocale::ISO639Part2T);
     return normalized.isEmpty() && code.size() == 3 ? code : normalized;
-}
-
-QJsonArray readStreams(const QString &path)
-{
-    QString program = QDir(QCoreApplication::applicationDirPath()).filePath("ffprobe");
-#ifdef Q_OS_WIN
-    program += ".exe";
-#endif
-    if (!QFileInfo(program).isExecutable())
-        program = QStandardPaths::findExecutable("ffprobe");
-    if (program.isEmpty())
-        return {};
-    QProcess probe;
-    probe.start(program, {"-v", "error", "-show_streams", "-of", "json", path});
-    if (!probe.waitForFinished(2000)) {
-        if (probe.state() != QProcess::NotRunning) {
-            probe.kill();
-            probe.waitForFinished();
-        }
-        return {};
-    }
-    if (probe.exitStatus() != QProcess::NormalExit || probe.exitCode())
-        return {};
-    return QJsonDocument::fromJson(probe.readAllStandardOutput()).object().value("streams").toArray();
 }
 
 QList<Stream> audioStreams(const QJsonArray &streams, int videoIndex)
@@ -119,10 +86,10 @@ QList<Stream> audioStreams(const QJsonArray &streams, int videoIndex)
         if (stream.value("codec_type") != "audio")
             continue;
         const auto disposition = stream.value("disposition").toObject();
-        const auto language = languageCode(tag(stream, "language"));
+        const auto language = languageCode(StreamCopy::tag(stream, "language"));
         const double start = seconds(stream.value("start_time"), origin);
         double end = start + seconds(stream.value("duration"), INFINITY);
-        const auto durationTag = tag(stream, "DURATION").split(':');
+        const auto durationTag = StreamCopy::tag(stream, "DURATION").split(':');
         if (!std::isfinite(end) && durationTag.size() == 3) {
             end = durationTag[0].toDouble() * 3600 + durationTag[1].toDouble() * 60
                   + durationTag[2].toDouble();
@@ -130,16 +97,17 @@ QList<Stream> audioStreams(const QJsonArray &streams, int videoIndex)
                 end = INFINITY;
         }
 
-        auto name = tag(stream, "title");
+        auto name = StreamCopy::tag(stream, "title");
         if (name.isEmpty())
-            name = tag(stream, "handler_name");
+            name = StreamCopy::tag(stream, "handler_name");
+        const auto title = name == "SoundHandler" ? QString() : name;
         if (name.isEmpty() || name == "SoundHandler")
             name = language.isEmpty() || language == "und"
                        ? tr("Audio stream %1").arg(result.size() + 1)
                        : QLocale::languageToString(QLocale::codeToLanguage(language));
         result.append({stream.value("index").toInt(), int(result.size()), name, language,
                        stream.value("codec_name").toString(), stream.value("channels").toInt(),
-                       disposition.value("default").toInt() != 0, start - origin, end - origin});
+                       disposition.value("default").toInt() != 0, start - origin, end - origin, stream, title});
     }
     return result;
 }
@@ -220,7 +188,7 @@ Result importClip(TimelineDock &dock, Mlt::Producer &source, QString &xml, int p
     if (!isCandidate(source, path))
         return Result::Continue;
 
-    const auto streams = audioStreams(readStreams(path), source.get_int("video_index"));
+    const auto streams = audioStreams(StreamCopy::probe(path).value("streams").toArray(), source.get_int("video_index"));
     if (streams.size() < 2)
         return Result::Continue;
     auto &model = *dock.model();
@@ -342,6 +310,8 @@ Result importClip(TimelineDock &dock, Mlt::Producer &source, QString &xml, int p
         audio.set(importedProperty, 1);
         audio.set(kShotcutCaptionProperty, qUtf8Printable(stream.name));
         audio.set(streamLanguage, qUtf8Printable(stream.language));
+        audio.set("shotcut:sourceVideoIndex", source.get_int("video_index"));
+        audio.set("shotcut:sourceStream", QJsonDocument(stream.metadata).toJson(QJsonDocument::Compact).constData());
         // The avformat producer keeps its source clock when video is disabled.
         // Place the clip at the first audible frame and seek to the same source time.
         audio.set_in_and_out(first, end - 1);
@@ -399,6 +369,9 @@ Result importClip(TimelineDock &dock, Mlt::Producer &source, QString &xml, int p
                 Output output;
                 output.name = clip.stream.name;
                 output.language = clip.stream.language;
+                output.disposition = StreamCopy::dispositions(clip.stream.metadata);
+                output.sourceTitle = clip.stream.title;
+                output.imported = true;
                 list.append(output);
             }
             if (list[index].id.isEmpty())

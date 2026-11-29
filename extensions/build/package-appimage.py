@@ -51,6 +51,9 @@ if qml.exists():shutil.rmtree(qml)  # Generated AppDir only: remove obsolete ups
 shutil.copytree(args.install.resolve(),bundle,dirs_exist_ok=True,symlinks=True)
 if not (bundle/'lib/mlt-7/libmltnanotank.so').is_file():
     raise RuntimeError('Native extensions module missing from package')
+for program in ('ffmpeg', 'ffprobe'):
+    if not os.access(bundle / program, os.X_OK):
+        raise RuntimeError(f'{program} missing from the pinned portable runtime')
 for name in ['shotcut.png','org.nanotank.Shotcut.png']:
     shutil.copyfile(root/'icons/shotcut-logo-64.png',appdir/name)
 shutil.copyfile(root/'icons/shotcut-logo-64.svg',appdir/'org.nanotank.Shotcut.svg')

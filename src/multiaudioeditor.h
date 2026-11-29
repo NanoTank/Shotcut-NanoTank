@@ -14,6 +14,7 @@ class Editor : public QGroupBox
 public:
     explicit Editor(MultitrackModel &model, QWidget *parent);
     void updateTracks();
+    void setExportMode(int mode) { m_mode = mode; }
 
 private:
     class Row;
@@ -23,5 +24,6 @@ private:
     QLabel *m_empty;
     QPushButton *m_add;
     QList<Row *> m_rows;
+    int m_mode = 0;
 };
 }

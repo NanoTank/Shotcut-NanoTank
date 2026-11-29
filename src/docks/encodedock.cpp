@@ -32,6 +32,7 @@
 #include "models/markersmodel.h"
 #include "multiaudio.h"
 #include "multiaudioeditor.h"
+#include "streamcopy.h"
 #include "qmltypes/qmlfilter.h"
 #include "settings.h"
 #include "shotcut_mlt_properties.h"
@@ -51,6 +52,9 @@
 #define TO_ABSOLUTE(min, max, rel) qRound(float(min) + float((max) - (min)) * float(rel) / 100.0f)
 #define TO_RELATIVE(min, max, abs) qRound(100.0f * float((abs) - (min)) / float((max) - (min)))
 static const int kOpenCaptureFileDelayMs = 1500;
+static constexpr auto kProjectCopyVideo = "shotcut:copyVideo";
+static constexpr auto kProjectAudioExportMode = "shotcut:audioExportMode";
+static constexpr auto kProjectCopyMetadata = "shotcut:copyOriginalMetadata";
 static const int kCustomPresetFileNameRole = Qt::UserRole + 1;
 static const QRegularExpression kIsoDateRegex(
     QStringLiteral("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"));
@@ -94,6 +98,16 @@ EncodeDock::EncodeDock(QWidget *parent)
     LOG_DEBUG() << "begin";
     initSpecialCodecLists();
     ui->setupUi(this);
+    m_copyVideo = new QCheckBox(tr("Copy video stream without encoding"), ui->videoTab);
+    m_copyVideo->setObjectName("videoStreamCopy");
+    ui->gridLayout_3->addWidget(m_copyVideo, ui->gridLayout_3->rowCount(), 0, 1, 2);
+    m_sourceVideoInfo = new QLabel(ui->videoTab);
+    m_sourceVideoInfo->setWordWrap(true);
+    ui->gridLayout_3->addWidget(m_sourceVideoInfo, ui->gridLayout_3->rowCount(), 0, 1, 2);
+    m_originalMetadata = new QCheckBox(tr("Copy original metadata"), ui->metadataTab);
+    m_originalMetadata->setChecked(true);
+    m_originalMetadata->setToolTip(tr("Applies to stream-copy and individual audio exports."));
+    ui->gridLayout_10->addWidget(m_originalMetadata, ui->gridLayout_10->rowCount(), 0, 1, 2);
     auto model = static_cast<MainWindow *>(parent)->timelineDock()->model();
     auto audioGrid = qobject_cast<QGridLayout *>(ui->audioTab->layout());
     auto audioContent = new QWidget;
@@ -108,9 +122,27 @@ EncodeDock::EncodeDock(QWidget *parent)
     audioLayout->addWidget(audioScroll);
     m_audioOutputs = new MultiAudio::Editor(*model, audioContent);
     audioGrid->removeItem(ui->verticalSpacer_3);
-    audioGrid->addWidget(m_audioOutputs, 9, 0, 1, 2);
-    audioGrid->addItem(ui->verticalSpacer_3, 10, 0);
-    audioGrid->setRowStretch(10, 1);
+    m_audioMode = new QComboBox(audioContent);
+    m_audioMode->setObjectName("audioEncodingMode");
+    m_audioMode->addItems({tr("Encode all audio tracks"), tr("Copy all audio streams"),
+                           tr("Individual audio track settings")});
+    audioGrid->addWidget(m_audioMode, 9, 0, 1, 2);
+    audioGrid->addWidget(m_audioOutputs, 10, 0, 1, 2);
+    audioGrid->addItem(ui->verticalSpacer_3, 11, 0);
+    audioGrid->setRowStretch(11, 1);
+    connect(m_audioMode, &QComboBox::currentIndexChanged, this, &EncodeDock::updateAudioOutputs);
+    connect(m_copyVideo, &QCheckBox::toggled, this, &EncodeDock::updateCopyControls);
+    connect(ui->disableVideoCheckbox, &QCheckBox::toggled, this, &EncodeDock::updateCopyControls);
+    connect(m_copyVideo, &QCheckBox::clicked, this, &EncodeDock::saveCopySettings);
+    connect(m_audioMode, &QComboBox::activated, this, &EncodeDock::saveCopySettings);
+    connect(m_originalMetadata, &QCheckBox::clicked, this, &EncodeDock::saveCopySettings);
+    connect(model, &MultitrackModel::created, this, [this, model] {
+        const auto tractor = model->tractor();
+        m_copyVideo->setChecked(tractor->get_int(kProjectCopyVideo));
+        m_audioMode->setCurrentIndex(qBound(0, tractor->get_int(kProjectAudioExportMode), 2));
+        m_originalMetadata->setChecked(!tractor->property_exists(kProjectCopyMetadata)
+                                       || tractor->get_int(kProjectCopyMetadata));
+    });
     m_audioOutputs->hide();
     connect(model, &MultitrackModel::modified, this, &EncodeDock::updateAudioOutputs,
             Qt::QueuedConnection);
@@ -473,6 +505,10 @@ void EncodeDock::loadPresetFromProperties(Mlt::Properties &preset, bool isDefaul
     }
     filterCodecParams(vcodec, other);
     ui->advancedTextEdit->setPlainText(other.join("\n"));
+    m_copyVideo->setChecked(preset.get_int("meta.preset.copy_video") != 0);
+    m_audioMode->setCurrentIndex(qBound(0, preset.get_int("meta.preset.audio_mode"), 2));
+    m_originalMetadata->setChecked(!preset.property_exists("meta.preset.original_metadata")
+                                   || preset.get_int("meta.preset.original_metadata"));
     updateChapterOption();
 
     // normalize the quality settings
@@ -1576,7 +1612,7 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
 
     // if image sequence, change filename to include number
     QString mytarget = target;
-    if (!ui->disableVideoCheckbox->isChecked()) {
+    if (!ui->disableVideoCheckbox->isChecked() && !m_copyVideo->isChecked()) {
         const QString &codec = ui->videoCodecCombo->currentText();
         if (codec == "bmp" || codec == "dpx" || codec == "png" || codec == "ppm"
             || (codec == "libwebp" && ui->formatCombo->currentText() == "image2")
@@ -1646,6 +1682,138 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
     QDomNodeList playlists = dom.elementsByTagName("playlist");
     for (auto i = 0; i < playlists.length(); ++i)
         playlists.item(i).toElement().setAttribute("autoclose", 1);
+
+    if (extendedMux()) {
+        const auto reject = [&](const QString &reason) -> MeltJob * {
+            QMessageBox::warning(this, caption, reason);
+            return nullptr;
+        };
+        const auto from = ui->fromCombo->currentData().toString();
+        const bool timeline = service == MAIN.multitrack() && from == "timeline";
+        if (!timeline && from != "clip")
+            return reject(tr("Select the entire timeline or a local source clip."));
+        const auto container = chapterContainer(target);
+        if (container.isEmpty())
+            return reject(tr("Stream copy and individual audio export require Matroska, MP4, or MOV."));
+        if (StreamCopy::executable("ffmpeg").isEmpty() || StreamCopy::executable("ffprobe").isEmpty())
+            return reject(tr("FFmpeg and FFprobe are required for this export."));
+        const auto fps = addConsumerElement(service, dom, target, realtime, 0);
+        const auto consumer = dom.documentElement().firstChildElement("consumer");
+        if ((pass && !m_copyVideo->isChecked()) || consumer.attribute("pass").toInt())
+            return reject(tr("Turn off dual-pass encoding for this export."));
+        const bool video = !consumer.attribute("vn").toInt() && !consumer.attribute("video_off").toInt()
+                           && consumer.attribute("vcodec") != "none";
+        const bool audio = !consumer.attribute("an").toInt() && !consumer.attribute("audio_off").toInt()
+                           && consumer.attribute("acodec") != "none";
+        const bool copyVideo = video && m_copyVideo->isChecked();
+        const auto mode = m_audioMode->currentIndex();
+        auto &model = *MAIN.timelineDock()->model();
+        auto outputs = audio ? (timeline ? MultiAudio::outputs(model, mode != 0)
+                                         : MultiAudio::Outputs{MultiAudio::Output{}})
+                             : MultiAudio::Outputs{};
+        if (mode != 0)
+            outputs.removeIf([](const MultiAudio::Output &output) {
+                return !output.exportEnabled || (!output.automatic && output.tracks.isEmpty()
+                                                && !output.id.isEmpty());
+            });
+        if (!video && outputs.isEmpty())
+            return reject(tr("Select at least one video or audio stream."));
+        if (mode == 2 && !timeline && audio)
+            return reject(tr("Use the timeline to configure individual audio outputs."));
+        StreamCopy::Inspection inspection(target, container, MLT.profile().fps());
+        EncodeJob::MuxOptions options;
+        options.originalMetadata = m_originalMetadata->isChecked();
+        if (copyVideo) {
+            QJsonObject stream;
+            const auto reason = inspection.source(dom, true, true, options.video, stream);
+            if (!reason.isEmpty())
+                return reject(tr("Cannot copy the video stream. %1").arg(reason));
+            if (options.originalMetadata)
+                options.metadataSource = options.video.path;
+        }
+        for (int index = 0; index < outputs.size(); ++index) {
+            auto &output = outputs[index];
+            EncodeJob::Source input;
+            if (mode == 1 || (mode == 2 && output.codec == "copy")) {
+                auto routed = dom.cloneNode(true).toDocument();
+                if (timeline)
+                    MultiAudio::route(routed, output);
+                QJsonObject stream;
+                const auto reason = inspection.source(routed, false, output.shutter, input, stream);
+                if (!reason.isEmpty())
+                    return reject(tr("Cannot copy audio output %1. %2")
+                                      .arg(MultiAudio::label(output, index), reason));
+                if (options.originalMetadata && options.metadataSource.isEmpty())
+                    options.metadataSource = input.path;
+                if ((!timeline || output.derived) && !output.editedDefault)
+                    output.isDefault = options.originalMetadata
+                                       && input.disposition.split('+').contains("default");
+            } else if (mode != 2) {
+                output.codec.clear();
+                output.bitrate.clear();
+                output.channels = 0;
+                output.layout.clear();
+            }
+            if (input.path.isEmpty() && !output.codec.isEmpty()
+                && (output.codec == "none" || ui->audioCodecCombo->findText(output.codec) <= 0))
+                return reject(tr("Invalid audio encoder for %1.").arg(MultiAudio::label(output, index)));
+            if (output.derived && !output.editedName)
+                output.name.clear();
+            if (output.imported && !output.editedName)
+                output.name = options.originalMetadata ? output.sourceTitle : QString();
+            if (output.imported && !options.originalMetadata) {
+                if (!output.editedLanguage)
+                    output.language.clear();
+                if (!output.editedDisposition)
+                    output.disposition.clear();
+                if (!output.editedDefault)
+                    output.isDefault = false;
+            }
+            options.audio.append(input);
+        }
+        if (options.originalMetadata && options.metadataSource.isEmpty()) {
+            EncodeJob::Source primary;
+            QJsonObject stream;
+            if (inspection.source(dom, video, true, primary, stream).isEmpty())
+                options.metadataSource = primary.path;
+        }
+        const auto attributes = consumer.attributes();
+        for (int index = 0; index < attributes.size(); ++index) {
+            const auto attribute = attributes.item(index).toAttr();
+            const auto key = attribute.name();
+            if (key.startsWith("meta.attr.") && key.endsWith(".markup"))
+                options.metadata.insert(key.mid(10, key.size() - 17), attribute.value());
+        }
+        auto videoDocument = dom;
+        std::unique_ptr<MeltJob> job;
+        if (video && !copyVideo) {
+            job.reset(convertReframe(service, tmp.get(), target, realtime, 0, priority));
+            if (job) {
+                tmp.release();
+                if (!videoDocument.setContent(job->xml()))
+                    return reject(tr("Could not prepare the reframed video."));
+            }
+        }
+        if (!job)
+            job = std::make_unique<EncodeJob>(QDir::toNativeSeparators(target), dom.toString(2),
+                                             fps.x(), fps.y(), priority);
+        const int duration = timeline ? service->get_length() : service->get_playtime();
+        if (embedChapters && timeline)
+            static_cast<EncodeJob *>(job.get())->setChapters(container, chapterMetadata(container, 0, duration));
+        if (video && !copyVideo) {
+            job->setUseMultiConsumer(ui->widthSpinner->value() != MLT.profile().width()
+                                     || ui->heightSpinner->value() != MLT.profile().height()
+                                     || fps.x() != MLT.profile().frame_rate_num()
+                                     || fps.y() != MLT.profile().frame_rate_den()
+                                     || double(ui->aspectNumSpinner->value())
+                                            / ui->aspectDenSpinner->value() != MLT.profile().dar());
+        }
+        const auto durationUs = qRound64(duration * 1000000.0 / MLT.profile().fps());
+        if (!static_cast<EncodeJob *>(job.get())->setAudioOutputs(dom, videoDocument, container,
+                                                                outputs, video, durationUs, &options))
+            return reject(tr("Could not prepare the selected streams."));
+        return job.release();
+    }
 
     auto &model = *MAIN.timelineDock()->model();
     const auto outputs = MultiAudio::outputs(model);
@@ -1717,6 +1885,10 @@ MeltJob *EncodeDock::createMeltJob(Mlt::Producer *service,
 
 void EncodeDock::runMelt(const QString &target, int realtime)
 {
+    if (extendedMux()) {
+        QMessageBox::warning(this, windowTitle(), tr("Stream copy is available for queued file exports."));
+        return;
+    }
     Mlt::Producer *service = fromProducer();
     if (!service) {
         // For each playlist item.
@@ -1800,9 +1972,16 @@ void EncodeDock::enqueueMelt(const QStringList &targets, int realtime)
                 && ui->dualPassCheckbox->isEnabled() && ui->dualPassCheckbox->isChecked())
                    ? 1
                    : 0;
-    if (!validateAudioOutputs(targets[0], pass != 0))
+    if (extendedMux() && (!service || targets.size() != 1)) {
+        QMessageBox::warning(this, windowTitle(), tr("Stream copy requires a single file export."));
         return;
-    enqueueAnalysis();
+    }
+    if (extendedMux() && m_copyVideo->isChecked())
+        pass = 0;
+    if (!extendedMux() && !validateAudioOutputs(targets[0], pass != 0))
+        return;
+    if (!extendedMux())
+        enqueueAnalysis();
     if (!service) {
         // For each playlist item.
         auto playlist = MAIN.binPlaylist();
@@ -2105,6 +2284,7 @@ void EncodeDock::on_presetsTree_clicked(const QModelIndex &index)
                 }
             }
             loadPresetFromProperties(*preset);
+            saveCopySettings();
         }
         delete preset;
     } else {
@@ -2206,6 +2386,10 @@ void EncodeDock::on_encodeButton_clicked()
     QFileInfo fi(m_outputFilenames[0]);
     Settings.setEncodePath(fi.path());
 
+    if (extendedMux() && !seekable) {
+        QMessageBox::warning(this, windowTitle(), tr("Stream copy requires a seekable local source."));
+        return;
+    }
     if (seekable) {
         MLT.purgeMemoryPool();
         // Batch encode
@@ -2317,6 +2501,10 @@ void EncodeDock::onReframeChanged()
 
 void EncodeDock::on_streamButton_clicked()
 {
+    if (!m_immediateJob && extendedMux()) {
+        QMessageBox::warning(this, windowTitle(), tr("Stream copy is available for queued file exports."));
+        return;
+    }
     if (!m_immediateJob && !ui->disableAudioCheckbox->isChecked() && MAIN.isMultitrackValid()
         && fromProducer() == MAIN.multitrack()
         && !MultiAudio::isStandard(MultiAudio::outputs(*MAIN.timelineDock()->model()))) {
@@ -2375,6 +2563,12 @@ void EncodeDock::on_addPresetButton_clicked()
     QStringList ls;
 
     if (data && data->is_valid()) {
+        if (m_copyVideo->isChecked())
+            data->set("meta.preset.copy_video", 1);
+        if (m_audioMode->currentIndex())
+            data->set("meta.preset.audio_mode", m_audioMode->currentIndex());
+        if (!m_originalMetadata->isChecked())
+            data->set("meta.preset.original_metadata", 0);
         // Revert collectProperties() overwriting user-specified advanced options (x265-params).
         foreach (QString line, ui->advancedTextEdit->toPlainText().split("\n"))
             data->parse(line.toUtf8().constData());
@@ -2621,12 +2815,86 @@ QString EncodeDock::chapterContainer(const QString &target) const
     return EncodeJob::chapterContainer(configuredContainer(), target);
 }
 
+bool EncodeDock::extendedMux() const
+{
+    return (m_copyVideo->isChecked() && !ui->disableVideoCheckbox->isChecked())
+           || (m_audioMode->currentIndex() && !ui->disableAudioCheckbox->isChecked());
+}
+
+void EncodeDock::saveCopySettings()
+{
+    auto model = MAIN.timelineDock()->model();
+    auto tractor = model->tractor();
+    if (!tractor)
+        return;
+    const int video = m_copyVideo->isChecked();
+    const int audio = m_audioMode->currentIndex();
+    const int metadata = m_originalMetadata->isChecked();
+    const int previousMetadata = !tractor->property_exists(kProjectCopyMetadata)
+                                 || tractor->get_int(kProjectCopyMetadata);
+    if (video == tractor->get_int(kProjectCopyVideo) && audio == tractor->get_int(kProjectAudioExportMode)
+        && metadata == previousMetadata)
+        return;
+    tractor->set(kProjectCopyVideo, video);
+    tractor->set(kProjectAudioExportMode, audio);
+    tractor->set(kProjectCopyMetadata, metadata);
+    emit model->modified();
+}
+
+void EncodeDock::updateCopyControls()
+{
+    const bool copy = m_copyVideo->isChecked() && !ui->disableVideoCheckbox->isChecked();
+    m_copyVideo->setEnabled(!ui->disableVideoCheckbox->isChecked());
+    for (auto widget : ui->videoTab->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (widget != m_copyVideo && widget != m_sourceVideoInfo && widget != ui->disableVideoCheckbox)
+            widget->setEnabled(!copy);
+    }
+    ui->hwencodeCheckBox->setEnabled(!copy);
+    ui->hwencodeButton->setEnabled(!copy);
+    if (!copy) {
+        on_videoCodecCombo_currentIndexChanged(ui->videoCodecCombo->currentIndex());
+        ui->dualPassCheckbox->setEnabled(!isHardwareEncoder(ui->videoCodecCombo->currentText()));
+    }
+    const auto modeTab = ui->tabWidget->indexOf(ui->modeTab);
+    ui->tabWidget->setTabEnabled(modeTab, !copy);
+    ui->tabWidget->setTabToolTip(modeTab,
+        copy ? tr("Video resolution, frame rate and color settings apply only to encoding.") : QString());
+    m_sourceVideoInfo->setVisible(copy);
+    if (copy) {
+        auto producer = fromProducer();
+        std::unique_ptr<Mlt::ClipInfo> clip;
+        const auto model = MAIN.timelineDock()->model();
+        if (producer && producer == MAIN.multitrack() && model->bottomVideoTrackIndex() >= 0) {
+            clip = model->getClipInfo(model->bottomVideoTrackIndex(), 0);
+            producer = clip ? clip->producer : nullptr;
+        }
+        const auto prefix = producer ? QStringLiteral("meta.media.%1.codec.").arg(producer->get_int("video_index"))
+                                     : QString();
+        const auto codec = producer ? QString::fromUtf8(producer->get(qUtf8Printable(prefix + "name")))
+                                    : QString();
+        m_sourceVideoInfo->setText(codec.isEmpty() ? tr("Uses the source codec and original frame timestamps.")
+            : tr("Source video: %1, %2 × %3")
+                .arg(codec).arg(producer->get_int(qUtf8Printable(prefix + "width")))
+                .arg(producer->get_int(qUtf8Printable(prefix + "height"))));
+    }
+}
+
 void EncodeDock::updateAudioOutputs()
 {
     const auto from = ui->fromCombo->currentData().toString();
     const bool timeline = (from == "timeline" || from.startsWith("marker:")) && MAIN.isMultitrackValid();
     const bool visible = timeline && !ui->disableAudioCheckbox->isChecked();
+    m_audioMode->setEnabled(!ui->disableAudioCheckbox->isChecked());
+    m_audioOutputs->setExportMode(m_audioMode->currentIndex());
     m_audioOutputs->setVisible(visible);
+    const bool encode = m_audioMode->currentIndex() != 1;
+    const bool lossy = encode && !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentText());
+    ui->audioCodecCombo->setEnabled(encode);
+    ui->audioBitrateCombo->setEnabled(lossy);
+    ui->audioQualitySpinner->setEnabled(lossy);
+    ui->audioRateControlCombo->setEnabled(lossy);
+    ui->audioChannelsCombo->setEnabled(encode);
+    ui->sampleRateCombo->setEnabled(encode);
     if (visible)
         m_audioOutputs->updateTracks();
 }
@@ -2750,6 +3018,7 @@ void EncodeDock::on_gopSpinner_valueChanged(int value)
 
 void EncodeDock::on_fromCombo_currentIndexChanged(int index)
 {
+    updateCopyControls();
     Q_UNUSED(index)
     auto producer = fromProducer();
     ui->reframeButton->setEnabled(producer && producer == MAIN.multitrack());
@@ -2763,12 +3032,13 @@ void EncodeDock::on_fromCombo_currentIndexChanged(int index)
 
 void EncodeDock::on_videoCodecCombo_currentIndexChanged(int index)
 {
-    auto lossy = !m_losslessVideoCodecs.contains(ui->videoCodecCombo->currentText());
+    const bool copying = m_copyVideo->isChecked() && !ui->disableVideoCheckbox->isChecked();
+    const bool lossy = !copying && !m_losslessVideoCodecs.contains(ui->videoCodecCombo->currentText());
     ui->videoRateControlCombo->setEnabled(lossy);
     ui->videoBitrateCombo->setEnabled(lossy);
     ui->videoBufferSizeSpinner->setEnabled(lossy);
     ui->videoQualitySpinner->setEnabled(lossy);
-    auto intraOnly = m_intraOnlyCodecs.contains(ui->videoCodecCombo->currentText());
+    const bool intraOnly = copying || m_intraOnlyCodecs.contains(ui->videoCodecCombo->currentText());
     ui->gopSpinner->setEnabled(!intraOnly);
     ui->strictGopCheckBox->setEnabled(!intraOnly);
     ui->bFramesSpinner->setEnabled(!intraOnly);
@@ -2777,7 +3047,8 @@ void EncodeDock::on_videoCodecCombo_currentIndexChanged(int index)
 void EncodeDock::on_audioCodecCombo_currentIndexChanged(int index)
 {
     Q_UNUSED(index)
-    auto lossy = !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentText());
+    const auto lossy = m_audioMode->currentIndex() != 1
+                       && !m_losslessAudioCodecs.contains(ui->audioCodecCombo->currentText());
     ui->audioRateControlCombo->setEnabled(lossy);
     ui->audioBitrateCombo->setEnabled(lossy);
     ui->audioQualitySpinner->setEnabled(lossy);

@@ -53,6 +53,7 @@ add_executable(shotcut WIN32 MACOSX_BUNDLE
   docks/encodedock.cpp docks/encodedock.h
   docks/encodedock.ui
   multiaudio.cpp multiaudio.h
+  streamcopy.cpp streamcopy.h
   multiaudioeditor.cpp multiaudioeditor.h
   multiaudioimport.cpp multiaudioimport.h
   docks/filesdock.cpp docks/filesdock.h

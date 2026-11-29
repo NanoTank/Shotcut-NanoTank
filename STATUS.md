@@ -1,3 +1,15 @@
+# Stream-Copy und individueller Audioexport
+
+Copyright (C) 2026 NanoTank.
+
+Feature-Branch `feature/stream-copy-export` ab Main `15e00a5b`. Der bestehende
+Multi-Audio-Exportauftrag führt direkte Stream-Zuordnungen und einzeln
+gerenderte Ausgänge gemeinsam mit den vorhandenen Timeline-Kapiteln zusammen.
+Bedienung, Architektur, Einschränkungen und Prüfnachweise stehen in
+[Stream-Copy-Export](extensions/docs/STREAM-COPY-EXPORT.md).
+
+---
+
 # Multi-Audio-Bedienkonzept zur manuellen Abnahme
 
 Copyright (C) 2026 NanoTank.

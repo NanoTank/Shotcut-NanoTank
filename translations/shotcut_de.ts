@@ -3029,6 +3029,98 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
         <source>Export Frames/sec</source>
         <translation>Export: Bilder/Sekunde</translation>
     </message>
+    <message>
+        <source>Copy video stream without encoding</source>
+        <translation>Videostream unverändert übernehmen (Stream-Copy)</translation>
+    </message>
+    <message>
+        <source>Copy original metadata</source>
+        <translation>Original-Metadaten übernehmen</translation>
+    </message>
+    <message>
+        <source>Applies to stream-copy and individual audio exports.</source>
+        <translation>Gilt für Stream-Copy und individuelle Audio-Ausgaben.</translation>
+    </message>
+    <message>
+        <source>Encode all audio tracks</source>
+        <translation>Alle Audiospuren encodieren</translation>
+    </message>
+    <message>
+        <source>Copy all audio streams</source>
+        <translation>Alle Audiospuren unverändert übernehmen</translation>
+    </message>
+    <message>
+        <source>Individual audio track settings</source>
+        <translation>Individuelle Einstellungen pro Audiospur</translation>
+    </message>
+    <message>
+        <source>Select the entire timeline or a local source clip.</source>
+        <translation>Wählen Sie die gesamte Timeline oder einen lokalen Quellclip.</translation>
+    </message>
+    <message>
+        <source>Stream copy and individual audio export require Matroska, MP4, or MOV.</source>
+        <translation>Stream-Copy und individueller Audioexport erfordern Matroska, MP4 oder MOV.</translation>
+    </message>
+    <message>
+        <source>FFmpeg and FFprobe are required for this export.</source>
+        <translation>Dieser Export erfordert FFmpeg und FFprobe.</translation>
+    </message>
+    <message>
+        <source>Turn off dual-pass encoding for this export.</source>
+        <translation>Deaktivieren Sie die Zwei-Pass-Kodierung für diesen Export.</translation>
+    </message>
+    <message>
+        <source>Select at least one video or audio stream.</source>
+        <translation>Wählen Sie mindestens einen Video- oder Audiostream aus.</translation>
+    </message>
+    <message>
+        <source>Use the timeline to configure individual audio outputs.</source>
+        <translation>Verwenden Sie die Timeline, um individuelle Audioausgänge einzurichten.</translation>
+    </message>
+    <message>
+        <source>Cannot copy the video stream. %1</source>
+        <translation>Video-Stream-Copy nicht möglich. %1</translation>
+    </message>
+    <message>
+        <source>Cannot copy audio output %1. %2</source>
+        <translation>Audio-Stream-Copy für %1 nicht möglich. %2</translation>
+    </message>
+    <message>
+        <source>Could not prepare the selected streams.</source>
+        <translation>Die ausgewählten Streams konnten nicht vorbereitet werden.</translation>
+    </message>
+    <message>
+        <source>Could not prepare the reframed video.</source>
+        <translation>Das Video mit neuem Bildausschnitt konnte nicht vorbereitet werden.</translation>
+    </message>
+    <message>
+        <source>Stream copy requires a single file export.</source>
+        <translation>Stream-Copy erfordert den Export einer einzelnen Datei.</translation>
+    </message>
+    <message>
+        <source>Stream copy is available for queued file exports.</source>
+        <translation>Stream-Copy ist für Dateiexporte in der Auftragswarteschlange verfügbar.</translation>
+    </message>
+    <message>
+        <source>Stream copy requires a seekable local source.</source>
+        <translation>Stream-Copy erfordert eine lokale Quelle mit wählbarer Wiedergabeposition.</translation>
+    </message>
+    <message>
+        <source>Video resolution, frame rate and color settings apply only to encoding.</source>
+        <translation>Videoauflösung, Bildrate und Farbeinstellungen gelten nur beim Encodieren.</translation>
+    </message>
+    <message>
+        <source>Uses the source codec and original frame timestamps.</source>
+        <translation>Verwendet den Quellcodec und die ursprünglichen Bildzeitstempel.</translation>
+    </message>
+    <message>
+        <source>Source video: %1, %2 × %3</source>
+        <translation>Quellvideo: %1, %2 × %3</translation>
+    </message>
+    <message>
+        <source>Invalid audio encoder for %1.</source>
+        <translation>Ungültiger Audioencoder für %1.</translation>
+    </message>
 </context>
 <context>
     <name>EncodeJob</name>
@@ -3151,6 +3243,18 @@ Shotcut wird versuchen, Ihr Projekt zu reparieren.</translation>
         <location filename="../src/jobs/encodejob.cpp" line="316"/>
         <source>Export job failed; trying again without Parallel processing.</source>
         <translation>Der Exportauftrag ist fehlgeschlagen. Versuchen Sie es erneut ohne Parallelverarbeitung.</translation>
+    </message>
+    <message>
+        <source>Rendering audio output %1.</source>
+        <translation>Audio-Ausgabe %1 wird gerendert.</translation>
+    </message>
+    <message>
+        <source>Multiplexing selected streams.</source>
+        <translation>Die ausgewählten Streams werden zusammengeführt.</translation>
+    </message>
+    <message>
+        <source>The source changed after export was queued: %1</source>
+        <translation>Die Quelle wurde nach dem Einreihen des Auftrags verändert: %1</translation>
     </message>
 </context>
 <context>
@@ -24613,6 +24717,42 @@ Click to select, drag to change position</source>
         <source>%1 (muted)</source>
         <translation>%1 (stummgeschaltet)</translation>
     </message>
+    <message>
+        <source>Export this audio track</source>
+        <translation>Diese Audiospur exportieren</translation>
+    </message>
+    <message>
+        <source>Use export codec</source>
+        <translation>Codec aus Exporteinstellungen verwenden</translation>
+    </message>
+    <message>
+        <source>Stream copy</source>
+        <translation>Stream-Copy</translation>
+    </message>
+    <message>
+        <source>Codec</source>
+        <translation>Codec</translation>
+    </message>
+    <message>
+        <source>Bitrate</source>
+        <translation>Bitrate</translation>
+    </message>
+    <message>
+        <source>Use export channels</source>
+        <translation>Kanalanzahl aus Exporteinstellungen verwenden</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Kanäle</translation>
+    </message>
+    <message>
+        <source>Channel layout</source>
+        <translation>Kanalanordnung</translation>
+    </message>
+    <message>
+        <source>Stream flags (FFmpeg dispositions)</source>
+        <translation>Stream-Kennzeichnungen (FFmpeg-Dispositions)</translation>
+    </message>
 </context>
 <context>
     <name>MultiAudioImport</name>
@@ -24671,6 +24811,77 @@ Click to select, drag to change position</source>
     <message>
         <source>Import media files</source>
         <translation>Mediendateien importieren</translation>
+    </message>
+</context>
+<context>
+    <name>StreamCopy</name>
+    <message>
+        <source>Active filter: %1.</source>
+        <translation>Aktiver Filter: %1.</translation>
+    </message>
+    <message>
+        <source>Active transition: %1.</source>
+        <translation>Aktiver Übergang: %1.</translation>
+    </message>
+    <message>
+        <source>The timeline contains an unsupported track or transition.</source>
+        <translation>Die Timeline enthält eine nicht unterstützte Spur oder Überblendung.</translation>
+    </message>
+    <message>
+        <source>The timeline contains an unknown gap duration.</source>
+        <translation>Die Timeline enthält eine Lücke unbekannter Dauer.</translation>
+    </message>
+    <message>
+        <source>The output must use exactly one source stream without cuts or mixing.</source>
+        <translation>Die Ausgabe muss genau einen Quellstream ohne Schnitte oder Mischung verwenden.</translation>
+    </message>
+    <message>
+        <source>The source uses a generator, transition or time remapping.</source>
+        <translation>Die Quelle verwendet einen Generator, eine Überblendung oder eine Zeitänderung.</translation>
+    </message>
+    <message>
+        <source>The original local media file is unavailable.</source>
+        <translation>Die ursprüngliche lokale Mediendatei ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>The export destination is an original media file.</source>
+        <translation>Das Exportziel ist eine Original-Mediendatei.</translation>
+    </message>
+    <message>
+        <source>The original stream index could not be identified.</source>
+        <translation>Der ursprüngliche Stream-Index konnte nicht ermittelt werden.</translation>
+    </message>
+    <message>
+        <source>FFprobe could not verify the selected source stream.</source>
+        <translation>FFprobe konnte den ausgewählten Quellstream nicht bestätigen.</translation>
+    </message>
+    <message>
+        <source>The source timing has been changed.</source>
+        <translation>Die zeitliche Abbildung der Quelle wurde verändert.</translation>
+    </message>
+    <message>
+        <source>Could not create a temporary file for the container check.</source>
+        <translation>Für die Containerprüfung konnte keine temporäre Datei erstellt werden.</translation>
+    </message>
+    <message>
+        <source>Codec %1 cannot be copied to %2. %3</source>
+        <translation>Codec %1 kann nicht nach %2 kopiert werden. %3</translation>
+    </message>
+    <message>
+        <source>The timeline extends beyond the original video.</source>
+        <translation>Die Timeline reicht über das Ende des Originalvideos hinaus.</translation>
+    </message>
+    <message>
+        <source>Turn off proxy or preview-scale export to copy the original stream.</source>
+        <translation>Deaktivieren Sie den Export mit Proxy oder Vorschau-Skalierung, um den Originalstream zu kopieren.</translation>
+    </message>
+    <message>
+        <source>The source has an audio/video synchronization adjustment.</source>
+        <translation>Die Audio-/Video-Synchronisation der Quelle wurde angepasst.</translation>
+    </message>
+    <message>
+        <source>The source video setting %1 was overridden.</source>
+        <translation>Die Videoeinstellung %1 der Quelle wurde überschrieben.</translation>
     </message>
 </context>
 </TS>

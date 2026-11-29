@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QList>
+#include <QJsonObject>
 #include <QSet>
 #include <QString>
 
@@ -20,16 +21,30 @@ struct Output
     QSet<QString> tracks;
     bool shutter = true;
     QString id;
+    bool exportEnabled = true;
+    QString codec;
+    QString bitrate;
+    int channels = 0;
+    QString layout;
+    QString disposition;
+    QString sourceTitle;
+    bool imported = false;
+    bool editedName = false;
+    bool editedLanguage = false;
+    bool editedDisposition = false;
+    bool editedDefault = false;
+    bool derived = false;
 };
 struct Track
 {
     QString id;
     QString name;
     bool muted;
+    QJsonObject source;
 };
 
 using Outputs = QList<Output>;
-Outputs outputs(MultitrackModel &model);
+Outputs outputs(MultitrackModel &model, bool separate = false);
 void setOutputs(MultitrackModel &model, Outputs outputs);
 void upgradeProject(MultitrackModel &model);
 QList<Track> tracks(MultitrackModel &model, bool assignIds = false);

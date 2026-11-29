@@ -9,6 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+from appimage_inputs import asset_path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
 from workspace import Workspace
 from mlt_overlay import verified_install
@@ -17,6 +19,7 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--appdir',type=Path,help='Explicit fresh packaging directory; otherwise use central automatic cleanup')
 parser.add_argument('--keep-for-review',action='store_true',help='Retain the registered packaging workspace explicitly')
 parser.add_argument('--install',type=Path,default=root/'build/integration-install')
+parser.add_argument('--replace', action='store_true', help='Replace this revision’s output after successful packaging')
 parser.add_argument('--output-dir',type=Path,default=root/'out')
 args=parser.parse_args()
 mlt_overlay=verified_install(args.install.resolve())
@@ -36,7 +39,7 @@ source_sha=source_hash.hexdigest()
 out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
 review_tag=f'{commit[:8]}-wip-{source_sha[:8]}' if dirty else commit[:8]
 output=out/f'Shotcut-NanoTank-{review_tag}-x86_64.AppImage'
-if output.exists():raise RuntimeError('Review AppImage already exists; it will not be overwritten')
+if output.exists() and not args.replace:raise RuntimeError('Review AppImage already exists; it will not be overwritten')
 workspace=Workspace('packaging','appimage',manual=args.keep_for_review) if args.appdir is None else None
 appdir=args.appdir.resolve() if args.appdir else workspace.path/'Shotcut.AppDir'
 run=workspace.run if workspace else subprocess.run
@@ -76,15 +79,25 @@ toolroot=root/'.local-sdk/appimagetool'/tool_asset['sha256']
 tool=toolroot/'squashfs-root/AppRun'
 if not tool.exists():
     toolroot.mkdir(parents=True,exist_ok=True)
-    image=root/'.local-sdk/downloads'/lock['appimagetool_asset'];image.chmod(0o755)
-    run([str(image),'--appimage-extract'],cwd=toolroot,check=True,stdout=subprocess.DEVNULL)
+    image=asset_path(lock['appimagetool_asset']);image.chmod(0o755)
+    with tempfile.TemporaryDirectory(dir=toolroot) as staging:
+        run([str(image), '--appimage-extract'], cwd=staging, check=True, stdout=subprocess.DEVNULL)
+        (Path(staging) / 'squashfs-root').rename(tool.parent)
 env=dict(os.environ,ARCH='x86_64',SOURCE_DATE_EPOCH=subprocess.check_output(
     ['git','show','-s','--format=%ct','HEAD'],cwd=root,text=True).strip())
-run([str(tool),'-n','--runtime-file',str(root/'.local-sdk/downloads'/lock['appimage_runtime_asset']),
-    '--mksquashfs-opt','-processors','--mksquashfs-opt','4',str(appdir),str(output)],check=True,env=env)
-sha=hashlib.sha256(output.read_bytes()).hexdigest()
-(output.with_suffix('.AppImage.sha256')).write_text(f'{sha}  {output.name}\n')
-shutil.copyfile(bundle/'nanotank-build.json',out/'nanotank-build.json')
+with tempfile.TemporaryDirectory(dir=out) as staging:
+    staged_image = Path(staging) / output.name
+    run([str(tool), '-n', '--runtime-file', str(asset_path(lock['appimage_runtime_asset'])),
+         '--mksquashfs-opt', '-processors', '4', str(appdir), str(staged_image)], check=True, env=env)
+    with staged_image.open('rb') as image:
+        sha = hashlib.file_digest(image, 'sha256').hexdigest()
+    checksum = staged_image.with_suffix('.AppImage.sha256')
+    checksum.write_text(f'{sha}  {output.name}\n')
+    manifest_path = Path(staging) / 'nanotank-build.json'
+    shutil.copyfile(bundle / 'nanotank-build.json', manifest_path)
+    staged_image.replace(output)
+    checksum.replace(out / checksum.name)
+    manifest_path.replace(out / manifest_path.name)
 print(output)
 if workspace:
     workspace.success()

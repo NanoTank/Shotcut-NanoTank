@@ -9,31 +9,64 @@ from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+import tempfile
+
+from appimage_inputs import asset_path
 root = Path(__file__).resolve().parents[2]
 lock = json.loads((root/'extensions/build/appimage.lock.json').read_text())
 parser = argparse.ArgumentParser()
 parser.add_argument('--download',action='store_true')
 args = parser.parse_args()
-cache=root/'.local-sdk/downloads'
-cache.mkdir(parents=True,exist_ok=True)
 for asset in lock['assets']:
-    path=cache/asset['file']
+    path = asset_path(asset['file'])
     if not path.exists():
-        if not args.download: raise RuntimeError(f'Missing {path}; use --download')
-        subprocess.run(['curl','-fL','--retry','2',asset['url'],'-o',str(path)],check=True)
-    if hashlib.sha256(path.read_bytes()).hexdigest()!=asset['sha256']:
-        raise RuntimeError(f'SHA-256 mismatch: {path}')
-runtime=root/'.local-sdk/runtime/Shotcut.app'
-if not runtime.exists():
-    with tarfile.open(cache/'shotcut-portable.txz') as tar:
-        tar.extractall(root/'.local-sdk/runtime',filter='data')
-versions=(runtime/'versions').read_text()
-for name,sha in [('mlt',lock['mlt_commit']),('FFmpeg',lock['ffmpeg_commit'])]:
-    if f'{name} {sha} ' not in versions:raise RuntimeError(f'Runtime source mismatch: {name}')
-sources=root/'.local-sdk/sources'
-mlt=sources/('mlt-'+lock['mlt_commit'])
-if not mlt.exists():
-    with tarfile.open(cache/'mlt.tar.gz') as tar:tar.extractall(sources,filter='data')
+        if not args.download:
+            raise RuntimeError(f"Missing pinned input {asset['file']}; use ./build.sh")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+            download = Path(staging) / path.name
+            print(f"Downloading {path.name}", flush=True)
+            subprocess.run(['curl', '-fL', '--retry', '2', asset['url'], '-o', str(download)],
+                           check=True)
+            if hashlib.sha256(download.read_bytes()).hexdigest() != asset['sha256']:
+                raise RuntimeError(f"SHA-256 mismatch for downloaded {path.name}")
+            download.replace(path)
+    elif hashlib.sha256(path.read_bytes()).hexdigest() != asset['sha256']:
+        raise RuntimeError(f"SHA-256 mismatch: {path}. Remove this cache file and retry.")
+
+
+def extract_input(archive, destination):
+    if destination.is_dir():
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+        with tarfile.open(archive) as tar:
+            tar.extractall(staging, filter='data')
+        (Path(staging) / destination.name).rename(destination)
+
+
+portable = asset_path('shotcut-portable.txz')
+runtime_dir = root / '.local-sdk/runtimes' / portable.parent.name
+runtime = runtime_dir / 'Shotcut.app'
+extract_input(portable, runtime)
+versions = (runtime / 'versions').read_text()
+for name, sha in [('mlt', lock['mlt_commit']), ('FFmpeg', lock['ffmpeg_commit'])]:
+    if f'{name} {sha} ' not in versions:
+        raise RuntimeError(f'Runtime source mismatch: {name}')
+
+runtime_link = root / '.local-sdk/runtime'
+if runtime_link.is_dir() and not runtime_link.is_symlink():
+    legacy = Path(tempfile.mkdtemp(prefix='legacy-runtime-', dir=runtime_link.parent))
+    runtime_link.rename(legacy / 'runtime')
+if not runtime_link.is_symlink() or runtime_link.resolve() != runtime_dir:
+    with tempfile.TemporaryDirectory(dir=runtime_link.parent) as staging:
+        link = Path(staging) / 'runtime'
+        link.symlink_to(Path('runtimes') / runtime_dir.name)
+        link.replace(runtime_link)
+
+sources = root / '.local-sdk/sources'
+mlt = sources / ('mlt-' + lock['mlt_commit'])
+extract_input(asset_path('mlt.tar.gz'), mlt)
 # Generated at container path /work; these files never enter version control.
 pc=root/'.local-sdk/sdk-pkgconfig';pc.mkdir(exist_ok=True)
 for name,lib,include in [('mlt-framework-7','mlt-7',''),('mlt++-7','mlt++-7','/mlt++')]:

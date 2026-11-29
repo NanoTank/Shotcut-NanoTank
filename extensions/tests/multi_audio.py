@@ -137,14 +137,12 @@ def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None, des
                                  "-f", "hash", "-"], capture_output=True).stdout)
     assert len(set(video_hashes)) == 1, video_hashes
 
-    # Music and its music-only sibling differ by the original tone and shutter.
+    # Without a custom WAV, Camera Flash adds no sound to the original tone.
     original = decoded["five.mkv", 3]
     music = decoded["five.mkv", 2]
     music_only = decoded["five.mkv", 4]
     residual = [a - b - c for a, b, c in zip(music, music_only, original)]
-    peak = int(30 / float(fps) * RATE)
-    assert max(map(abs, residual[peak - 2000:peak + 7000])) > .04, "missing shutter"
-    assert max(map(abs, residual[:peak - 6000])) < .005, "shutter before its position"
+    assert max(map(abs, residual)) < .005, "unexpected default shutter audio"
 
     if (work / "denoised.mkv").exists():
         noise = []

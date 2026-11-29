@@ -15,6 +15,8 @@ import shutil
 import subprocess
 import tarfile
 
+from appimage_inputs import asset_path
+
 ROOT = Path(__file__).resolve().parents[2]
 PATCH = ROOT/'extensions/mlt-patches/timeremap-frame-precision.patch'
 
@@ -74,9 +76,10 @@ def build(directory):
         return
     if directory.exists():
         raise RuntimeError(f'Incomplete existing MLT build retained: {directory}; use a fresh output')
-    # This release overlay is qualified for the pinned Linux x86_64 SDK only.
-    qt = Path('/root/Qt/6.10.3/gcc_64/bin/qmake')
-    if not qt.is_file() or subprocess.check_output([str(qt), '-query', 'QT_VERSION'], text=True).strip() != '6.10.3':
+    # The overlay uses the Qt environment of the pinned Linux x86_64 SDK.
+    qt_version = json.loads((ROOT/'extensions/build/appimage.lock.json').read_text())['qt']
+    qt = Path('/root/Qt') / qt_version / 'gcc_64/bin/qmake'
+    if not qt.is_file() or subprocess.check_output([str(qt), '-query', 'QT_VERSION'], text=True).strip() != qt_version:
         raise RuntimeError('Build the MLT overlay inside the pinned official SDK image')
     if os.getuid() == 0:
         raise RuntimeError('Run as the mounted project owner, not root (see sdk-build.sh)')
@@ -85,7 +88,7 @@ def build(directory):
     if bits < 64 or '#define __x86_64__ 1' not in macros:
         raise RuntimeError('Unqualified precision/architecture for the NanoTank MLT overlay')
     wanted = inputs()
-    archive = ROOT/'.local-sdk/downloads/mlt.tar.gz'
+    archive = asset_path('mlt.tar.gz')
     if sha(archive) != wanted['archive_sha256']:
         raise RuntimeError('Pinned MLT archive checksum mismatch')
     directory.mkdir(parents=True)

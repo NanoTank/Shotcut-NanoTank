@@ -15,28 +15,21 @@ Shotcut NanoTank is an unofficial, extended Linux edition of the Shotcut video e
 - **Stream copy and codec search.** Copy eligible video or audio streams without re-encoding, combine copied and encoded outputs, and search the video and audio encoder lists by name or family. [Stream copy](extensions/docs/STREAM-COPY-EXPORT.md)
 - **NanoTank Cleanup.** Diagnose source footage, inspect original frames, correct aspect ratio and preview frame repairs. Supported repairs can produce a separate rendered file and can be adopted in the timeline in eligible cases. The `feature/adaptive-frame-repair` development branch also implements adaptive cadence detection. [Cleanup](extensions/docs/CLEANUP-PHASE-2C.md)
 
-## Install on Linux
+## Build a local AppImage
 
-The tested package format is an x86_64 Linux AppImage. When a release is available, download its AppImage and matching `.AppImage.sha256` file from the project's Releases page. In the download directory, set `image` to the exact downloaded filename.
-
-```bash
-image='REPLACE_WITH_THE_DOWNLOADED_FILENAME.AppImage'
-sha256sum -c "$image.sha256" && chmod +x "$image" && "./$image"
-```
-
-If FUSE is unavailable, run `"./$image" --appimage-extract` in a writable directory and start `./squashfs-root/AppRun`. The AppImage uses a separate `shotcut-nanotank` data directory under the XDG data directory. Set `SHOTCUT_NANOTANK_APPDATA` to choose another location.
-
-## Build from source
-
-Use a Linux x86_64 checkout with Docker, Python 3 with tar archive extraction filters, and curl. From the repository root, pull the SDK image named in the lockfile and run the build script. It downloads and verifies the pinned runtime and tools, builds the MLT timeremap overlay and application, runs the SDK tests and packages the result.
+Use x86_64 Linux with Docker Engine (local daemon accessible to your regular user), Git, curl, Python 3.12+ or a backport with tar extraction filters, and `flock` from util-linux. No host compiler, Qt or MLT SDK is needed. Ubuntu 24.04 and 26.04 provide the build prerequisites. For other distributions, use equivalent packages. The first build needs access to GitHub and Docker Hub.
 
 ```bash
-sdk_image=$(python3 -c 'import json; print(json.load(open("extensions/build/appimage.lock.json"))["sdk_image"])')
-docker pull "$sdk_image"
-bash extensions/build/appimage.sh --download
+git clone https://github.com/NanoTank/Shotcut-NanoTank.git
+cd Shotcut-NanoTank
+./build.sh
 ```
 
-The AppImage, checksum and build provenance are written to `out/`. Native development builds and isolated launchers are described in the build guide. [Build and test guide](extensions/README.md) · [SDK and runtime lockfile](extensions/build/appimage.lock.json)
+The script downloads the pinned official SDK, portable Shotcut runtime and packaging tools, verifies the input hashes, builds the checked-out sources and runs the SDK tests. The executable `out/Shotcut-NanoTank-<commit>-x86_64.AppImage`, its `.AppImage.sha256` and `out/nanotank-build.json` are produced locally. Verify the checksum from inside `out/` with `sha256sum -c <filename>.AppImage.sha256`, then launch the corresponding AppImage. It uses a separate `shotcut-nanotank` application data directory, configurable with `SHOTCUT_NANOTANK_APPDATA`.
+
+After `git pull`, run `./build.sh` again. Checkouts that contain this entry point use the lockfile from that revision. Downloads and extracted inputs in `.local-sdk/`, Docker's SDK image and incremental compilation in `build/` are reused. After builds and tests finish, you can remove generated SDK build directories under `build/` and the extracted packaging area under `test-work/packaging/` if it was retained. Keep `.local-sdk/downloads/` for future builds. `out/` contains your finished files. Adjust parallelism with `SHOTCUT_JOBS` (default six).
+
+Direct AppImage launch requires working FUSE. On Ubuntu 24.04/26.04, install `libfuse2t64` for FUSE 2 userspace support. If FUSE is unavailable, run the AppImage with `--appimage-extract` in a writable directory and run `./squashfs-root/AppRun`. The portable runtime requires the host graphics stack. On minimal Ubuntu installs, install `libva2 libva-drm2 libva-x11-2 libopengl0 libegl1 libgl1 libglx0` if missing. A graphical launch requires a desktop session. [Build and test guide](extensions/README.md) · [SDK and runtime lockfile](extensions/build/appimage.lock.json)
 
 ## Known limitations
 
@@ -48,5 +41,7 @@ The AppImage, checksum and build provenance are written to `out/`. Native develo
 ## License and credits
 
 The Shotcut-derived application is licensed under the GNU General Public License version 3 or later as specified in the applicable source notices. Third-party code and assets retain their own notices and terms. A distributed AppImage requires the applicable notices and corresponding source for the components it contains, including the build and packaging materials required by their licenses. [GPL text](COPYING) · [Upstream credits](https://shotcut.org/credits/)
+
+The 21 imported Sonniss sounds retain their upstream license. Permission to redistribute them independently in a fork, source archive or AppImage remains unresolved. This build assembles its inputs locally for personal use.
 
 For fork-specific bug reports, include the version or commit, Linux distribution, and reproducible steps. Use synthetic or licensed examples and remove private paths, credentials and project data before sharing logs. Issues reproducible in official Shotcut can be reported through its support channels. [Official Shotcut support](https://shotcut.org/howtos/)

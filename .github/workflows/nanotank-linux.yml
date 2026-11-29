@@ -1,4 +1,4 @@
-name: NanoTank Linux AppImage (review artifact)
+name: NanoTank Linux build and regression tests
 on:
   workflow_dispatch:
 permissions:
@@ -8,23 +8,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   appimage:
-    # Full AppImage builds are explicitly requested on main only.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Prepare pinned inputs
-        run: |
-          python3 extensions/build/prepare-appimage.py --download
-      - name: Fetch the pinned official SDK
-        run: |
-          IMAGE=$(python3 -c 'import json; print(json.load(open("extensions/build/appimage.lock.json"))["sdk_image"])')
-          docker pull "$IMAGE"
       - name: Build current fork and package extensions
-        run: extensions/build/appimage.sh > appimage-build.log 2>&1
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee appimage-build.log
       - name: Extract review artifact without FUSE
         run: |
           mkdir -p build/package-test
@@ -49,42 +42,4 @@ jobs:
           python3 extensions/tests/scrolltext_regression.py --build build/integration-sdk --runtime build/package-test/squashfs-root/usr/bin 2>&1 | tee build/package-scrolltext-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 1920x1080 2>&1 | tee build/package-hd-test.log
           python3 extensions/tests/render.py --bundle build/package-test/squashfs-root/usr/bin --smoke-size 3840x2160 2>&1 | tee build/package-4k-test.log
-      - name: Upload tested review artifact (no automatic release)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Shotcut-NanoTank-linux-x86_64
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            out/*.AppImage
-            out/*.sha256
-            out/nanotank-build.json
-      - name: Upload diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: NanoTank-build-diagnostics
-          retention-days: 3
-          path: |
-            appimage-build.log
-            build/integration-sdk/Testing/Temporary/LastTest.log
-            build/render-package/results.json
-            build/render-package/ffmpeg-version.txt
-            build/render-package-*/results.json
-            build/render-package-*/*.log
-            build/ae-warp-review/*.mp4
-            build/ae-warp-review/*.png
-            build/ae-warp-review/*.html
-            build/ae-warp-review/*.json
-            build/render-package/*.log
-            build/package-*.log
-            appdata/application-test-*/application.log
-            appdata/application-test-*/shotcut-log.txt
-            appdata/application-test-*/render.log
-            appdata/application-test-*/*.job.log
-            appdata/application-test-*/*.framemd5
-            appdata/application-test-*/*.audio-sha256
-            test-work/reports/**
-            test-work/speedzoom/**/application.log
-            test-work/speedzoom/**/render.log
-            test-work/speedzoom/**/review/*
+          python3 extensions/tests/multi_audio.py --appdir build/package-test/squashfs-root 2>&1 | tee build/package-multi-audio-test.log

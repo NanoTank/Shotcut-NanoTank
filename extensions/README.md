@@ -457,11 +457,8 @@ das alte Shotcut-Binary und die QML-Dateien der Laufzeitbasis werden ersetzt.
 Die Quellen des Forks werden dabei nicht auf den Stand der Laufzeitbasis gesetzt.
 
 ```bash
-# Docker muss verfügbar sein. Alle Builddaten bleiben im Checkout.
-python3 extensions/build/prepare-appimage.py --download
-IMAGE=$(python3 -c 'import json; print(json.load(open("extensions/build/appimage.lock.json"))["sdk_image"])')
-docker pull "$IMAGE"
-extensions/build/appimage.sh
+# Im Repository-Hauptverzeichnis, mit Zugriff auf Docker Engine.
+./build.sh
 ```
 
 Ergebnis: `out/Shotcut-NanoTank-<commit>-x86_64.AppImage`, SHA-256-Datei und

@@ -1,3 +1,22 @@
+# Exportoberfläche und Vorabprüfung
+
+Copyright (C) 2026 NanoTank.
+
+Lokaler Abnahmebuild auf `feature/export-ux-redesign` ab `66dde1fb`.
+Audio-Ausgaben haben einen gemeinsamen Reiter mit Liste und einem
+Detailbereich. Die Ausgabeübersicht zeigt den abgeleiteten Exportzustand.
+Stream-Copy verwendet bei Vorabprüfung und Export dieselbe Inspektion.
+MP3 mit regulärer Videoausgabe wird erkannt und kann per Klick korrigiert
+werden. Fehlgeschlagene Exportjobs zeigen Originalmeldungen und eine
+Kopieraktion. Der GDB-Repro des Absturzes in der Codec-Suchliste bestätigt
+die vorzeitige Freigabe während des Mausereignisses. Die Auswahl wird
+jetzt verzögert übernommen. Das aktualisierte Abnahme-AppImage enthält
+den Fix. Die kosmetische Nachbesserung richtet die Ausgabeübersicht aus
+und trennt Prüfstatus und Hinweiszeile. Das Layout-AppImage ist in beiden
+Themes getestet. [Bedienung, Testergebnisse und AppImage](extensions/docs/EXPORT-UX.md).
+
+---
+
 # Eigenständiger lokaler AppImage-Build
 
 Copyright (C) 2026 NanoTank.

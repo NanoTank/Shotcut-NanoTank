@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2022 Meltytech, LLC
+ * Copyright (c) 2018-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
 #define LISTSELECTIONDIALOG_H
 
 #include <QDialog>
+#include <QHash>
 
 namespace Ui {
 class ListSelectionDialog;
@@ -34,12 +35,14 @@ public:
     explicit ListSelectionDialog(const QStringList &list, QWidget *parent = 0);
     ~ListSelectionDialog();
     void setColors(const QStringList &colors);
+    void setSearchableLabels(const QHash<QString, QString> &labels, const QString &placeholder);
     void setSelection(const QStringList &selection);
     QStringList selection() const;
     QDialogButtonBox *buttonBox() const;
 
 private:
     Ui::ListSelectionDialog *ui;
+    bool m_hasLabels = false;
 
 private slots:
     void onItemActivated(QListWidgetItem *item);

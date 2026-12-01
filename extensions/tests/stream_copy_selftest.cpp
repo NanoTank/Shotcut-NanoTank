@@ -5,6 +5,7 @@
 #include "jobqueue.h"
 #include "mainwindow.h"
 #include "dialogs/addencodepresetdialog.h"
+#include "dialogs/listselectiondialog.h"
 #include "jobs/meltjob.h"
 #include "widgets/codeccombo.h"
 #include "mltcontroller.h"
@@ -27,6 +28,7 @@
 #include <QMessageBox>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QTranslator>
@@ -98,7 +100,7 @@ void streamCopySelfTest(MainWindow *window)
 
             auto encode = window->findChild<EncodeDock *>();
             encode->show();
-            auto format = encode->findChild<QComboBox *>("formatCombo");
+            auto format = encode->findChild<CodecCombo *>("formatCombo");
             auto from = encode->findChild<QComboBox *>("fromCombo");
             auto videoCopy = encode->findChild<QCheckBox *>("videoStreamCopy");
             auto audioCopy = encode->findChild<QCheckBox *>("audioStreamCopy");
@@ -132,8 +134,9 @@ void streamCopySelfTest(MainWindow *window)
             legacyPreset.set("meta.preset.audio_mode", 0);
             encode->loadPresetFromProperties(legacyPreset);
             check(!audioCopy->isChecked(), "legacy regular preset leaves global copy unchecked");
-            format->setCurrentText("matroska");
+            format->setCurrentIndex(format->findData("matroska"));
             from->setCurrentIndex(from->findData("timeline"));
+            legacyPreset.set("f", "matroska");
             legacyPreset.set("vcodec", "libx264");
             legacyPreset.set("acodec", "aac");
             encode->loadPresetFromProperties(legacyPreset);
@@ -183,8 +186,37 @@ void streamCopySelfTest(MainWindow *window)
             auto tabs = encode->findChild<QTabWidget *>("tabWidget");
             if (!tabs->isVisible())
                 encode->findChild<QPushButton *>("advancedButton")->click();
+            check(format->currentData() == "matroska"
+                      && format->currentText() == QStringLiteral("Matroska – MKV (matroska)"),
+                  "container alias preserves preset ID");
+            auto menu = startSearch(format);
+            search(menu, "quicktime", format, "mov");
+            search(menu, "matroska", format, "matroska");
+            format->hidePopup();
+            advance();
+            bool hardwareSearch = false;
+            QTimer::singleShot(0, encode, [&] {
+                auto dialog = qobject_cast<ListSelectionDialog *>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                const auto search = dialog->findChild<QLineEdit *>("listSelectionSearch");
+                const auto list = dialog->findChild<QListWidget *>();
+                if (search && list && list->count()) {
+                    auto choice = list->item(0);
+                    const auto id = choice->data(Qt::UserRole).toString();
+                    search->setText(id);
+                    hardwareSearch = !choice->isHidden() && !id.isEmpty() && choice->text() != id;
+                    search->setText(choice->text().section(" (", 0, 0));
+                    hardwareSearch = hardwareSearch && !choice->isHidden();
+                    dialog->setSelection({id});
+                    hardwareSearch = hardwareSearch && dialog->selection() == QStringList{id};
+                }
+                dialog->reject();
+            });
+            QMetaObject::invokeMethod(encode, "on_hwencodeButton_clicked");
+            check(hardwareSearch, "hardware configuration searches labels and preserves encoder IDs");
             setTab("videoTab");
-            auto menu = startSearch(videoCodec);
+            menu = startSearch(videoCodec);
             search(menu, "aVc", videoCodec, "libx264");
             search(menu, "HEVC", videoCodec, "libx265");
             search(menu, "265", videoCodec, "libx265");
@@ -206,10 +238,23 @@ void streamCopySelfTest(MainWindow *window)
                               Qt::LeftButton, Qt::NoModifier);
             QMouseEvent release(QEvent::MouseButtonRelease, position, global, Qt::LeftButton,
                                 Qt::NoButton, Qt::NoModifier);
+            // Activation may run handlers that process deferred deletions. The
+            // result view must survive the mouse event before those handlers run.
+            const QPointer<QListWidget> results(list);
+            bool activated = false;
+            const auto activation = QObject::connect(audioCodec, &QComboBox::activated,
+                                                      encode, [&](int) {
+                activated = true;
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            });
             QApplication::sendEvent(list->viewport(), &press);
             QApplication::sendEvent(list->viewport(), &release);
+            check(!activated && results && results->isVisible(),
+                  "mouse release finishes before the codec popup is torn down");
             advance();
-            check(audioCodec->currentData() == "libopus", "mouse selects audio encoder");
+            QObject::disconnect(activation);
+            check(activated && !results && audioCodec->currentData() == "libopus",
+                  "queued mouse selection applies the technical ID and closes the popup");
             audioCodec->setCurrentIndex(audioCodec->findData("aac"));
             setTab("videoTab");
             menu = startSearch(videoCodec);
@@ -244,9 +289,34 @@ void streamCopySelfTest(MainWindow *window)
             encode->loadPresetFromProperties(savedCodecPreset);
             check(videoCodec->currentData() == "libsvtav1", "saved encoder loads back");
 
+            const auto validation = encode->findChild<QLabel *>("exportValidationStatus");
+            const auto summary = encode->findChild<QListWidget *>("exportSummary");
+            const auto containerValue = encode->findChild<QLabel *>("exportSummaryContainer");
+            const auto videoValue = encode->findChild<QLabel *>("exportSummaryVideo");
+            const auto audioValue = encode->findChild<QLabel *>("exportSummaryAudio");
+            const auto chapterValue = encode->findChild<QLabel *>("exportSummaryChapters");
+            const auto icon = encode->findChild<QLabel *>("exportValidationIcon");
+            const auto detail = encode->findChild<QLabel *>("exportValidationDetail");
+            const auto summaryText = [&] {
+                QStringList rows;
+                for (int i = 0; i < summary->count(); ++i)
+                    rows.append(summary->item(i)->text());
+                return rows.join(' ');
+            };
+            const auto waitForValidation = [&](const QString &expected) {
+                for (int i = 0; i < 400 && !validation->text().contains(expected); ++i)
+                    advance();
+                check(validation->text().contains(expected), validation->text());
+            };
+            check(validation && summary && containerValue && videoValue && audioValue && chapterValue
+                      && icon && detail, "validation and output summary");
+            check(german.translate("EncodeDock", "No conflicts found in the preflight check")
+                      == QStringLiteral("Keine Konflikte bei der Vorabprüfung"),
+                  "short German success status");
             chapters->setChecked(true);
 
-            const auto run = [&](const QString &name, bool reject = false, bool cancel = false) {
+            const auto run = [&](const QString &name, bool reject = false, bool cancel = false,
+                                 const QString &expectReason = {}) {
                 const auto target = work + '/' + name;
                 QEventLoop loop;
                 bool finished = false;
@@ -292,14 +362,44 @@ void streamCopySelfTest(MainWindow *window)
                     QTimer::singleShot(25000, &loop, &QEventLoop::quit);
                     loop.exec();
                 }
-                check(reject ? (!finished && (rejection.contains("volume", Qt::CaseInsensitive) || rejection.contains("gain", Qt::CaseInsensitive)))
+                check(reject ? (!finished && (expectReason.isEmpty()
+                                              ? (rejection.contains("volume", Qt::CaseInsensitive)
+                                                 || rejection.contains("gain", Qt::CaseInsensitive))
+                                              : rejection.contains(expectReason)))
                              : (finished && success != cancel),
                       name + ' ' + rejection);
                 check(QFile::exists(target) == (!reject && !cancel), name + " result publication");
             };
             run("svt.mkv");
             videoCodec->setCurrentIndex(videoCodec->findData("libx264"));
+            waitForValidation("No conflicts found");
+            check(summaryText().contains("Normal timeline mix") && audioValue->text() == "1"
+                      && !icon->pixmap().isNull() && detail->isVisible()
+                      && detail->text() == "The destination and rendering are checked at export."
+                      && !validation->text().contains(detail->text()), "compact summary and separate success note");
             run("regular.mkv");
+            auto disableVideo = encode->findChild<QCheckBox *>("disableVideoCheckbox");
+            format->setCurrentIndex(format->findData("mp3"));
+            audioCodec->setCurrentIndex(audioCodec->findData("libmp3lame"));
+            check(validation->text().contains("pending"), "format change invalidates previous success");
+            waitForValidation("does not support a regular video track");
+            check(!disableVideo->isChecked() && validation->text().contains("disable-video")
+                      && !icon->pixmap().isNull() && !detail->isVisible(),
+                  "MP3 conflict shows its own status and offers an explicit action");
+            run("conflict.mp3", true, false, "does not support a regular video track");
+            QMetaObject::invokeMethod(validation, "linkActivated", Q_ARG(QString, "disable-video"));
+            check(disableVideo->isChecked() && validation->text().contains("pending"),
+                  "quick fix changes video setting and restarts validation");
+            waitForValidation("Chapter markers will be omitted");
+            run("audio-only.mp3");
+            auto disableAudio = encode->findChild<QCheckBox *>("disableAudioCheckbox");
+            disableAudio->setChecked(true);
+            waitForValidation("Select at least one video or audio stream");
+            disableAudio->setChecked(false);
+            disableVideo->setChecked(false);
+            audioCodec->setCurrentIndex(audioCodec->findData("aac"));
+            format->setCurrentIndex(format->findData("matroska"));
+            chapters->setChecked(true);
             videoCopy->setChecked(true);
             audioCopy->setChecked(true);
             auto width = encode->findChild<QSpinBox *>("widthSpinner");
@@ -307,6 +407,11 @@ void streamCopySelfTest(MainWindow *window)
             const auto originalWidth = width->value();
             check(!width->isEnabled() && !videoCodec->isEnabled() && !audioCodec->isEnabled()
                       && !audioChannels->isEnabled(), "both global encoding panels are disabled");
+            waitForValidation("No conflicts found");
+            model->setTrackMute(1, !MultiAudio::tracks(*model).at(1).muted);
+            check(validation->text().contains("pending"), "timeline invalidates successful validation synchronously");
+            model->setTrackMute(1, !MultiAudio::tracks(*model).at(1).muted);
+            waitForValidation("No conflicts found");
             run("remux.mkv");
             run("cancelled.mkv", false, true);
             videoCopy->setChecked(false);
@@ -319,11 +424,11 @@ void streamCopySelfTest(MainWindow *window)
             audioCopy->setChecked(false);
             check(audioCodec->isEnabled() && audioCodec->currentData().toString() == "aac"
                       && audioChannels->isEnabled(), "global audio options are restored");
-            format->setCurrentText("mov");
+            format->setCurrentIndex(format->findData("mov"));
             run("audio-encoded.mov");
-            format->setCurrentText("mp4");
+            format->setCurrentIndex(format->findData("mp4"));
             run("audio-encoded.mp4");
-            format->setCurrentText("matroska");
+            format->setCurrentIndex(format->findData("matroska"));
             audioCopy->setChecked(true);
 
             auto outputs = MultiAudio::outputs(*model, true);
@@ -360,22 +465,26 @@ void streamCopySelfTest(MainWindow *window)
             };
             settleEditor();
             auto rowWidget = audioRow();
-            rowWidget->findChild<QToolButton *>("audioOutputHeader")->setChecked(true);
+            setTab("audioOutputsGroup");
+            auto outputList = encode->findChild<QListWidget *>("audioOutputList");
+            outputList->setCurrentRow(filteredOutput);
+            rowWidget->findChild<QToolButton *>("audioOutputAdvanced")->setChecked(true);
             auto rowCodec = rowWidget->findChild<CodecCombo *>("audioOutputCodec");
             auto rowBitrate = rowWidget->findChild<QLineEdit *>("audioOutputBitrate");
             auto rowChannels = rowWidget->findChild<QSpinBox *>("audioOutputChannels");
             auto rowLayout = rowWidget->findChild<QLineEdit *>("audioOutputLayout");
-            auto include = rowWidget->findChild<QCheckBox *>("audioOutputEnabled");
+            auto include = rowWidget->findChild<QRadioButton *>("audioOutputExclude");
+            auto copyTrack = rowWidget->findChild<QRadioButton *>("audioOutputCopy");
             auto defaultTrack = rowWidget->findChild<QCheckBox *>("audioOutputDefault");
-            check(!rowCodec->isEnabled() && rowCodec->currentData() == "copy"
-                      && !rowBitrate->isEnabled() && !rowChannels->isEnabled()
-                      && !rowLayout->isEnabled() && include->isEnabled() && defaultTrack->isEnabled(),
+            check(copyTrack->isChecked() && !rowCodec->isVisible()
+                      && !rowBitrate->isVisible() && !rowChannels->isVisible()
+                      && !rowLayout->isVisible() && include->isEnabled() && defaultTrack->isEnabled(),
                   "global copy forces copy and leaves selection and metadata enabled");
             const auto setMetadata = [&](const char *objectName, const QString &value) {
                 auto field = rowWidget->findChild<QLineEdit *>(objectName);
                 check(field && field->isEnabled(), objectName);
                 field->setText(value);
-                QMetaObject::invokeMethod(field, "editingFinished");
+                QMetaObject::invokeMethod(field, "textEdited", Q_ARG(QString, value));
                 settleEditor();
             };
             setMetadata("audioOutputName", "Audio commentary");
@@ -383,28 +492,51 @@ void streamCopySelfTest(MainWindow *window)
             setMetadata("audioOutputDisposition", "comment");
             defaultTrack->click();
             settleEditor();
+            waitForValidation("Cannot copy audio output");
+            check(validation->text().contains("audio:") && outputList->item(filteredOutput)->text().contains("Export conflict"),
+                  "copy conflict links to the affected output");
             run("rejected.mkv", true);
             include->click();
             settleEditor();
             run("excluded.mkv");
-            include->click();
+            copyTrack->click();
             settleEditor();
             audioCopy->setChecked(false);
             check(rowCodec->isEnabled() && rowCodec->currentData() == "aac"
                       && rowBitrate->isEnabled() && rowBitrate->text() == "128k"
                       && rowChannels->isEnabled() && rowChannels->value() == 2
-                      && rowLayout->isEnabled() && rowLayout->text() == "stereo",
+                      && rowLayout->text() == "stereo",
                   "individual encoding settings are restored after global copy");
-            setTab("audioTab");
+            setTab("audioOutputsGroup");
             menu = startSearch(rowCodec);
             search(menu, "libopus", rowCodec, "libopus");
-            search(menu, "stream copy", rowCodec, "copy");
+            search(menu, "Opus", rowCodec, "libopus");
             rowCodec->hidePopup();
             advance();
             check(rowCodec->currentData() == "aac", "individual search preserves restored AAC");
             const auto title = encode->findChild<QLineEdit *>("metaTitleLineEdit");
             title->setText("Overridden title");
             run("mixed.mkv");
+            const auto beforeMixed = MultiAudio::outputs(*model, true);
+            auto mixed = beforeMixed;
+            mixed[2].codec = "libopus";
+            mixed[2].bitrate = "96k";
+            auto omitted = mixed[2];
+            omitted.id = "test-excluded-audio-output";
+            omitted.name = "Excluded commentary";
+            omitted.derived = false;
+            omitted.exportEnabled = false;
+            mixed.append(omitted);
+            MultiAudio::setOutputs(*model, mixed);
+            waitForValidation("No conflicts found");
+            const auto overview = summaryText();
+            check(containerValue->text().contains("Matroska") && videoValue->text() == "Copy without encoding"
+                      && audioValue->text() == "3" && overview.contains("AAC")
+                      && overview.contains("Opus") && overview.contains("96k")
+                      && overview.contains("Excluded commentary") && overview.contains("Will not be exported")
+                      && chapterValue->text() == "Embed", "mixed export overview");
+            run("mixed-overview.mkv");
+            MultiAudio::setOutputs(*model, beforeMixed);
             title->clear();
             QMetaObject::invokeMethod(audioCopy, "clicked", Q_ARG(bool, false));
             check(window->saveXML(project), "save individual audio options");

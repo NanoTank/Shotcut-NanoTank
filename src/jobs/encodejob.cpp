@@ -80,14 +80,19 @@ EncodeJob::EncodeJob(const QString &name,
     action = new QAction(tr("Embed Markers as Chapters..."), this);
     connect(action, SIGNAL(triggered()), this, SLOT(onEmbedChapters()));
     m_successActions << action;
+    connect(this, &QProcess::readyReadStandardOutput, this, [this] {
+        appendToLog(QString::fromLocal8Bit(readAllStandardOutput()));
+    });
     connect(this, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (m_audioExport && error == QProcess::FailedToStart) {
-            appendToLog(errorString() + '\n');
+        appendToLog(errorString() + '\n');
+        if (error != QProcess::FailedToStart)
+            return;
+        if (m_audioExport)
             finishAudioExport(false);
-        } else if (m_remuxing && error == QProcess::FailedToStart) {
-            appendToLog(errorString() + '\n');
+        else if (m_remuxing)
             finishChapterRemux(1, QProcess::CrashExit);
-        }
+        else
+            AbstractJob::onFinished(1, QProcess::CrashExit);
     });
 }
 
@@ -244,11 +249,15 @@ void EncodeJob::advanceAudioExport(int exitCode, QProcess::ExitStatus status)
     }
     QFile source(work.xml[work.phase]);
     if (!source.open(QIODevice::ReadOnly) || !m_xml->open()) {
+        appendToLog(tr("Could not open the render instructions: %1")
+                        .arg(source.isOpen() ? m_xml->errorString() : source.errorString()) + '\n');
         finishAudioExport(false);
         return;
     }
     const auto bytes = source.readAll();
     const bool written = m_xml->resize(0) && m_xml->write(bytes) == bytes.size() && m_xml->flush();
+    if (!written)
+        appendToLog(tr("Could not write the render instructions: %1").arg(m_xml->errorString()) + '\n');
     m_xml->close();
     if (!written) {
         finishAudioExport(false);
@@ -311,6 +320,7 @@ void EncodeJob::startAudioMux()
         QFile file(metadataPath);
         if (!file.open(QIODevice::WriteOnly) || file.write(m_chapterMetadata) != m_chapterMetadata.size()
             || !file.flush()) {
+            appendToLog(tr("Could not write chapter metadata: %1").arg(file.errorString()) + '\n');
             finishAudioExport(false);
             return;
         }
@@ -391,8 +401,11 @@ void EncodeJob::finishAudioExport(bool success)
         } else {
             success = false;
         }
-        if (!success)
+        if (!success) {
             appendToLog(tr("Could not replace the export destination.") + '\n');
+            if (error)
+                appendToLog(QString::fromStdString(error.message()) + '\n');
+        }
     }
     if (!success && !stopped())
         appendToLog(tr("Exporting audio output tracks failed.") + '\n');
@@ -430,6 +443,8 @@ void EncodeJob::startChapterRemux()
         || !metadata.open(QIODevice::WriteOnly) || metadata.write(m_chapterMetadata) != m_chapterMetadata.size()
         || !metadata.flush()) {
         appendToLog(tr("Could not prepare chapter embedding.") + '\n');
+        if (metadata.error() != QFileDevice::NoError)
+            appendToLog(metadata.errorString() + '\n');
         metadata.close();
         finishChapterRemux(1, QProcess::NormalExit);
         return;
@@ -701,6 +716,10 @@ void EncodeJob::onEmbedChapters()
 
 void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
+    // QProcess resets its output buffers each time a render or mux phase starts.
+    // Drain both channels before any retry or transition.
+    appendToLog(QString::fromLocal8Bit(readAllStandardOutput()));
+    appendToLog(QString::fromLocal8Bit(readAllStandardError()));
     if (m_audioExport) {
         advanceAudioExport(exitCode, exitStatus);
         return;
@@ -711,7 +730,6 @@ void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
     }
     if (!stopped() && exitStatus == QProcess::NormalExit && exitCode == 0
         && !m_chapterMetadata.isEmpty()) {
-        appendToLog(QString::fromLocal8Bit(readAllStandardError()));
         emit progressUpdated(m_item, 99);
         startChapterRemux();
         return;
@@ -721,8 +739,10 @@ void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
         appendToLog(QStringLiteral("Failed with exit code %1\n").arg(exitCode));
         bool isParallel = false;
         // Parse the XML.
-        if (!m_xml->open()) {
-            LOG_ERROR() << "Failed to open XML file for reading" << m_xml->fileName();
+        if (!m_xml || !m_xml->open()) {
+            if (m_xml)
+                appendToLog(m_xml->errorString() + '\n');
+            AbstractJob::onFinished(exitCode, exitStatus);
             return;
         }
         QDomDocument dom(xmlPath());
@@ -744,7 +764,8 @@ void EncodeJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
             MAIN.showStatusMessage(message);
             appendToLog(message.append("\n"));
             if (!m_xml->open()) {
-                LOG_ERROR() << "Failed to open XML file for reading" << m_xml->fileName();
+                appendToLog(m_xml->errorString() + '\n');
+                AbstractJob::onFinished(exitCode, exitStatus);
                 return;
             }
             QTextStream textStream(m_xml.data());

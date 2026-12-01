@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2020 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,6 +22,8 @@
 
 class AbstractJob;
 class QStandardItem;
+class QPlainTextEdit;
+class QWidget;
 
 namespace Ui {
 class JobsDock;
@@ -44,7 +46,12 @@ protected:
     void resizeEvent(QResizeEvent *event);
 
 private:
+    bool failedExport(const QModelIndex &index) const;
+    void updateExportError();
+    void showExportError(AbstractJob *job);
     Ui::JobsDock *ui;
+    QWidget *m_errorPanel;
+    QPlainTextEdit *m_errorTail;
 
 private slots:
     void on_treeView_customContextMenuRequested(const QPoint &pos);

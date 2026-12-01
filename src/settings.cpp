@@ -355,6 +355,26 @@ void ShotcutSettings::setWindowGeometryDefault(const QByteArray &a)
     settings.setValue("geometryDefault", a);
 }
 
+QByteArray ShotcutSettings::exportDockGeometry() const
+{
+    return settings.value("export/floatingGeometry").toByteArray();
+}
+
+void ShotcutSettings::setExportDockGeometry(const QByteArray &geometry)
+{
+    settings.setValue("export/floatingGeometry", geometry);
+}
+
+QByteArray ShotcutSettings::exportAudioSplitter() const
+{
+    return settings.value("export/audioOutputSplitter").toByteArray();
+}
+
+void ShotcutSettings::setExportAudioSplitter(const QByteArray &state)
+{
+    settings.setValue("export/audioOutputSplitter", state);
+}
+
 QByteArray ShotcutSettings::windowState() const
 {
     return settings.value("windowState2").toByteArray();

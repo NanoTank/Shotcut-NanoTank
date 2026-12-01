@@ -87,6 +87,8 @@ private:
     bool m_ran;
     bool m_killed;
     QString m_log;
+    QString m_logTail;
+    bool m_logTruncated = false;
     QString m_label;
     QElapsedTimer m_estimateTime;
     int m_startingPercent;

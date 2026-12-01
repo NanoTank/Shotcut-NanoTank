@@ -122,6 +122,10 @@ public:
     void setWindowGeometry(const QByteArray &);
     QByteArray windowGeometryDefault() const;
     void setWindowGeometryDefault(const QByteArray &);
+    QByteArray exportDockGeometry() const;
+    void setExportDockGeometry(const QByteArray &geometry);
+    QByteArray exportAudioSplitter() const;
+    void setExportAudioSplitter(const QByteArray &state);
     QByteArray windowState() const;
     void setWindowState(const QByteArray &);
     QByteArray windowStateDefault() const;

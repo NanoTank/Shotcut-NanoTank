@@ -119,6 +119,7 @@ public:
 
 signals:
     void audioChannelsChanged();
+    void exportSourceChanged();
     void processingModeChanged();
     void producerOpened(bool withReopen = true);
     void profileChanged();

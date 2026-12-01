@@ -26,6 +26,8 @@
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
 #include <QStringList>
+#include <atomic>
+#include <memory>
 
 class QTreeWidgetItem;
 class QTemporaryFile;
@@ -52,6 +54,9 @@ protected:
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QListWidget;
+class QTimer;
+class QFileSystemWatcher;
 
 class EncodeDock : public QDockWidget
 {
@@ -152,6 +157,9 @@ private slots:
 
     void on_hdrMetaButton_clicked();
 
+protected:
+    bool event(QEvent *event) override;
+
 private:
     enum {
         RateControlAverage = 0,
@@ -183,7 +191,38 @@ private:
     QString configuredContainer() const;
     QString chapterContainer(const QString &target = {}) const;
     void updateAudioOutputs();
-    bool validateAudioOutputs(const QString &target, bool dualPass);
+    struct ValidationIssue;
+    struct MuxPlan;
+    ValidationIssue configurationIssue(const QString &target);
+    void setValidationWarning(const ValidationIssue &warning, const QString &detail = {});
+    ValidationIssue audioOutputsIssue(const QString &target, bool dualPass);
+    MuxPlan muxPlan(Mlt::Producer *service, const QDomDocument &document, const QString &target,
+                    int pass);
+    static ValidationIssue inspectMux(MuxPlan &plan, bool prepareMetadata = true);
+    std::unique_ptr<Mlt::Producer> normalizeExportSource(Mlt::Producer *&service);
+    QDomDocument exportDocument(Mlt::Producer *service, QTemporaryFile &snapshot);
+    int exportPass() const;
+    void invalidateExportSummary();
+    void updateExportSummary();
+    void validateExportSummary();
+    void setValidationIssue(const ValidationIssue &issue, const QString &pending = {});
+    void showValidationStatus(const QIcon &icon, const QString &text, const QString &detail = {});
+    QLabel *m_summaryContainer = nullptr;
+    QLabel *m_summaryVideo = nullptr;
+    QLabel *m_summaryAudio = nullptr;
+    QLabel *m_summaryChapters = nullptr;
+    QListWidget *m_summary = nullptr;
+    QLabel *m_validationStatus = nullptr;
+    QLabel *m_validationIcon = nullptr;
+    QLabel *m_validationDetail = nullptr;
+    QTimer *m_validationTimer = nullptr;
+    QFileSystemWatcher *m_mediaWatcher = nullptr;
+    bool m_summaryRefreshPending = false;
+    bool m_floatingGeometryEnabled = false;
+    quint64 m_validationGeneration = 0;
+    std::shared_ptr<std::atomic<quint64>> m_validationEpoch =
+        std::make_shared<std::atomic<quint64>>(0);
+    bool m_validationRunning = false;
     void updateChapterOption();
     QByteArray chapterMetadata(const QString &container, int first, int pastEnd) const;
     Mlt::Properties *m_profiles;

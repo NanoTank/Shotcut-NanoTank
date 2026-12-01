@@ -61,7 +61,7 @@ QByteArray serialize(const Outputs &outputs)
         sorted.sort();
         for (const auto &id : sorted)
             ids.append(id);
-        array.append(QJsonObject{{"name", output.name},
+        QJsonObject entry{{"name", output.name},
                                  {"language", output.language},
                                  {"automatic", output.automatic},
                                  {"default", output.isDefault},
@@ -80,7 +80,10 @@ QByteArray serialize(const Outputs &outputs)
                                  {"editedLanguage", output.editedLanguage},
                                  {"editedDisposition", output.editedDisposition},
                                  {"editedDefault", output.editedDefault},
-                                 {"derived", output.derived}});
+                                 {"derived", output.derived}};
+        if (!output.savedEncoder.isEmpty())
+            entry.insert("savedEncoder", output.savedEncoder);
+        array.append(entry);
     }
     return isStandard(outputs) ? QByteArray() : QJsonDocument(array).toJson(QJsonDocument::Compact);
 }
@@ -133,7 +136,7 @@ void upgradeProject(MultitrackModel &model)
     }
 }
 
-Outputs outputs(MultitrackModel &model, bool separate)
+Outputs outputs(MultitrackModel &model, bool separate, bool includeUnrouted)
 {
     Outputs result;
     if (model.tractor()) {
@@ -149,6 +152,7 @@ Outputs outputs(MultitrackModel &model, bool separate)
             output.id = object.value("id").toString();
             output.exportEnabled = object.value("export").toBool(true);
             output.codec = object.value("codec").toString();
+            output.savedEncoder = object.value("savedEncoder").toString();
             output.bitrate = object.value("bitrate").toString();
             output.channels = object.value("channels").toInt();
             output.layout = object.value("layout").toString();
@@ -166,9 +170,10 @@ Outputs outputs(MultitrackModel &model, bool separate)
         }
     }
     if (separate && model.tractor()) {
-        result.removeIf([](const Output &output) {
-            return !output.automatic && output.tracks.isEmpty() && !output.id.isEmpty();
-        });
+        if (!includeUnrouted)
+            result.removeIf([](const Output &output) {
+                return !output.automatic && output.tracks.isEmpty() && !output.id.isEmpty();
+            });
         const auto sources = tracks(model, true);
         if (isStandard(result))
             result.clear();
@@ -216,7 +221,7 @@ Outputs outputs(MultitrackModel &model, bool separate)
     return result;
 }
 
-QList<Track> tracks(MultitrackModel &model, bool assignIds)
+QList<Track> tracks(MultitrackModel &model, bool assignIds, bool sourceInfo)
 {
     QList<Track> result;
     if (!model.tractor())
@@ -236,19 +241,38 @@ QList<Track> tracks(MultitrackModel &model, bool assignIds)
         }
         seen.insert(id);
         QJsonObject source;
-        if (assignIds) {
+        if (assignIds || sourceInfo) {
             Mlt::Playlist playlist(*track);
+            bool foundClip = false;
             for (int clip = 0; clip < playlist.count(); ++clip) {
                 if (playlist.is_blank(clip))
                     continue;
+                if (foundClip) {
+                    source = {};
+                    break;
+                }
+                foundClip = true;
                 const std::unique_ptr<Mlt::ClipInfo> info(playlist.clip_info(clip));
-                if (info && info->producer)
-                    source = QJsonDocument::fromJson(info->producer->get("shotcut:sourceStream")).object();
-                break;
+                if (info && info->producer) {
+                    auto &producer = *info->producer;
+                    source = QJsonDocument::fromJson(producer.get("shotcut:sourceStream")).object();
+                    if (source.isEmpty() && producer.get("audio_index") && producer.get_int("audio_index") >= 0) {
+                        const auto prefix = QStringLiteral("meta.media.%1.")
+                                                .arg(producer.get_int("audio_index"));
+                        const auto codec = QString::fromUtf8(producer.get(qUtf8Printable(prefix + "codec.name")));
+                        if (!codec.isEmpty()) {
+                            source.insert("codec_name", codec);
+                            const auto rate = producer.get_int(qUtf8Printable(prefix + "codec.sample_rate"));
+                            if (rate > 0)
+                                source.insert("sample_rate", QString::number(rate));
+                        }
+                    }
+                }
             }
         }
         result.append({id, QString::fromUtf8(track->get(kTrackNameProperty)),
-                       bool(track->get_int("hide") & 2), source});
+                       bool(track->get_int("hide") & 2), source,
+                       reinterpret_cast<quintptr>(track->get_producer())});
     }
     return result;
 }

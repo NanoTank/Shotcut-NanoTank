@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2024 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -33,8 +33,8 @@ TextViewerDialog::TextViewerDialog(QWidget *parent, bool forMltXml)
     , m_forMltXml(forMltXml)
 {
     ui->setupUi(this);
-    auto button = ui->buttonBox->addButton(tr("Copy"), QDialogButtonBox::ActionRole);
-    connect(button, &QAbstractButton::clicked, this, [&]() {
+    m_copyButton = ui->buttonBox->addButton(tr("Copy"), QDialogButtonBox::ActionRole);
+    connect(m_copyButton, &QAbstractButton::clicked, this, [&]() {
         QGuiApplication::clipboard()->setText(ui->plainTextEdit->toPlainText());
     });
 }
@@ -57,6 +57,11 @@ void TextViewerDialog::setText(const QString &s, bool scroll)
 QDialogButtonBox *TextViewerDialog::buttonBox() const
 {
     return ui->buttonBox;
+}
+
+void TextViewerDialog::setCopyButtonText(const QString &text)
+{
+    m_copyButton->setText(text);
 }
 
 void TextViewerDialog::on_buttonBox_accepted()

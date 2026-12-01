@@ -7005,6 +7005,7 @@ void MainWindow::onClipboardChanged()
 
 void MainWindow::sourceUpdated()
 {
+    emit exportSourceChanged();
     if (MLT.isClip()) {
         m_sourceUpdatedAt = QDateTime::currentDateTime();
     }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2024 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,6 +21,7 @@
 #include <QDialog>
 
 class QDialogButtonBox;
+class QPushButton;
 
 namespace Ui {
 class TextViewerDialog;
@@ -35,6 +36,7 @@ public:
     ~TextViewerDialog();
     void setText(const QString &s, bool scroll = false);
     QDialogButtonBox *buttonBox() const;
+    void setCopyButtonText(const QString &text);
 
 private slots:
     void on_buttonBox_accepted();
@@ -42,6 +44,7 @@ private slots:
 private:
     Ui::TextViewerDialog *ui;
     bool m_forMltXml;
+    QPushButton *m_copyButton;
 };
 
 #endif // TEXTVIEWERDIALOG_H

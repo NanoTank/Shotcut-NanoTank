@@ -14,6 +14,8 @@ class CodecCombo : public QComboBox
     Q_OBJECT
 public:
     explicit CodecCombo(QWidget *parent = nullptr);
+    static QString containerLabel(const QString &id);
+    void setContainers(QStringList names);
     void setEncoders(const QStringList &names, bool video, bool individual = false);
     void showPopup() override;
     void hidePopup() override;

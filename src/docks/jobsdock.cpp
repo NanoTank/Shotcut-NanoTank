@@ -21,6 +21,7 @@
 #include "Logger.h"
 #include "dialogs/textviewerdialog.h"
 #include "jobqueue.h"
+#include "jobs/encodejob.h"
 
 #include <QtWidgets>
 
@@ -40,6 +41,34 @@ JobsDock::JobsDock(QWidget *parent)
     header->setSectionResizeMode(JobQueue::COLUMN_OUTPUT, QHeaderView::Stretch);
     header->setSectionResizeMode(JobQueue::COLUMN_STATUS, QHeaderView::ResizeToContents);
     ui->cleanButton->hide();
+    m_errorPanel = new QWidget(ui->dockWidgetContents);
+    m_errorPanel->setObjectName("exportErrorPanel");
+    auto panel = new QVBoxLayout(m_errorPanel);
+    panel->setContentsMargins(2, 4, 2, 4);
+    panel->addWidget(new QLabel(tr("Export failed"), m_errorPanel));
+    m_errorTail = new QPlainTextEdit(m_errorPanel);
+    m_errorTail->setObjectName("exportErrorTail");
+    m_errorTail->setReadOnly(true);
+    m_errorTail->setMaximumHeight(m_errorTail->fontMetrics().lineSpacing() * 5 + 12);
+    panel->addWidget(m_errorTail);
+    auto buttons = new QHBoxLayout;
+    panel->addLayout(buttons);
+    auto details = new QPushButton(tr("Error details…"), m_errorPanel);
+    auto copy = new QPushButton(tr("Copy error details"), m_errorPanel);
+    copy->setObjectName("copyExportErrorDetails");
+    buttons->addWidget(details);
+    buttons->addWidget(copy);
+    ui->verticalLayout_2->insertWidget(1, m_errorPanel);
+    m_errorPanel->hide();
+    connect(details, &QPushButton::clicked, this, [this] { showExportError(currentJob()); });
+    connect(copy, &QPushButton::clicked, this, [this] {
+        if (auto job = currentJob())
+            QGuiApplication::clipboard()->setText(job->log());
+    });
+    connect(ui->treeView->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            &JobsDock::updateExportError, Qt::QueuedConnection);
+    connect(&JOBS, &QAbstractItemModel::rowsRemoved, this, &JobsDock::updateExportError,
+            Qt::QueuedConnection);
     LOG_DEBUG() << "end";
 }
 
@@ -79,8 +108,50 @@ void JobsDock::onJobAdded()
     connect(JOBS.jobFromIndex(index),
             SIGNAL(progressUpdated(QStandardItem *, int)),
             SLOT(onProgressUpdated(QStandardItem *, int)));
+    auto job = JOBS.jobFromIndex(index);
+    if (qobject_cast<EncodeJob *>(job)) {
+        connect(job, &AbstractJob::finished, this, [this](AbstractJob *finishedJob, bool success) {
+            if (!success && !finishedJob->stopped() && finishedJob->standardItem()) {
+                const auto row = finishedJob->standardItem()->row();
+                ui->treeView->setCurrentIndex(JOBS.index(row, JobQueue::COLUMN_OUTPUT));
+                updateExportError();
+                show();
+            }
+        });
+    }
     show();
     raise();
+}
+
+bool JobsDock::failedExport(const QModelIndex &index) const
+{
+    return index.isValid() && qobject_cast<EncodeJob *>(JOBS.jobFromIndex(index))
+           && index.siblingAtColumn(JobQueue::COLUMN_STATUS).data(JobQueue::FailedRole).toBool();
+}
+
+void JobsDock::updateExportError()
+{
+    const auto index = ui->treeView->currentIndex();
+    const bool showFailure = failedExport(index);
+    m_errorPanel->setVisible(showFailure);
+    if (showFailure) {
+        auto log = currentJob()->log().trimmed();
+        auto tail = log.last(qMin(qsizetype(3500), log.size()));
+        m_errorTail->setPlainText(tail);
+        m_errorTail->moveCursor(QTextCursor::End);
+    }
+}
+
+void JobsDock::showExportError(AbstractJob *job)
+{
+    if (!job)
+        return;
+    auto dialog = new TextViewerDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Export error details"));
+    dialog->setCopyButtonText(tr("Copy error details"));
+    dialog->setText(job->log(), true);
+    dialog->show();
 }
 
 void JobsDock::onProgressUpdated(QStandardItem *item, int percent)
@@ -106,6 +177,9 @@ void JobsDock::resizeEvent(QResizeEvent *event)
 
 void JobsDock::on_treeView_customContextMenuRequested(const QPoint &pos)
 {
+    const auto underPointer = ui->treeView->indexAt(pos);
+    if (underPointer.isValid())
+        ui->treeView->setCurrentIndex(underPointer);
     QModelIndex index = ui->treeView->currentIndex();
     QMenu menu(this);
     AbstractJob *job = index.isValid() ? JOBS.jobFromIndex(index) : nullptr;
@@ -120,8 +194,14 @@ void JobsDock::on_treeView_customContextMenuRequested(const QPoint &pos)
             menu.addAction(ui->actionStopJob);
         else
             menu.addAction(ui->actionRemove);
-        if (job->ran())
+        if (failedExport(index)) {
+            menu.addAction(tr("Error details…"), this, [this, job] { showExportError(job); });
+            menu.addAction(tr("Copy error details"), this, [job] {
+                QGuiApplication::clipboard()->setText(job->log());
+            });
+        } else if (job->ran()) {
             menu.addAction(ui->actionViewLog);
+        }
         menu.addActions(job->standardActions());
     }
     for (auto job : JOBS.jobs()) {
@@ -130,7 +210,7 @@ void JobsDock::on_treeView_customContextMenuRequested(const QPoint &pos)
             break;
         }
     }
-    menu.exec(mapToGlobal(pos));
+    menu.exec(ui->treeView->viewport()->mapToGlobal(pos));
 }
 
 void JobsDock::on_actionStopJob_triggered()
@@ -181,12 +261,17 @@ void JobsDock::on_actionRun_triggered()
 
 void JobsDock::on_menuButton_clicked()
 {
-    on_treeView_customContextMenuRequested(ui->menuButton->mapToParent(QPoint(0, 0)));
+    on_treeView_customContextMenuRequested(ui->treeView->viewport()->mapFromGlobal(
+        ui->menuButton->mapToGlobal(QPoint(0, 0))));
 }
 
 void JobsDock::on_treeView_doubleClicked(const QModelIndex &index)
 {
     AbstractJob *job = JOBS.jobFromIndex(index);
+    if (failedExport(index)) {
+        showExportError(job);
+        return;
+    }
     if (job && job->ran() && job->state() == QProcess::NotRunning
         && job->exitStatus() == QProcess::NormalExit) {
         foreach (QAction *action, job->successActions()) {

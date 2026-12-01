@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2022 Meltytech, LLC
+ * Copyright (c) 2018-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,7 +18,9 @@
 #include "listselectiondialog.h"
 #include "ui_listselectiondialog.h"
 
+#include <QLineEdit>
 #include <QListWidget>
+#include <QVBoxLayout>
 
 ListSelectionDialog::ListSelectionDialog(const QStringList &list, QWidget *parent)
     : QDialog(parent)
@@ -58,12 +60,42 @@ void ListSelectionDialog::setColors(const QStringList &list)
     }
 }
 
+void ListSelectionDialog::setSearchableLabels(const QHash<QString, QString> &labels,
+                                              const QString &placeholder)
+{
+    m_hasLabels = true;
+    const auto list = ui->listWidget;
+    disconnect(list, &QListWidget::itemActivated, this, &ListSelectionDialog::onItemActivated);
+    connect(list, &QListWidget::itemActivated, this, &ListSelectionDialog::onItemActivated);
+    list->setSortingEnabled(false);
+    for (int i = 0; i < list->count(); ++i) {
+        const auto item = list->item(i);
+        const auto id = item->text();
+        item->setData(Qt::UserRole, id);
+        item->setText(labels.value(id, id));
+    }
+    list->setSortingEnabled(true);
+    auto search = new QLineEdit(this);
+    search->setObjectName("listSelectionSearch");
+    search->setPlaceholderText(placeholder);
+    search->setAccessibleName(placeholder);
+    search->setClearButtonEnabled(true);
+    ui->verticalLayout->insertWidget(0, search);
+    connect(search, &QLineEdit::textChanged, list, [list](const QString &query) {
+        for (int i = 0; i < list->count(); ++i) {
+            const auto item = list->item(i);
+            item->setHidden(!item->text().contains(query.trimmed(), Qt::CaseInsensitive));
+        }
+    });
+    search->setFocus();
+}
+
 void ListSelectionDialog::setSelection(const QStringList &selection)
 {
     int n = ui->listWidget->count();
     for (int i = 0; i < n; ++i) {
         QListWidgetItem *item = ui->listWidget->item(i);
-        if (selection.indexOf(item->text()) > -1)
+        if (selection.contains(m_hasLabels ? item->data(Qt::UserRole).toString() : item->text()))
             item->setCheckState(Qt::Checked);
     }
 }
@@ -75,8 +107,11 @@ QStringList ListSelectionDialog::selection() const
     for (int i = 0; i < n; ++i) {
         QListWidgetItem *item = ui->listWidget->item(i);
         if (item->checkState() == Qt::Checked)
-            result << item->text();
+            result << (m_hasLabels ? item->data(Qt::UserRole).toString() : item->text());
     }
+    // Preserve the original encoder preference ordering by technical ID.
+    if (m_hasLabels)
+        result.sort();
     return result;
 }
 

@@ -160,7 +160,7 @@ void chapterImportSelfTest(MainWindow *window)
             auto button = encode->findChild<QPushButton *>("encodeButton");
             auto videoCopy = encode->findChild<QCheckBox *>("videoStreamCopy");
             auto audioCopy = encode->findChild<QCheckBox *>("audioStreamCopy");
-            format->setCurrentText("matroska");
+            format->setCurrentIndex(format->findData("matroska"));
             from->setCurrentIndex(from->findData("timeline"));
             require(markers->getMarkers().size() == 3 && embed->isEnabled() && embed->isChecked(),
                     "reopen without duplication, automatically enable chapters");
@@ -235,7 +235,7 @@ void chapterImportSelfTest(MainWindow *window)
             require(window->open(project, nullptr, false, true), "reopen edited project");
             settle();
             from->setCurrentIndex(from->findData("timeline"));
-            format->setCurrentText("matroska");
+            format->setCurrentIndex(format->findData("matroska"));
             require(markers->getMarkers().size() == 3 && markers->getMarker(0).text == "Renamed"
                         && markers->getMarker(2).text == "New" && !embed->isChecked(),
                     "edited markers and manual opt-out survive project reopening");

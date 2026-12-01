@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2025 Meltytech, LLC
+ * Copyright (c) 2012-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -137,6 +137,7 @@ void JobQueue::onFinished(AbstractJob *job, bool isSuccess, QString time)
 {
     QStandardItem *item = job->standardItem();
     if (item) {
+        item->setData(!isSuccess && !job->stopped(), FailedRole);
         QIcon icon;
         if (isSuccess) {
             const QTime &time = QTime::fromMSecsSinceStartOfDay(job->time().elapsed());

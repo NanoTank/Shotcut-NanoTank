@@ -167,7 +167,7 @@ void multiAudioImportSelfTest(MainWindow *window)
             auto audio = encode->findChild<QComboBox *>("audioCodecCombo");
             auto start = encode->findChild<QPushButton *>("encodeButton");
             const auto render = [&](const QString &name) {
-                format->setCurrentText("matroska");
+                format->setCurrentIndex(format->findData("matroska"));
                 from->setCurrentIndex(from->findData("timeline"));
                 video->setCurrentIndex(video->findData("ffv1"));
                 audio->setCurrentIndex(audio->findData("pcm_s16le"));

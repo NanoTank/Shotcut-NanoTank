@@ -15,6 +15,7 @@ def main():
     parser.add_argument("launcher", type=Path, help="AppRun or isolated application wrapper")
     parser.add_argument("--size", default="160x90")
     parser.add_argument("--fps", choices=("25", "30000/1001", "60000/1001"), default="25")
+    parser.add_argument("--theme", choices=("dark", "light"), default="dark")
     parser.add_argument("--keep-for-review", action="store_true")
     args = parser.parse_args()
     workspace = Workspace("stream-copy", "packet-identity", manual=args.keep_for_review)
@@ -36,7 +37,7 @@ def main():
     profiles = {"25": "atsc_1080p_25", "30000/1001": "atsc_1080p_2997", "60000/1001": "atsc_1080p_5994"}
     profile = profiles[args.fps]
     (appdata / "shotcut.ini").write_text(
-        f"language=en\n[player]\nprofile={profile}\noldVideoOutput=true\n"
+        f"language=en\ntheme={args.theme}\n[player]\nprofile={profile}\noldVideoOutput=true\n"
     )
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                SDL_AUDIODRIVER="dummy", SHOTCUT_WATCHDOG="1", SHOTCUT_NANOTANK_APPDATA=str(appdata),
@@ -65,6 +66,11 @@ def main():
     regular = probe(work / "regular.mkv")
     assert [stream["codec_name"] for stream in regular["streams"]] == ["h264", "aac"]
     assert "Multiplexing selected streams" not in (work / "regular.mkv.log").read_text()
+    mp3 = probe(work / "audio-only.mp3")
+    assert [stream["codec_name"] for stream in mp3["streams"]] == ["mp3"]
+    overview = probe(work / "mixed-overview.mkv")
+    assert [stream["codec_name"] for stream in overview["streams"]] == ["h264", "flac", "aac", "opus"]
+    assert [chapter["tags"]["title"] for chapter in overview["chapters"]] == ["Start", "Second chapter"]
     report = {}
     cases = [("remux.mkv", {i: i for i in range(4)}, 0, 4),
              ("video-encoded.mkv", {1: 1, 2: 2, 3: 3}, 1, 4),

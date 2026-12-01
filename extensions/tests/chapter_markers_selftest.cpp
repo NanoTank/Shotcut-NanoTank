@@ -185,12 +185,12 @@ void chapterMarkersSelfTest(MainWindow *window)
             auto title = encode->findChild<QLineEdit *>("metaTitleLineEdit");
             require(format && from && video && audio && embed && button && title, "export controls");
             title->setText("Preserved metadata");
-            format->setCurrentText("avi");
+            format->setCurrentIndex(format->findData("avi"));
             require(!embed->isEnabled() && !embed->toolTip().isEmpty(), "unsupported container");
 
             const auto run = [&](const QString &file, const char *container, const char *vcodec,
                                  const char *acodec, const char *selection) {
-                format->setCurrentText(container);
+                format->setCurrentIndex(format->findData(container));
                 video->setCurrentIndex(video->findData(vcodec));
                 audio->setCurrentIndex(audio->findData(acodec));
                 require(from->findData(selection) >= 0, "source choice exists");

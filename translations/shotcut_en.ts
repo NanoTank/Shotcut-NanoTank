@@ -13,6 +13,10 @@
         <source>Resume This Job</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>[Earlier log messages omitted. Final messages follow.]</source>
+        <translation>[Earlier log messages omitted. Final messages follow.]</translation>
+    </message>
 </context>
 <context>
     <name>ActionsDialog</name>
@@ -2981,6 +2985,170 @@ Shotcut will attempt to repair your project.</source>
         <source>Export Frames/sec</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>%1 does not support a regular video track. Video output is enabled.</source>
+        <translation>%1 does not support a regular video track. Video output is enabled.</translation>
+    </message>
+    <message>
+        <source>%1 has no assigned audio sources.</source>
+        <translation>%1 has no assigned audio sources.</translation>
+    </message>
+    <message>
+        <source>Audio Tracks</source>
+        <translation>Audio Tracks</translation>
+    </message>
+    <message>
+        <source>Audio output tracks: %1</source>
+        <translation>Audio output tracks: %1</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Automatic (%1)</translation>
+    </message>
+    <message>
+        <source>Chapter markers will be omitted because this format does not support embedding them.</source>
+        <translation>Chapter markers will be omitted because this format does not support embedding them.</translation>
+    </message>
+    <message>
+        <source>Chapters: do not embed</source>
+        <translation>Chapters: do not embed</translation>
+    </message>
+    <message>
+        <source>Chapters: embed</source>
+        <translation>Chapters: embed</translation>
+    </message>
+    <message>
+        <source>Chapters: embed if the destination format supports them</source>
+        <translation>Chapters: embed if the destination format supports them</translation>
+    </message>
+    <message>
+        <source>Compression level %1</source>
+        <translation>Compression level %1</translation>
+    </message>
+    <message>
+        <source>Container: %1</source>
+        <translation>Container: %1</translation>
+    </message>
+    <message>
+        <source>Copy without encoding</source>
+        <translation>Copy without encoding</translation>
+    </message>
+    <message>
+        <source>Disable video output</source>
+        <translation>Disable video output</translation>
+    </message>
+    <message>
+        <source>Do not export</source>
+        <translation>Do not export</translation>
+    </message>
+    <message>
+        <source>Encode again · %1</source>
+        <translation>Encode again · %1</translation>
+    </message>
+    <message>
+        <source>Export check pending until a source is available.</source>
+        <translation>Export check pending until a source is available.</translation>
+    </message>
+    <message>
+        <source>Export check pending until the destination format is selected.</source>
+        <translation>Export check pending until the destination format is selected.</translation>
+    </message>
+    <message>
+        <source>Export check pending.</source>
+        <translation>Export check pending.</translation>
+    </message>
+    <message>
+        <source>Export check pending: the source snapshot could not be prepared.</source>
+        <translation>Export check pending: the source snapshot could not be prepared.</translation>
+    </message>
+    <message>
+        <source>Export conflict: %1</source>
+        <translation>Export conflict: %1</translation>
+    </message>
+    <message>
+        <source>FFmpeg could not mux a test stream using %1 and its encoding settings into %2.</source>
+        <translation>FFmpeg could not mux a test stream using %1 and its encoding settings into %2.</translation>
+    </message>
+    <message>
+        <source>FFmpeg could not verify %1 and its encoding settings for %2.</source>
+        <translation>FFmpeg could not verify %1 and its encoding settings for %2.</translation>
+    </message>
+    <message>
+        <source>Maximize or restore</source>
+        <translation>Maximize or restore</translation>
+    </message>
+    <message>
+        <source>No conflicts found in the preflight check. The destination and rendering are checked at export.</source>
+        <translation>No conflicts found in the preflight check. The destination and rendering are checked at export.</translation>
+    </message>
+    <message>
+        <source>Normal timeline mix</source>
+        <translation>Normal timeline mix</translation>
+    </message>
+    <message>
+        <source>Output summary</source>
+        <translation>Output summary</translation>
+    </message>
+    <message>
+        <source>Quality %1</source>
+        <translation>Quality %1</translation>
+    </message>
+    <message>
+        <source>The destination and rendering are checked at export.</source>
+        <translation>The destination and rendering are checked at export.</translation>
+    </message>
+    <message>
+        <source>The destination format is inferred from the file extension.</source>
+        <translation>The destination format is inferred from the file extension.</translation>
+    </message>
+    <message>
+        <source>Video: %1</source>
+        <translation>Video: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Warning: %1</translation>
+    </message>
+    <message>
+        <source>Warning: the checked source files could not be monitored for changes.</source>
+        <translation>Warning: the checked source files could not be monitored for changes.</translation>
+    </message>
+    <message>
+        <source>Will not be exported (no audio sources)</source>
+        <translation>Will not be exported (no audio sources)</translation>
+    </message>
+    <message>
+        <source>FFmpeg is unavailable for the optional encoder check.</source>
+        <translation>FFmpeg is unavailable for the optional encoder check.</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>Container</translation>
+    </message>
+    <message>
+        <source>Audio output tracks</source>
+        <translation>Audio output tracks</translation>
+    </message>
+    <message>
+        <source>Chapter markers</source>
+        <translation>Chapter markers</translation>
+    </message>
+    <message>
+        <source>Embed if supported</source>
+        <translation>Embed if supported</translation>
+    </message>
+    <message>
+        <source>Embed</source>
+        <translation>Embed</translation>
+    </message>
+    <message>
+        <source>Do not embed</source>
+        <translation>Do not embed</translation>
+    </message>
+    <message>
+        <source>No conflicts found in the preflight check</source>
+        <translation>No conflicts found in the preflight check</translation>
+    </message>
 </context>
 <context>
     <name>EncodeJob</name>
@@ -3075,6 +3243,18 @@ Shotcut will attempt to repair your project.</source>
         <location filename="../src/jobs/encodejob.cpp" line="316"/>
         <source>Export job failed; trying again without Parallel processing.</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not open the render instructions: %1</source>
+        <translation>Could not open the render instructions: %1</translation>
+    </message>
+    <message>
+        <source>Could not write the render instructions: %1</source>
+        <translation>Could not write the render instructions: %1</translation>
+    </message>
+    <message>
+        <source>Could not write chapter metadata: %1</source>
+        <translation>Could not write chapter metadata: %1</translation>
     </message>
 </context>
 <context>
@@ -4435,6 +4615,22 @@ the list. This does not stop a currently running job. Right-
         <location filename="../src/docks/jobsdock.cpp" line="154"/>
         <source>Job Log</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Export failed</translation>
+    </message>
+    <message>
+        <source>Error details…</source>
+        <translation>Error details…</translation>
+    </message>
+    <message>
+        <source>Copy error details</source>
+        <translation>Copy error details</translation>
+    </message>
+    <message>
+        <source>Export error details</source>
+        <translation>Export error details</translation>
     </message>
 </context>
 <context>
@@ -23825,6 +24021,100 @@ Click to select, drag to change position</source>
         <location filename="../src/qml/extensions/whispermodel.qml" line="148"/>
         <source>Large multilingual model quantized 5_0</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CodecCombo</name>
+    <message>
+        <source>Automatic from extension</source>
+        <translation>Automatic from extension</translation>
+    </message>
+    <message>
+        <source>Available choices</source>
+        <translation>Available choices</translation>
+    </message>
+    <message>
+        <source>Search by name or ID</source>
+        <translation>Search by name or ID</translation>
+    </message>
+</context>
+<context>
+    <name>MultiAudio</name>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>%1 channels</source>
+        <translation>%1 channels</translation>
+    </message>
+    <message>
+        <source>%1 of %2 active</source>
+        <translation>%1 of %2 active</translation>
+    </message>
+    <message>
+        <source>Advanced track settings</source>
+        <translation>Advanced track settings</translation>
+    </message>
+    <message>
+        <source>Audio sources</source>
+        <translation>Audio sources</translation>
+    </message>
+    <message>
+        <source>Copy without encoding</source>
+        <translation>Copy without encoding</translation>
+    </message>
+    <message>
+        <source>Default for format</source>
+        <translation>Default for format</translation>
+    </message>
+    <message>
+        <source>Do not export</source>
+        <translation>Do not export</translation>
+    </message>
+    <message>
+        <source>Encode again</source>
+        <translation>Encode again</translation>
+    </message>
+    <message>
+        <source>Encoding</source>
+        <translation>Encoding</translation>
+    </message>
+    <message>
+        <source>Export conflict</source>
+        <translation>Export conflict</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>This audio track will be omitted from the output file.</source>
+        <translation>This audio track will be omitted from the output file.</translation>
+    </message>
+    <message>
+        <source>Track metadata</source>
+        <translation>Track metadata</translation>
+    </message>
+    <message>
+        <source>Turn off global audio stream copy to encode this track.</source>
+        <translation>Turn off global audio stream copy to encode this track.</translation>
+    </message>
+    <message>
+        <source>Will not be exported</source>
+        <translation>Will not be exported</translation>
+    </message>
+    <message>
+        <source>%1 (muted on timeline)</source>
+        <translation>%1 (muted on timeline)</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>Warning</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Warning: %1</translation>
     </message>
 </context>
 </TS>

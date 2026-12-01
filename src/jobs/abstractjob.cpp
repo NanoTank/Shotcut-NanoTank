@@ -100,14 +100,26 @@ bool AbstractJob::stopped() const
 
 void AbstractJob::appendToLog(const QString &s)
 {
-    if (m_log.size() < 100 * 1024 * 1024 /* MiB */) {
-        m_log.append(s);
+    constexpr qsizetype logLimit = 100 * 1024 * 1024;
+    constexpr qsizetype tailLimit = 64 * 1024;
+    const auto available = qMax(qsizetype(0), logLimit - m_log.size());
+    const auto prefix = qMin(available, s.size());
+    m_log.append(QStringView(s).first(prefix));
+    if (prefix < s.size()) {
+        m_logTail.append(QStringView(s).sliced(prefix));
+        if (m_logTail.size() > tailLimit) {
+            m_logTruncated = true;
+            m_logTail.remove(0, m_logTail.size() - tailLimit);
+        }
     }
 }
 
 QString AbstractJob::log() const
 {
-    return m_log;
+    if (!m_logTruncated)
+        return m_log + m_logTail;
+    return m_log + '\n' + tr("[Earlier log messages omitted. Final messages follow.]")
+           + '\n' + m_logTail;
 }
 
 void AbstractJob::setLabel(const QString &label)
@@ -224,23 +236,23 @@ void AbstractJob::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
     const QTime &time = QTime::fromMSecsSinceStartOfDay(m_totalTime.elapsed());
     if (isOpen()) {
-        m_log.append(readAll());
+        appendToLog(QString::fromLocal8Bit(readAll()));
     }
     if (exitStatus == QProcess::NormalExit && exitCode == 0 && !m_killed) {
         if (m_postJobAction) {
             m_postJobAction->doAction();
         }
         LOG_INFO() << "job succeeded";
-        m_log.append(QStringLiteral("Completed successfully in %1\n").arg(time.toString()));
+        appendToLog(QStringLiteral("Completed successfully in %1\n").arg(time.toString()));
         emit progressUpdated(m_item, 100);
         emit finished(this, true);
     } else if (m_killed) {
         LOG_INFO() << "job stopped";
-        m_log.append(QStringLiteral("Stopped by user at %1\n").arg(time.toString()));
+        appendToLog(QStringLiteral("Stopped by user at %1\n").arg(time.toString()));
         emit finished(this, false);
     } else {
         LOG_INFO() << "job failed with" << exitCode;
-        m_log.append(QStringLiteral("Failed with exit code %1\n").arg(exitCode));
+        appendToLog(QStringLiteral("Failed with exit code %1\n").arg(exitCode));
         emit finished(this, false);
     }
     m_isPaused = false;

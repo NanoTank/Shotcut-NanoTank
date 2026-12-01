@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QPersistentModelIndex>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QVBoxLayout>
@@ -95,7 +96,7 @@ QString encoderLabel(const QString &id, const QString &family, const QString &de
         {"libaom-av1", "AOM"}, {"libsvtav1", "SVT"}, {"libx264", "x264"},
         {"libx264rgb", "x264 RGB"}, {"libx265", "x265"}, {"prores_ks", "Kostya"},
         {"libfdk_aac", "Fraunhofer FDK"}, {"ac3", "Dolby Digital"},
-        {"eac3", "Dolby Digital Plus"}, {"libmp3lame", "LAME"},
+        {"eac3", "Dolby Digital Plus"}, {"libmp3lame", ""},
     };
     static const QRegularExpression pcm(R"(^pcm_[suf](\d+)(le|be)$)");
     const auto bits = pcm.match(id);
@@ -123,6 +124,29 @@ CodecCombo::CodecCombo(QWidget *parent)
     });
 }
 
+QString CodecCombo::containerLabel(const QString &id)
+{
+    static const QHash<QString, QString> names{
+        {"matroska", "Matroska – MKV"}, {"mp4", "MPEG-4 – MP4"},
+        {"mov", "QuickTime – MOV"}, {"webm", "WebM"}, {"avi", "AVI"},
+        {"mpegts", "MPEG Transport Stream – TS"}, {"wav", "Waveform Audio – WAV"},
+        {"ogg", "Ogg"}, {"flac", "FLAC"}, {"mp3", "MP3"},
+    };
+    return names.contains(id) ? QStringLiteral("%1 (%2)").arg(names.value(id), id) : id;
+}
+
+void CodecCombo::setContainers(QStringList names)
+{
+    names.removeDuplicates();
+    std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
+        return containerLabel(a).compare(containerLabel(b), Qt::CaseInsensitive) < 0;
+    });
+    clear();
+    addItem(tr("Automatic from extension"), QString());
+    for (const auto &id : names)
+        addItem(containerLabel(id), id);
+}
+
 void CodecCombo::setEncoders(const QStringList &names, bool video, bool individual)
 {
     static const auto registered = registeredEncoders();
@@ -135,19 +159,28 @@ void CodecCombo::setEncoders(const QStringList &names, bool video, bool individu
         QString backend;
         QString hardware;
     };
+    static const QHash<QString, QString> canonicalNames{
+        {"libx264", "h264"}, {"libx264rgb", "h264"}, {"libx265", "hevc"},
+        {"libaom-av1", "av1"}, {"libsvtav1", "av1"}, {"libmp3lame", "mp3"},
+        {"libopus", "opus"}, {"libvorbis", "vorbis"}, {"libfdk_aac", "aac"},
+        {"libvpx", "vp8"}, {"libvpx-vp9", "vp9"},
+    };
     QList<Choice> choices;
     for (const auto &id : names) {
         if (id.isEmpty() || id == "none" || id == "nvenc" || id == "wrapped_avframe")
             continue;
-        const auto encoder = registered.value(id, {id, {}, {}});
+        const auto prefix = id.section('_', 0, 0);
+        const auto hardwareFamily = hardwareBackend(id).isEmpty() ? id : prefix;
+        const auto encoder = registered.value(id, {canonicalNames.value(id, hardwareFamily), {}, {}});
         if (!encoder.type.isNull() && encoder.type != (video ? QLatin1Char('V') : QLatin1Char('A')))
             continue;
         const auto canonical = registered.value(encoder.family);
         const auto family = familyLabel(encoder.family, canonical.description.isEmpty()
                                                            ? encoder.description : canonical.description);
         const auto backend = encoderLabel(id, encoder.family, encoder.description);
-        const auto label = backend.isEmpty() ? QStringLiteral("%1 (%2)").arg(family, id)
-                                              : QStringLiteral("%1 – %2 (%3)").arg(family, backend, id);
+        const auto label = encoder.type.isNull() && family == id.toUpper() ? id
+                         : backend.isEmpty() ? QStringLiteral("%1 (%2)").arg(family, id)
+                                             : QStringLiteral("%1 – %2 (%3)").arg(family, backend, id);
         choices.append({id, family, label, encoder.description, encoder.family, backend,
                         hardwareBackend(id)});
     }
@@ -157,8 +190,6 @@ void CodecCombo::setEncoders(const QStringList &names, bool video, bool individu
     });
     clear();
     addItem(individual ? tr("Use export codec") : tr("Default for format"), QString());
-    if (individual)
-        addItem(tr("Copy without encoding (Stream Copy)"), "copy");
     for (const auto &choice : choices) {
         addItem(choice.label, choice.id);
         const auto row = count() - 1;
@@ -197,13 +228,13 @@ void CodecCombo::showPopup()
     layout->setContentsMargins(6, 6, 6, 6);
     m_search = new QLineEdit(body);
     m_search->setObjectName("codecSearch");
-    m_search->setPlaceholderText(tr("Search encoders"));
+    m_search->setPlaceholderText(tr("Search by name or ID"));
     m_search->setAccessibleName(m_search->placeholderText());
     m_search->setClearButtonEnabled(true);
     layout->addWidget(m_search);
     m_results = new QListWidget(body);
     m_results->setObjectName("codecSearchResults");
-    m_results->setAccessibleName(tr("Encoders"));
+    m_results->setAccessibleName(tr("Available choices"));
     m_results->setUniformItemSizes(true);
     m_results->setTextElideMode(Qt::ElideRight);
     m_results->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -289,8 +320,23 @@ bool CodecCombo::eventFilter(QObject *object, QEvent *event)
 
 void CodecCombo::selectRow(int row)
 {
-    hidePopup();
-    setCurrentIndex(row);
-    emit activated(row);
-    emit textActivated(currentText());
+    const QPersistentModelIndex index(model()->index(row, modelColumn(), rootModelIndex()));
+    const auto popup = m_popup;
+    // The results view still handles the mouse release after itemClicked returns.
+    // Hiding its menu or running activation slots can reenter the event loop.
+    QMetaObject::invokeMethod(this, [this, index, popup] {
+        if (!popup || popup != m_popup)
+            return;
+        const QPointer<CodecCombo> combo(this);
+        hidePopup();
+        if (!combo || !index.isValid() || index.model() != model()
+            || index.parent() != rootModelIndex())
+            return;
+        setCurrentIndex(index.row());
+        if (!combo)
+            return;
+        emit activated(index.row());
+        if (combo)
+            emit textActivated(currentText());
+    }, Qt::QueuedConnection);
 }

@@ -23,6 +23,7 @@ struct Output
     QString id;
     bool exportEnabled = true;
     QString codec;
+    QString savedEncoder;
     QString bitrate;
     int channels = 0;
     QString layout;
@@ -41,13 +42,14 @@ struct Track
     QString name;
     bool muted;
     QJsonObject source;
+    quintptr identity;
 };
 
 using Outputs = QList<Output>;
-Outputs outputs(MultitrackModel &model, bool separate = false);
+Outputs outputs(MultitrackModel &model, bool separate = false, bool includeUnrouted = false);
 void setOutputs(MultitrackModel &model, Outputs outputs);
 void upgradeProject(MultitrackModel &model);
-QList<Track> tracks(MultitrackModel &model, bool assignIds = false);
+QList<Track> tracks(MultitrackModel &model, bool assignIds = false, bool sourceInfo = false);
 QString label(const Output &output, int index);
 bool isStandard(const Outputs &outputs);
 bool hasSources(const Output &output, const QList<Track> &tracks);

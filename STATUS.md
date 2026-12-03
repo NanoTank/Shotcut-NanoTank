@@ -1,3 +1,19 @@
+# Timeline-Performance · Lokaler Abnahmekandidat
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/performance-stability` wurde der Diagnosestand als
+`f9debc27` gesichert. Die getrennten Performance-Commits
+`5370de83` und `ec894ae1` reduzieren Arbeit beim Ripple-Undo,
+bei Modellrollen, beim QML-Layout und beim Clip-Snapping.
+Bei 500 4K-Clips sank der Undo-Median nach einer regulären
+Ripple-Löschung von 2,31 s auf rund 32–36 ms. Im
+Snap-Regressionscheck stimmen 4.800 verglichene Positionen überein.
+Abnahmepaket `Shotcut-NanoTank-ec894ae1-x86_64.AppImage`.
+[Messungen, Lauf-IDs und Paketnachweise](PERFORMANCE_STABILITY_REPORT.md#umsetzung--eigenständige-timeline-performance).
+
+---
+
 # Timeline-Performance und Stabilität · Diagnose und Übergabe
 
 Copyright (C) 2026 NanoTank.

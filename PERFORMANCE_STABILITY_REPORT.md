@@ -616,3 +616,115 @@ Heaptrack-Ergebnis liegt noch nicht vor.
   Commit, Merge, Rebase, Cherry-Pick, Push oder Release. Testdaten
   und bisherige Ergebnisse bleiben im Workspace bzw. in den
   vorhandenen Build-Verzeichnissen erhalten.
+
+## Umsetzung · Eigenständige Timeline-Performance
+
+Der vereinbarte Diagnosestand ist unter `f9debc27` gesichert.
+Die Performance-Änderungen liegen in `5370de83` und `ec894ae1`.
+Die Quellbasis bleibt v26.11.15. Das Abnahme-AppImage enthält die
+gepinnten Laufzeitbibliotheken und das vorhandene Timeremap-Overlay.
+
+- `RemoveCommand` merkt sich bei einer regulären Ripple-Löschung
+  auf einer Spur das XML des entfernten Producers. Undo erstellt
+  daraus diesen Clip wieder. Die vollständige Spur bleibt als
+  Fallback verfügbar. Bei Transitionen in der betroffenen
+  Nachbarschaft sowie bei Ripple auf allen Spuren gelten die
+  vorhandenen Wiederherstellungspfade.
+- `UndoHelper` läuft bei unveränderten Zeilen am MLT-Zugriff vorbei.
+  Falls ein einzelnes Clip-XML sich nicht lesen lässt, steht das
+  vorherige Spur-Abbild weiter zur Verfügung.
+- `MultitrackModel::data()` liest Medien- und Filterrollen direkt
+  aus Cut und Parent. Der bisher für jede Rolle berechnete
+  Playlist-Präfix wird nur für die Rollen mit Frame-Geometrie
+  ermittelt. Es gibt keinen neuen persistenten Metadaten-Cache.
+- `Track.qml` fasst Layoutsignale zusammen und beginnt an der
+  ersten betroffenen Zeile. Wenn der Präfix noch nicht
+  vertrauenswürdig ist, etwa bei der Initialisierung oder einem
+  Drag-Platzhalter, wird die ganze Spur berechnet. Rollenbindungen
+  lesen jede angeforderte Eigenschaft einmal.
+- `Track.js` sucht auf bereits sortierten Spuren per binärer Suche
+  in der Nähe beider Clipkanten. Die ursprüngliche Reihenfolge
+  der Kandidaten, die Priorität der Kanten und die Rundung auf
+  das Frameraster bleiben erhalten. Bei einem ausstehenden Layout
+  und bei Drag-Platzhaltern greift die lineare Suche.
+
+### Gezielte Messung
+
+Vier Spuren, 2160p/H.264, eine Ressource mit getrennten Timeline-Parents,
+acht Wiederholungen und die originale Vorschaukonfiguration. Die
+Zeitwerte der Tabelle sind Millisekunden. P95 und Maximum fallen bei
+acht Stichproben zusammen. Das Paket der kombinierten Messung war
+der erste Abnahmekandidat. Der finale Build ergänzt einen defensiven
+Voll-Layout-Fallback nach einem unvollständigen Layout-Update.
+
+| Konfiguration | Clips | Ripple-Undo Median | Ripple-Undo P95/Max | Längste GUI-Timerlücke beim Ripple-Undo | Lauf-ID |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Referenz | 250 | 1131,1 | 1404,9 | 1406 | `635313e05a8f4c8d8368dcf2b2a6ed77` |
+| Nur Undo-Änderung | 250 | 31,9 | 48,5 | 55 | `d49f145661604241a2222a0eaceedbb0` |
+| Kombinierter Kandidat | 250 | 28,0 | 45,9 | 58 | `720d82fee1aa43c4bd3f6ee9f3cc7307` |
+| Referenz | 500 | 2307,0 | 2665,2 | 2668 | `f726d7d811e5435ca1b31d0edcb7d837` |
+| Nur Undo-Änderung | 500 | 32,0 | 41,4 | 45 | `99bc2784fdc549dca3946809702c3574` |
+| Kombinierter Kandidat | 500 | 35,8 | 43,6 | 47 | `344f02c749784fd490757a9584bf2e82` |
+
+Bei 500 Clips lagen Split und Trim im kombinierten Lauf im Median
+bei 34,7 ms und 2,7 ms. Der Zoom-in-Median ging von 31,9 auf 28,2 ms.
+Diese kleine Zoomdifferenz reicht als Einzelvergleich nicht für eine
+belastbare Aussage zur Beschleunigung. Die Öffnungszeit lag weiter
+um 20 s. Der wesentliche gemessene End-to-End-Gewinn betrifft das
+Undo einer regulären Ripple-Löschung.
+
+Ein zusätzlicher 250-Clip-Vergleich isolierte Modellrollen und
+QML-Änderungen auf dem bereits optimierten Undo. Die Reihen liefen
+teilweise parallel zu Paketprüfungen. Kleine Zeitdifferenzen sind
+deshalb nicht belastbar. Ein eigenständiger End-to-End-Zoomgewinn
+durch die QML-Änderung ist hier nicht nachgewiesen.
+
+| 250 Clips, Undo bereits optimiert | Öffnen (s) | Split (ms) | Zoom-in (ms) | Scroll-X (ms) | Lauf-ID |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Referenz | 10,23 | 31,4 | 22,1 | 17,4 | `d49f145661604241a2222a0eaceedbb0` |
+| Zusätzlich Modellrollen | 10,13 | 35,5 | 21,5 | 15,9 | `a7879a40155f49469b17cee24013596e` |
+| Zusätzlich QML | 10,49 | 35,0 | 30,1 | 17,6 | `8e691d93c8584b2ea9d883e4a06a171a` |
+
+Der Snap-Regressionscheck verglich 4.800 Positionen bei vier Zoomstufen
+einschließlich sehr breiter Clips und überlappender Snap-Fenster.
+Lineare Suche und Indexsuche bestimmten in allen Fällen dieselbe
+Position. Die Delegate-Abfragen sanken von 2.936.305 auf 103.486
+(−96,5 %). Das ist eine Zählung des Suchaufwands. Die End-to-End-
+Eingabelatenz hängt zusätzlich von Drag-Events, Darstellung und
+Modell-Updates ab.
+
+### Abnahmekandidat und Grenzen
+
+`out/Shotcut-NanoTank-ec894ae1-x86_64.AppImage`, gebaut aus
+`ec894ae16613a0806f7673ef3af3748fbccc55b1`. Das Paketmanifest
+kennzeichnet den Quellstand als sauber. Die geprüfte SHA-256 lautet
+`1b0df8c3a7d27b541b853aa29c90f26e5993f65968df55613c1ae5c1223f74a2`.
+
+- CTest im gepinnten SDK bestand 11/11. Am finalen Paket bestand die
+  Frame- und Layoutprüfung mit 100 Schnitten aus einer Datei und mit
+  100 verschiedenen Dateien (`679aeadbabbc4665b413b8ad60df1a58`,
+  `4917637dcb7647d39c733c7339dffb17`). Nach Ripple-Undo und
+  Redo–Undo prüft der Runner die vollständige Spurfolge, Zeitpunkte,
+  Quellen, Filteranzahl und Gruppenzuordnung. Er vergleicht die QML-Geometrie nach den Bearbeitungs- und
+  Undo-/Redo-Zyklen mit dem Timeline-Modell.
+- Im Xvfb-Test am finalen AppImage erreichten drei echte Audioclip-
+  Drag-Vorgänge mit Snapping Frame 28 und ließen sich jeweils auf
+  Frame 0 zurücknehmen (`83e90a680d5e4df68ca15e9406e7d27e`).
+  Der Median zwischen Release und gemeldetem Commit lag bei 30,4 ms.
+- Am finalen Paket bestanden außerdem SpeedZoom/Fade Through Color
+  samt Export und Frame-/PCM-Vergleich (`b0ef88558ee34bddb701f54e20e0fed5`),
+  Kapitelmarker bei 25 und 30000/1001 fps
+  (`6c2749849c4149f59b38d32ab2487654`, `99e3df66a06f4af9b8d7f20bf6c3b8e1`),
+  Multi-Audio-Wiedergabe mit 2, 3 und 6 Streams
+  (`81f1514ef1b54c91b5830b55a1cfd81f`, `9cd39bc5f4c84df9961a9bef0f6c7700`,
+  `b881aaa29bd2495f820917d164a8ed0e`), Foto-Blitz mit Dialog,
+  Undo/Redo, Projekt-Roundtrip und Export
+  (`e8e6c055a879468588194ee42e6bc310`) sowie SpeedRamp mit
+  XML-, Frame- und Audioverifikation
+  (`ad4b8be63c4145a887ed29c571c9af9d`).
+- Die Änderungen vermeiden das Laden unbeteiligter Medien in dem
+  optimierten Undo-Pfad. Allgemeine Decoder-Wiederverwendung und
+  Projektöffnung sind separate Aufgaben. Der offizielle Quellenstand,
+  das Projektformat und die Wiedergabe- und Exportqualität bleiben
+  Teil derselben Paketbasis. Der frühere Stabilitätsbefund und die
+  Prüfung unter KDE/Wayland bei komplexen Projekten sind offen.

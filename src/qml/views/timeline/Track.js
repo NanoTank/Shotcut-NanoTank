@@ -261,11 +261,3 @@ function snapDrop(pos, repeater) {
             dropTarget.x = cursorX - dropTarget.width + headerWidth - tracksFlickable.contentX
     }
 }
-
-function selectionContains(selection, trackIndex, clipIndex) {
-    for (var i = 0; i < selection.length; i++) {
-        if (selection[i].x === clipIndex && selection[i].y === trackIndex)
-            return true
-    }
-    return false
-}

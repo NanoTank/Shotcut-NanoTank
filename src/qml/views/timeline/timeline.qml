@@ -41,6 +41,17 @@ Rectangle {
     property bool separateTrackHeaderRows: shortestTrackHeight >= separateTrackHeaderRowsThreshold
     property real pendingZoomContentX: -1
     property int zoomScrollRetries: 0
+    readonly property var selectedClipsByTrack: {
+        const tracks = new Map();
+        const selection = timeline.selection;
+        for (let i = 0; i < selection.length; ++i) {
+            const clip = selection[i];
+            if (!tracks.has(clip.y))
+                tracks.set(clip.y, new Set());
+            tracks.get(clip.y).add(clip.x);
+        }
+        return tracks;
+    }
 
     signal clipClicked
     signal timelineRightClicked
@@ -888,6 +899,7 @@ Rectangle {
             isAudio: audio
             isMute: mute
             isCurrentTrack: timeline.currentTrack === index
+            selectedClipsByTrack: root.selectedClipsByTrack
             timeScale: multitrack.scaleFactor
             onClipClicked: (clip, track, mouse) => {
                 let trackIndex = track.DelegateModel.itemsIndex;

@@ -33,6 +33,7 @@ Rectangle {
     property int contentFrames: 0
     property int relayoutFrom: -1
     property bool layoutReady: false
+    property var selectedClipsByTrack
 
     signal clipClicked(var clip, var track, var mouse)
     signal clipRightClicked(var clip, var track, var mouse)
@@ -163,7 +164,7 @@ Rectangle {
             speed: model.speed ?? 1
             audioIndex: model.audioIndex ?? ""
             group: model.group ?? -1
-            selected: Logic.selectionContains(timeline.selection, trackIndex, index)
+            selected: trackRoot.selectedClipsByTrack?.get(trackIndex)?.has(index) ?? false
             isTrackMute: trackRoot.isMute
             onClicked: (clip, mouse) => {
                 trackRoot.clipClicked(clip, trackRoot, mouse);

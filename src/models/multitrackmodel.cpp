@@ -50,6 +50,36 @@
 static const quintptr NO_PARENT_ID = quintptr(-1);
 static const char *kShotcutDefaultTransition = "lumaMix";
 
+static int fadeDuration(Mlt::Producer &producer, bool fadeIn)
+{
+    const auto volume = fadeIn ? QStringLiteral("fadeInVolume")
+                               : QStringLiteral("fadeOutVolume");
+    const auto brightness = fadeIn ? QStringLiteral("fadeInBrightness")
+                                   : QStringLiteral("fadeOutBrightness");
+    const auto movit = fadeIn ? QStringLiteral("fadeInMovit") : QStringLiteral("fadeOutMovit");
+    const auto animation = fadeIn ? kShotcutAnimInProperty : kShotcutAnimOutProperty;
+    int priority = 0;
+    int duration = 0;
+    const int count = producer.filter_count();
+    for (int i = 0; i < count; ++i) {
+        QScopedPointer<Mlt::Filter> filter(producer.filter(i));
+        if (!filter || !filter->is_valid())
+            continue;
+        auto name = QString::fromUtf8(filter->get(kShotcutFilterProperty));
+        if (name.isEmpty())
+            name = QString::fromUtf8(filter->get("mlt_service"));
+        // Preserve the preference for volume, brightness, then Movit.
+        const int candidate = name == volume ? 3 : name == brightness ? 2 : name == movit ? 1 : 0;
+        if (candidate > priority) {
+            duration = filter->get(animation) ? filter->get_int(animation) : filter->get_length();
+            priority = candidate;
+            if (priority == 3)
+                break;
+        }
+    }
+    return duration;
+}
+
 static QByteArray trackAudioLevelPrefix(int mltTrackIndex)
 {
     return QStringLiteral("meta.audio.track.%1.audio_level.").arg(mltTrackIndex).toLatin1();
@@ -419,28 +449,9 @@ QVariant MultitrackModel::data(const QModelIndex &index, int role) const
                 }
                 return result;
             }
-            case FadeInRole: {
-                QScopedPointer<Mlt::Filter> filter(getFilter("fadeInVolume", &producer));
-                if (!filter || !filter->is_valid())
-                    filter.reset(getFilter("fadeInBrightness", &producer));
-                if (!filter || !filter->is_valid())
-                    filter.reset(getFilter("fadeInMovit", &producer));
-                if (filter && filter->is_valid() && filter->get(kShotcutAnimInProperty))
-                    return filter->get_int(kShotcutAnimInProperty);
-                else
-                    return (filter && filter->is_valid()) ? filter->get_length() : 0;
-            }
-            case FadeOutRole: {
-                QScopedPointer<Mlt::Filter> filter(getFilter("fadeOutVolume", &producer));
-                if (!filter || !filter->is_valid())
-                    filter.reset(getFilter("fadeOutBrightness", &producer));
-                if (!filter || !filter->is_valid())
-                    filter.reset(getFilter("fadeOutMovit", &producer));
-                if (filter && filter->is_valid() && filter->get(kShotcutAnimOutProperty))
-                    return filter->get_int(kShotcutAnimOutProperty);
-                else
-                    return (filter && filter->is_valid()) ? filter->get_length() : 0;
-            }
+            case FadeInRole:
+            case FadeOutRole:
+                return fadeDuration(producer, role == FadeInRole);
             case IsTransitionRole:
                 return producer.is_valid() && producer.get(kShotcutTransitionProperty);
             case IsAdjustmentRole:

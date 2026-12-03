@@ -60,7 +60,9 @@ QVariantList trackSignature(MultitrackModel *model, int track)
     return result;
 }
 
-int verifyClipLayout(QQuickItem *item, const MultitrackModel *model)
+int verifyClipLayout(QQuickItem *item,
+                     const MultitrackModel *model,
+                     const QList<QPoint> *selection = nullptr)
 {
     int verified = 0;
     if (item->property("hasLaidOutStart").isValid()) {
@@ -73,10 +75,13 @@ int verifyClipLayout(QQuickItem *item, const MultitrackModel *model)
                     && item->property("clipDuration").toInt()
                            == index.data(MultitrackModel::DurationRole).toInt(),
                 "layout clip frame coordinates");
+        if (selection)
+            require(item->property("selected").toBool() == selection->contains(QPoint(row, track)),
+                    "timeline delegate selection");
         ++verified;
     }
     for (auto *child : item->childItems())
-        verified += verifyClipLayout(child, model);
+        verified += verifyClipLayout(child, model, selection);
     return verified;
 }
 
@@ -338,6 +343,18 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     };
     if (verify) {
         verifyLayout();
+        if (model->rowCount() >= 2 && model->rowCount(model->index(0)) >= 2
+            && model->rowCount(model->index(1)) > 0) {
+            const auto previous = dock->selection();
+            const QList<QPoint> selection{{0, 0}, {1, 0}, {0, 1}};
+            dock->setSelection(selection);
+            pump(150);
+            require(dock->selection() == selection, "multi-track fixture selection");
+            verifyClipLayout(view->rootObject(), model, &selection);
+            dock->setSelection(previous);
+            pump(150);
+            verifyClipLayout(view->rootObject(), model, &previous);
+        }
         write(verifySnapSearch());
         if (realistic)
             write(resourceSnapshot(model));

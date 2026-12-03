@@ -766,3 +766,38 @@ von der nach dem ersten Drag gescrollten Ansicht ab.
 Der ursprüngliche sporadische Sprung bei gewöhnlichem Drag unter
 KDE/Wayland ist offen. Die Reproduktion belegt einen Sprung bei
 Mehrfachauswahl mit Modifikatortasten.
+
+### Cuts mit gemeinsamem MLT-Parent
+
+Im synthetischen 720p-Projekt mit zehn Clips auf vier Spuren reproduzierte
+das alte Paket den protokollierten Undo-Fehler
+(`5a4743b7fa76499ab7bf3dfc609771b3`). Ein ausgewählter Clip von
+Frame 52 erreichte Frame 78. Bei der Suche über die Parent-UUID konnte
+der Move einen anderen Cut desselben Parents aus der Playlist nehmen.
+Nach Undo fehlte der erwartete Cut bei Frame 52.
+
+Der Befehl unterscheidet beim Entfernen und bei der Auswahl der
+verschobenen Clips einzelne Playlist-Cuts. Beim Undo prüft er
+Zielspur und Position. Falls ein anderer Undo-Schritt den Cut
+aus einem XML-Abbild neu aufgebaut hat, prüft er zusätzlich den
+Quellbereich und die Parent-UUID. Beim Sichern überschriebener
+Einträge verwendet er Spur und Zeile zur Unterscheidung.
+Der bisherige Test mit gemeinsamem Parent bestand nach der
+Korrektur (`d01ab506ebc249ae89d90e6b7e227b57`).
+
+Ein zusätzlicher Test verschiebt zwei unterschiedliche Audiocuts
+eines Parents jeweils um zwei Frames. Bei korrekten Zielpositionen
+führte die alte Merge-Bedingung beide Moves zu einem Undo-Eintrag
+zusammen (`dde479504e7f43918de25ffc6c26dafb`). Die
+Zusammenführung setzt jetzt voraus, dass der zweite Befehl auf
+derselben Spur an der erreichten Position des ersten beginnt.
+Der kombinierte Lauf bestätigte zwei getrennte Undo-Schritte,
+die Audio-Zielpositionen 2 und 54, vollständiges Undo/Redo
+und den Audio-/Video-Spurwechsel
+(`3c6722d64d8840dd8a534056acff70d1`). CTest im gepinnten SDK
+bestand 11 von 11 Tests.
+
+Die automatisierte Audio-/Video-Spurwechselprüfung ändert die
+Auswahl zwischen Drop-Aufruf und verzögertem Commit. Der
+100-Clip-Lauf bestätigte die ursprünglichen Ziele und vollständiges
+Undo/Redo auf beiden Spuren (`5d3e698d69e04e80a1fcb5b9f9337532`).

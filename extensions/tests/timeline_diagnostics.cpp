@@ -426,6 +426,43 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY_TASK"))
         verifyLongUiTask(window, write);
 
+    if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY_SHARED_MOVES")) {
+        require(!audioTracks.isEmpty(), "shared-parent fixture needs an audio track");
+        const int track = audioTracks.first();
+        const auto first = model->getClipInfo(track, 0);
+        const auto second = model->getClipInfo(track, 2);
+        require(first && first->producer && second && second->producer
+                    && first->producer->get_producer() == second->producer->get_producer(),
+                "audio cuts must share a parent");
+        const auto before = trackSignature(model, track);
+        const auto history = undo->index();
+        for (const int start : {first->start, second->start}) {
+            const int row = dock->clipIndexAtPosition(track, start);
+            const auto source = model->getClipInfo(track, row);
+            dock->setSelection({QPoint(row, track)}, track);
+            require(dock->moveClip(track, track, row, start + 2, false), "audio move rejected");
+            pump(dwell);
+            const auto moved = model->getClipInfo(track, dock->clipIndexAtPosition(track, start + 2));
+            require(moved && moved->start == start + 2 && moved->frame_in == source->frame_in
+                        && moved->frame_out == source->frame_out,
+                    "wrong cut or frame after moving shared-parent audio");
+        }
+        require(undo->index() == history + 2, "moves of different cuts merged in history");
+        const auto after = trackSignature(model, track);
+        undo->undo();
+        undo->undo();
+        require(trackSignature(model, track) == before, "shared-parent audio undo changed track state");
+        undo->redo();
+        undo->redo();
+        require(trackSignature(model, track) == after, "shared-parent audio redo changed track state");
+        undo->undo();
+        undo->undo();
+        pump(dwell);
+        write({{"operation", "shared_parent_audio"},
+               {"track", track},
+               {"frames", QJsonArray{first->start + 2, second->start + 2}}});
+    }
+
     if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY_CROSS_TRACK")) {
         const auto scale = model->scaleFactor();
         model->setScaleFactor(2.0);
@@ -467,6 +504,8 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             const auto history = undo->index();
             dock->setSelection({QPoint(0, from)}, from);
             require(dock->moveClip(from, to, 0, snapped.toInt(), false), "cross-track move rejected");
+            // A selection update can arrive before the queued drop reaches the undo stack.
+            dock->setSelection({QPoint(0, to)}, to);
             pump(dwell);
             require(undo->index() == history + 1, "cross-track move did not commit");
             const auto checkDestination = [&] {
@@ -518,15 +557,18 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         const auto clip = model->index(row, 0, parent);
         const int start = clip.data(MultitrackModel::StartRole).toInt();
         const int duration = clip.data(MultitrackModel::DurationRole).toInt();
+        const int frameIn = clip.data(MultitrackModel::InPointRole).toInt();
+        const int frameOut = clip.data(MultitrackModel::OutPointRole).toInt();
         const int history = undo->index();
         const int target = start + duration + 2;
-        const bool verifyUndo = verify && kind == "ripple_delete";
+        const bool moving = kind.startsWith("move_");
+        const bool verifyUndo = verify && (kind == "ripple_delete" || moving);
         const auto before = verifyUndo ? trackSignature(model, track) : QVariantList();
         write({{"target", kind}, {"track", track}, {"row", row}, {"start", start}, {"frame", target}});
         measure(kind, [&] {
             if (kind == "split") {
                 require(dock->split(track, row, start + duration / 2), "split rejected");
-            } else if (kind.startsWith("move_")) {
+            } else if (moving) {
                 dock->setSelection({QPoint(row, track)}, track);
                 require(dock->moveClip(track, track, row, target, false), "move rejected");
             } else if (kind == "trim") {
@@ -539,12 +581,14 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             }
         });
         require(undo->index() == history + 1, "edit did not commit exactly one undo command");
-        if (kind.startsWith("move_")) {
+        if (moving) {
             const int moved = dock->clipIndexAtPosition(track, target);
             const auto result = model->index(moved, 0, parent);
             require(result.isValid() && !result.data(MultitrackModel::IsBlankRole).toBool()
-                        && result.data(MultitrackModel::StartRole).toInt() == target,
-                    "clip moved to unexpected frame");
+                        && result.data(MultitrackModel::StartRole).toInt() == target
+                        && result.data(MultitrackModel::InPointRole).toInt() == frameIn
+                        && result.data(MultitrackModel::OutPointRole).toInt() == frameOut,
+                    "move changed the requested position or source range");
         }
         measure("undo", [&] { undo->undo(); });
         require(undo->index() == history, "undo failed");
@@ -553,7 +597,7 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             if (after != before)
                 write({{"undo_before", QJsonArray::fromVariantList(before)},
                        {"undo_after", QJsonArray::fromVariantList(after)}});
-            require(after == before, "ripple undo changed track state");
+            require(after == before, "undo changed track state");
         }
         if (exerciseHistory) {
             measure("redo", [&] { undo->redo(); });
@@ -561,11 +605,11 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             undo->undo();
             pump(dwell);
             if (verifyUndo)
-                require(trackSignature(model, track) == before, "ripple redo/undo changed track state");
+                require(trackSignature(model, track) == before, "redo/undo changed track state");
         }
         if (verify)
             verifyLayout();
-        if (kind.startsWith("move_")) {
+        if (moving) {
             const int restored = dock->clipIndexAtPosition(track, start);
             const auto result = model->index(restored, 0, parent);
             write({{"restore", kind}, {"row", restored},

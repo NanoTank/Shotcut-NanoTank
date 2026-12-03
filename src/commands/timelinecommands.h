@@ -389,6 +389,7 @@ private:
         int start;
         int group;
         QUuid uuid;
+        QUuid movedCut;
 
         Info()
             : trackIndex(-1)

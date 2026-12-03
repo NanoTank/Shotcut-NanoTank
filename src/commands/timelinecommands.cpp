@@ -115,17 +115,17 @@ Mlt::Transition *getMixTransitionByTrackIndex(int trackIndex)
     return nullptr;
 }
 
-// Restore a moved/restored clip's tracked identity after overwrite()/insert()/moveClip() made a
-// fresh cut, so undo can find it by uuid again. Keyed on the parent producer uuid: that is what the
-// rest of this branch and the whole-track snapshot restore (the undo fallback) preserve.
-static void applyMovedClipIdentity(
+// Preserve the parent UUID for history and identify this particular playlist cut for moves.
+static QUuid applyMovedClipIdentity(
     MultitrackModel &model, int trackIndex, int start, const QUuid &uuid, int group)
 {
     int clipIndex = model.clipIndex(trackIndex, start);
     auto info = model.getClipInfo(trackIndex, clipIndex);
-    if (info && info->producer)
-        MLT.setUuid(*info->producer, uuid);
+    if (!info || !info->producer || !info->cut || info->cut->is_blank())
+        return {};
+    MLT.setUuid(*info->producer, uuid);
     model.setClipGroup(trackIndex, start, group);
+    return MLT.ensureHasUuid(*info->cut);
 }
 
 // Re-wire mix transitions (and mix_in/mix_out) around a clip that was just put back.
@@ -1140,14 +1140,15 @@ void MoveClipCommand::redo()
         snapshotOverwritten();
 
     QVector<Mlt::Producer> producers;
-    QVector<QUuid> uuids;
+    QVector<QUuid> sourceCuts;
+    QVector<QUuid> movedCuts;
 
-    // First, save each clip and uuid
+    // Remember each individual cut before a removal can change any row numbers.
     for (auto &clip : m_clips) {
-        uuids.append(clip.uuid);
         auto info = m_model.getClipInfo(clip.trackIndex, clip.clipIndex);
         if (info && info->producer && info->producer->is_valid() && info->cut) {
             producers.append(info->producer);
+            sourceCuts.append(MLT.ensureHasUuid(*info->cut));
         } else {
             LOG_ERROR() << "Unable to find clip to move" << clip.trackIndex << clip.clipIndex;
             return;
@@ -1156,11 +1157,11 @@ void MoveClipCommand::redo()
 
     // Next, remove each clip
     QSet<int> liftedTracks;
-    for (auto &clip : m_clips) {
+    for (const auto &uuid : std::as_const(sourceCuts)) {
         // Need to look up each one by UUID because indexes will change as clips are removed and
         // some clips may be removed due to ripple.
         int trackIndex, clipIndex;
-        auto info = m_model.findClipByUuid(clip.uuid, trackIndex, clipIndex);
+        auto info = m_model.findClipByUuid(uuid, trackIndex, clipIndex);
         if (info && info->producer && info->producer->is_valid() && info->cut) {
             if (m_ripple) {
                 m_model.removeClip(trackIndex, clipIndex, m_rippleAllTracks);
@@ -1198,12 +1199,10 @@ void MoveClipCommand::redo()
                 m_model.insertClip(newTrackIndex, producer, newStart, m_rippleAllTracks);
             else
                 m_model.overwrite(newTrackIndex, producer, newStart, false);
-            int newClipIndex = m_model.clipIndex(newTrackIndex, newStart);
-            auto clipInfo = m_model.getClipInfo(newTrackIndex, newClipIndex);
-            if (clipInfo && clipInfo->cut) {
-                applyMovedClipIdentity(m_model, newTrackIndex, newStart, clip.uuid, clip.group);
-                uuids << clip.uuid;
-            }
+            clip.movedCut = applyMovedClipIdentity(
+                m_model, newTrackIndex, newStart, clip.uuid, clip.group);
+            if (!clip.movedCut.isNull())
+                movedCuts << clip.movedCut;
         }
         producers.pop_front();
     }
@@ -1216,7 +1215,7 @@ void MoveClipCommand::redo()
             m_undoHelper.recordAfterState();
     }
     redoMarkers();
-    selection = m_timeline.uuidsToSelection(uuids);
+    selection = m_timeline.uuidsToSelection(movedCuts);
     m_timeline.setSelection(selection);
     if (m_trackDelta && !selection.isEmpty())
         m_timeline.setCurrentTrack(selection.first().y());
@@ -1288,19 +1287,28 @@ bool MoveClipCommand::undoExplicitMove()
     // the reversal runs to completion (non-ripple moves have no whole-track snapshot fallback).
     QVector<Mlt::Producer> producers;
     QSet<int> liftedTracks;
+    QSet<QUuid> cutsToRemove = m_generatedCuts;
     for (auto &clip : m_clips) {
-        int trackIndex = -1;
-        int clipIndex = -1;
-        auto info = m_model.findClipByUuid(clip.uuid, trackIndex, clipIndex);
-        if (!info || !info->producer || !info->producer->is_valid() || !info->cut) {
+        const int trackIndex = qBound(0,
+                                      clip.trackIndex + m_trackDelta,
+                                      qMax(0, int(m_model.trackList().size()) - 1));
+        const int start = qMax(0, clip.start + m_positionDelta);
+        const int clipIndex = m_model.clipIndex(trackIndex, start);
+        auto info = m_model.getClipInfo(trackIndex, clipIndex);
+        // An intervening undo can reconstruct the cut from XML. The destination
+        // coordinates, source range and parent UUID identify that restored cut.
+        const int frameIn = clip.frame_in - qMin(0, clip.start + m_positionDelta);
+        if (!info || !info->producer || !info->cut || info->cut->is_blank()
+            || MLT.uuid(*info->producer) != clip.uuid
+            || ((clip.movedCut.isNull() || MLT.uuid(*info->cut) != clip.movedCut)
+                && (info->start != start || info->frame_in != frameIn
+                    || info->frame_out != clip.frame_out))) {
             LOG_WARNING() << "MoveClipCommand: move undo could not find clip" << clip.uuid;
             return false;
         }
         producers.append(info->producer);
+        cutsToRemove.insert(MLT.ensureHasUuid(*info->cut));
     }
-    QSet<QUuid> cutsToRemove = m_generatedCuts;
-    for (const auto &clip : m_clips)
-        cutsToRemove.insert(clip.uuid);
     for (const auto &uuid : std::as_const(cutsToRemove)) {
         int trackIndex = -1;
         int clipIndex = -1;
@@ -1336,15 +1344,15 @@ bool MoveClipCommand::undoExplicitMove()
 }
 
 // Dest clips overwrite() will delete/split. Snapshot them (skipping the moving set and blanks) so
-// undo can put them back. Keyed by cut uuid.
+// undo can put them back. Multiple entries may have a common parent producer.
 void MoveClipCommand::snapshotOverwritten()
 {
     if (m_ripple)
         return;
-    QSet<QUuid> moving;
+    QSet<QPair<int, int>> moving;
     for (auto &clip : m_clips)
-        moving.insert(clip.uuid);
-    QSet<QUuid> seen;
+        moving.insert({clip.trackIndex, clip.clipIndex});
+    QSet<QPair<int, int>> seen;
     const int last = qMax(int(m_model.trackList().size()) - 1, 0);
     for (auto &clip : m_clips) {
         const int destTrack = qBound(0, clip.trackIndex + m_trackDelta, last);
@@ -1358,15 +1366,13 @@ void MoveClipCommand::snapshotOverwritten()
         const int from = playlist.get_clip_index_at(qMax(0, destStart));
         const int to = playlist.get_clip_index_at(qMax(0, destEnd - 1));
         for (int i = from; i <= to && i < playlist.count(); ++i) {
-            if (playlist.is_blank(i))
+            const auto cut = qMakePair(destTrack, i);
+            if (playlist.is_blank(i) || moving.contains(cut) || seen.contains(cut))
                 continue;
             auto info = m_model.getClipInfo(destTrack, i);
             if (!info || !info->producer || !info->producer->is_valid() || !info->cut)
                 continue;
-            QUuid uid = MLT.ensureHasUuid(*info->producer);
-            if (moving.contains(uid) || seen.contains(uid))
-                continue;
-            seen.insert(uid);
+            seen.insert(cut);
             Overwritten dest;
             dest.trackIndex = destTrack;
             dest.start = info->start;
@@ -1375,7 +1381,7 @@ void MoveClipCommand::snapshotOverwritten()
             dest.group = info->cut->property_exists(kShotcutGroupProperty)
                              ? info->cut->get_int(kShotcutGroupProperty)
                              : -1;
-            dest.uuid = uid;
+            dest.uuid = MLT.ensureHasUuid(*info->producer);
             dest.xml = MLT.XML(info->producer, false, false);
             if (!dest.xml.isEmpty())
                 m_overwritten.append(dest);
@@ -1464,7 +1470,10 @@ bool MoveClipCommand::mergeWith(const QUndoCommand *other)
     auto thisIterator = m_clips.begin();
     auto thatIterator = that->m_clips.begin();
     while (thisIterator != m_clips.end() && thatIterator != that->m_clips.end()) {
-        if (thisIterator.value().uuid != thatIterator.value().uuid)
+        const auto &previous = thisIterator.value();
+        const auto &next = thatIterator.value();
+        if (previous.uuid != next.uuid || previous.trackIndex != next.trackIndex
+            || previous.start + m_positionDelta != next.start)
             return false;
         thisIterator++;
         thatIterator++;

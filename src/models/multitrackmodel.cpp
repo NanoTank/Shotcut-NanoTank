@@ -337,17 +337,17 @@ QVariant MultitrackModel::data(const QModelIndex &index, int role) const
         if (track) {
             Mlt::Playlist playlist(*track);
             const int row = index.row();
-            const auto entry = mlt_playlist_get_clip(playlist.get_playlist(), row);
+            const auto entries = playlist.get_playlist();
+            const auto entry = mlt_playlist_get_clip(entries, row);
             if (!entry)
                 return {};
-            if (role == StartRole || role == DurationRole || role == InPointRole
-                || role == OutPointRole) {
+            if (role == StartRole)
+                return mlt_playlist_clip(entries, mlt_whence_relative_start, row);
+            if (role == DurationRole || role == InPointRole || role == OutPointRole) {
                 mlt_playlist_clip_info info;
-                if (mlt_playlist_get_clip_info(playlist.get_playlist(), &info, row))
+                if (mlt_playlist_get_clip_info(entries, &info, row))
                     return {};
                 switch (role) {
-                case StartRole:
-                    return info.start;
                 case DurationRole:
                     return info.frame_count;
                 case InPointRole:

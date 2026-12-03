@@ -3288,20 +3288,16 @@ void TimelineDock::copy(int trackIndex, int clipIndex)
         auto minY = std::numeric_limits<int>::max();
         auto maxY = -1;
         auto minStart = std::numeric_limits<int>::max();
+        // Keep group membership only when at least two members are selected.
+        QMap<int, int> groupCounts;
         for (auto &a : selected) {
             minY = std::min(minY, a.y());
             maxY = std::max(maxY, a.y());
             auto info = m_model.getClipInfo(a.y(), a.x());
-            if (info)
+            if (info) {
                 minStart = std::min(minStart, info->start);
-        }
-        // Count how many selected clips belong to each group (only copy group
-        // membership when at least two members of the same group are selected).
-        QMap<int, int> groupCounts;
-        for (auto &a : selected) {
-            auto clipInfo = m_model.getClipInfo(a.y(), a.x());
-            if (clipInfo && clipInfo->cut && clipInfo->cut->property_exists(kShotcutGroupProperty)) {
-                groupCounts[clipInfo->cut->get_int(kShotcutGroupProperty)]++;
+                if (info->cut && info->cut->property_exists(kShotcutGroupProperty))
+                    groupCounts[info->cut->get_int(kShotcutGroupProperty)]++;
             }
         }
         // Create the tracks

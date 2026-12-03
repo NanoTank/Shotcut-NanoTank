@@ -66,6 +66,7 @@ private:
 
     // Members accessed by GUI thread.
     Qt::Orientation m_orientation;
+    bool m_orientationInitialized = false;
     QQuickWidget *m_qview;
     QLabel *m_timeLabel;
     QTimer *m_timer;

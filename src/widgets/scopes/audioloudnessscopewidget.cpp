@@ -47,7 +47,7 @@ AudioLoudnessScopeWidget::AudioLoudnessScopeWidget()
     , m_peak(-100)
     , m_true_peak(-100)
     , m_newData(false)
-    , m_orientation((Qt::Orientation) -1)
+    , m_orientation(Qt::Vertical)
     , m_qview(new QQuickWidget(QmlUtilities::sharedEngine(), this))
     , m_timeLabel(new QLabel(this))
 {
@@ -186,7 +186,7 @@ void AudioLoudnessScopeWidget::setOrientation(Qt::Orientation orientation)
 
 void AudioLoudnessScopeWidget::setOrientation(Qt::Orientation orientation, bool force)
 {
-    if (force || orientation != m_orientation) {
+    if (force || !m_orientationInitialized || orientation != m_orientation) {
         if (orientation == Qt::Vertical) {
             // Calculate the minimum width
             int x = 0;
@@ -228,6 +228,7 @@ void AudioLoudnessScopeWidget::setOrientation(Qt::Orientation orientation, bool 
         }
         updateGeometry();
         m_orientation = orientation;
+        m_orientationInitialized = true;
         resetQview();
     }
 }

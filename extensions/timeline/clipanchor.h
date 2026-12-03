@@ -19,7 +19,8 @@ class MultitrackModel;
 
 namespace ClipAnchor {
 void visitClips(MultitrackModel &model, std::optional<int> position,
-                const std::function<bool(Mlt::ClipInfo &, int, int)> &visit);
+                const std::function<bool(Mlt::ClipInfo &, int, int)> &visit,
+                const std::function<bool(Mlt::Producer &)> &matches = {});
 QStringList identities(Mlt::Producer &producer);
 QString identity(Mlt::Producer &producer);
 QString ensureIdentity(Mlt::Producer &producer, const QString &storedId = {});

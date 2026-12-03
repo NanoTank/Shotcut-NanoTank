@@ -573,7 +573,11 @@ void MainWindow::setupAndConnectDocks()
     connect(m_timelineDock->model(), SIGNAL(durationChanged()), SLOT(onMultitrackDurationChanged()));
     connect(m_timelineDock, SIGNAL(clipOpened(Mlt::Producer *)), SLOT(openCut(Mlt::Producer *)));
     connect(m_timelineDock->model(), &MultitrackModel::seeked, this, &MainWindow::seekTimeline);
-    connect(m_timelineDock->markersModel(), SIGNAL(modified()), SLOT(onMultitrackModified()));
+    connect(m_timelineDock->markersModel(), &MarkersModel::modified, this, [this] {
+        // Timeline markers are project metadata. Their UI has its own signals.
+        // Editing one does not change the video frame under the playhead.
+        setWindowModified(true);
+    });
     connect(m_timelineDock,
             SIGNAL(selected(Mlt::Producer *)),
             SLOT(loadProducerWidget(Mlt::Producer *)));

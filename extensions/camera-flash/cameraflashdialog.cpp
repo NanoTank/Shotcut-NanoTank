@@ -189,6 +189,8 @@ QList<Flash> flashes(MultitrackModel &model)
             result.append(flash);
         }
         return false;
+    }, [](Mlt::Producer &producer) {
+        return producer.get(clipFlashesProperty) != nullptr;
     });
     std::stable_sort(result.begin(), result.end(), [](const Flash &a, const Flash &b) {
         return a.peak < b.peak;

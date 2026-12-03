@@ -3,6 +3,7 @@
 #include "clipanchor.h"
 #include "mltcontroller.h"
 #include "models/multitrackmodel.h"
+#include "shotcut_mlt_properties.h"
 #include <MltTractor.h>
 
 #include <MltChain.h>
@@ -22,7 +23,8 @@ std::optional<int> frameIndex(long double value)
 }
 
 void ClipAnchor::visitClips(MultitrackModel &model, std::optional<int> position,
-                            const std::function<bool(Mlt::ClipInfo &, int, int)> &visit)
+                            const std::function<bool(Mlt::ClipInfo &, int, int)> &visit,
+                            const std::function<bool(Mlt::Producer &)> &matches)
 {
     const auto tractor = model.tractor();
     if (!tractor)
@@ -38,7 +40,13 @@ void ClipAnchor::visitClips(MultitrackModel &model, std::optional<int> position,
         const int first = position ? playlist.get_clip_index_at(*position) : 0;
         const int end = position ? qMin(first + 1, playlist.count()) : playlist.count();
         for (int index = qMax(0, first); index < end; ++index) {
-            if (playlist.is_blank(index) || model.isTransition(playlist, index))
+            if (playlist.is_blank(index))
+                continue;
+            const auto cut = mlt_playlist_get_clip(playlist.get_playlist(), index);
+            if (!cut)
+                continue;
+            Mlt::Producer parent(mlt_producer_cut_parent(cut));
+            if (parent.get(kShotcutTransitionProperty) || (matches && !matches(parent)))
                 continue;
             const std::unique_ptr<Mlt::ClipInfo> clip(playlist.clip_info(index));
             if (clip && (!position || (*position >= clip->start

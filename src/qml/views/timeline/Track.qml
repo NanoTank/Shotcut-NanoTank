@@ -31,7 +31,8 @@ Rectangle {
     property alias clipCount: repeater.count
     property bool isMute: false
     property int contentFrames: 0
-    property bool relayoutPending: false
+    property int relayoutFrom: -1
+    property bool layoutReady: false
 
     signal clipClicked(var clip, var track, var mouse)
     signal clipRightClicked(var clip, var track, var mouse)
@@ -59,7 +60,7 @@ Rectangle {
     }
 
     function snapClip(clip) {
-        Logic.snapClip(clip, repeater);
+        Logic.snapClip(clip, repeater, layoutReady && relayoutFrom < 0 && !placeHolderAdded);
     }
 
     function snapDrop(clip) {
@@ -70,31 +71,42 @@ Rectangle {
         return repeater.itemAt(index);
     }
 
-    function scheduleClipLayout() {
-        // Queue one layout. A drop emits many row and duration changes, and each
-        // one used to re-read StartRole for every clip.
-        if (relayoutPending)
-            return;
-        relayoutPending = true;
-        Qt.callLater(trackRoot.applyClipLayout);
+    function scheduleClipLayout(index) {
+        const first = placeHolderAdded ? 0 : Math.max(0, index);
+        if (relayoutFrom < 0) {
+            relayoutFrom = first;
+            Qt.callLater(trackRoot.applyClipLayout);
+        } else {
+            relayoutFrom = Math.min(relayoutFrom, first);
+        }
     }
 
     function applyClipLayout() {
-        relayoutPending = false;
         const n = repeater.count;
+        let first = layoutReady ? Math.min(relayoutFrom, n) : 0;
+        relayoutFrom = -1;
+        let frame = 0;
+        if (first > 0) {
+            const previous = repeater.itemAt(first - 1);
+            if (previous && previous.hasLaidOutStart)
+                frame = previous.laidOutStart + previous.clipDuration;
+            else
+                first = 0;
+        }
         const clips = [];
-        for (let i = 0; i < n; i++) {
+        for (let i = first; i < n; i++) {
             const clip = repeater.itemAt(i);
             // A missing delegate would drop its duration and pull later clips left.
             // onItemAdded schedules the next pass.
-            if (!clip)
+            if (!clip) {
+                layoutReady = false;
                 return;
+            }
             clips.push(clip);
         }
-        let frame = 0;
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < clips.length; i++) {
             // Skip the placeholder before a clip dragged to another track; its duration role may be unset.
-            if (placeHolderAdded && i + 1 < n && clips[i].isBlank && clips[i + 1].parent !== clipRow)
+            if (placeHolderAdded && i + 1 < clips.length && clips[i].isBlank && clips[i + 1].parent !== clipRow)
                 continue;
             const start = frame;
             // Playlist start is the sum of entry lengths, including a transition
@@ -107,10 +119,12 @@ Rectangle {
             }
         }
         contentFrames = frame;
+        layoutReady = true;
     }
 
     color: 'transparent'
     width: clipRow.width
+    onPlaceHolderAddedChanged: scheduleClipLayout(0)
     onIsMuteChanged: {
         if (!isMute)
             redrawWaveforms(true);
@@ -120,35 +134,35 @@ Rectangle {
         id: trackModel
 
         Clip {
-            clipName: typeof model.name !== 'undefined' ? model.name : ""
-            clipComment: typeof model.comment !== 'undefined' ? model.comment : ""
-            clipResource: typeof model.resource !== 'undefined' ? model.resource : ""
-            clipDuration: typeof model.duration !== 'undefined' ? model.duration : 0
-            mltService: typeof model.mlt_service !== 'undefined' ? model.mlt_service : ""
-            inPoint: typeof model.in !== 'undefined' ? model.in : 0
-            outPoint: typeof model.out !== 'undefined' ? model.out : 0
+            clipName: model.name ?? ""
+            clipComment: model.comment ?? ""
+            clipResource: model.resource ?? ""
+            clipDuration: model.duration ?? 0
+            mltService: model.mlt_service ?? ""
+            inPoint: model.in ?? 0
+            outPoint: model.out ?? 0
             // model.start until the prefix sum is stored. Assigning clipStart
             // would drop this binding. hasLaidOutStart stops later row moves
             // from reading StartRole again.
-            clipStart: hasLaidOutStart ? laidOutStart : (typeof model.start !== 'undefined' ? model.start : 0)
+            clipStart: hasLaidOutStart ? laidOutStart : (model.start ?? 0)
             // originalClipIndex is assigned on press, so it no longer follows the row.
-            onReadonlyClipIndexChanged: trackRoot.scheduleClipLayout()
-            onClipDurationChanged: trackRoot.scheduleClipLayout()
-            isBlank: typeof model.blank !== 'undefined' ? model.blank : false
-            isAudio: typeof model.audio !== 'undefined' ? model.audio : false
-            isTransition: typeof model.isTransition !== 'undefined' ? model.isTransition : false
-            isAdjustment: typeof model.isAdjustment !== 'undefined' ? model.isAdjustment : false
-            isFiltered: typeof model.filtered !== 'undefined' ? model.filtered : false
+            onReadonlyClipIndexChanged: trackRoot.scheduleClipLayout(readonlyClipIndex)
+            onClipDurationChanged: trackRoot.scheduleClipLayout(readonlyClipIndex)
+            isBlank: model.blank ?? false
+            isAudio: model.audio ?? false
+            isTransition: model.isTransition ?? false
+            isAdjustment: model.isAdjustment ?? false
+            isFiltered: model.filtered ?? false
             height: trackRoot.height
             trackIndex: trackRoot.DelegateModel.itemsIndex
-            fadeIn: typeof model.fadeIn !== 'undefined' ? model.fadeIn : 0
-            fadeOut: typeof model.fadeOut !== 'undefined' ? model.fadeOut : 0
-            gain: typeof model.gain !== 'undefined' ? model.gain : 0
-            adjustGainEnabled: typeof model.gainEnabled !== 'undefined' ? model.gainEnabled : 0
-            hash: typeof model.hash !== 'undefined' ? model.hash : 0
-            speed: typeof model.speed !== 'undefined' ? model.speed : 1
-            audioIndex: typeof model.audioIndex !== 'undefined' ? model.audioIndex : ""
-            group: typeof model.group !== 'undefined' ? model.group : -1
+            fadeIn: model.fadeIn ?? 0
+            fadeOut: model.fadeOut ?? 0
+            gain: model.gain ?? 0
+            adjustGainEnabled: model.gainEnabled ?? 0
+            hash: model.hash ?? 0
+            speed: model.speed ?? 1
+            audioIndex: model.audioIndex ?? ""
+            group: model.group ?? -1
             selected: Logic.selectionContains(timeline.selection, trackIndex, index)
             isTrackMute: trackRoot.isMute
             onClicked: (clip, mouse) => {
@@ -355,8 +369,8 @@ Rectangle {
             id: repeater
 
             model: trackModel
-            onCountChanged: trackRoot.scheduleClipLayout()
-            onItemAdded: trackRoot.scheduleClipLayout()
+            onItemAdded: (index, item) => trackRoot.scheduleClipLayout(index)
+            onItemRemoved: (index, item) => trackRoot.scheduleClipLayout(index)
         }
     }
 }

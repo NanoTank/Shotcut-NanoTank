@@ -336,142 +336,156 @@ QVariant MultitrackModel::data(const QModelIndex &index, int role) const
         QScopedPointer<Mlt::Producer> track(m_tractor->track(i));
         if (track) {
             Mlt::Playlist playlist(*track);
-            //            LOG_DEBUG() << __FUNCTION__ << index.row();
-            QScopedPointer<Mlt::ClipInfo> info(playlist.clip_info(index.row()));
-            if (info)
+            const int row = index.row();
+            const auto entry = mlt_playlist_get_clip(playlist.get_playlist(), row);
+            if (!entry)
+                return {};
+            if (role == StartRole || role == DurationRole || role == InPointRole
+                || role == OutPointRole) {
+                mlt_playlist_clip_info info;
+                if (mlt_playlist_get_clip_info(playlist.get_playlist(), &info, row))
+                    return {};
                 switch (role) {
-                case NameRole: {
-                    QString result;
-                    if (info->producer && info->producer->is_valid()) {
-                        result = info->producer->get(kShotcutCaptionProperty);
-                        if (result.isNull()) {
-                            result = Util::baseName(ProxyManager::resource(*info->producer));
-                            if (!::qstrcmp(info->producer->get("mlt_service"), "timewarp")) {
-                                double speed = ::fabs(info->producer->get_double("warp_speed"));
-                                result = QStringLiteral("%1 (%2x)").arg(result).arg(speed);
-                            }
-                        }
-                        if (result == "<producer>") {
-                            result = QString::fromUtf8(info->producer->get("mlt_service"));
-                        }
-                        if (info->producer->get_int(kIsProxyProperty)) {
-                            result.append("\n" + tr("(PROXY)"));
-                        }
-                    }
-                    return result;
-                }
-                case CommentRole: {
-                    QString result;
-                    if (info->producer && info->producer->is_valid()) {
-                        result = info->producer->get(kCommentProperty);
-                    }
-                    return result;
-                }
-                case ResourceRole:
-                case Qt::DisplayRole: {
-                    QString result = QString::fromUtf8(info->resource);
-                    if (result == "<producer>" && info->producer && info->producer->is_valid()
-                        && info->producer->get("mlt_service"))
-                        result = QString::fromUtf8(info->producer->get("mlt_service"));
-                    return result;
-                }
-                case ServiceRole:
-                    if (info->producer && info->producer->is_valid())
-                        return QString::fromUtf8(info->producer->get("mlt_service"));
-                    break;
-                case IsBlankRole:
-                    return playlist.is_blank(index.row());
                 case StartRole:
-                    return info->start;
+                    return info.start;
                 case DurationRole:
-                    return info->frame_count;
+                    return info.frame_count;
                 case InPointRole:
-                    return info->frame_in;
-                case OutPointRole:
-                    return info->frame_out;
-                case FramerateRole:
-                    return info->fps;
-                case IsAudioRole:
-                    return m_trackList[index.internalId()].type == AudioTrackType;
-                case AudioLevelsRole: {
-                    QVariant result;
-                    if (info->producer && info->producer->is_valid()) {
-                        info->producer->lock();
-                        if (info->producer->get_data(kAudioLevelsProperty)) {
-                            result = QVariant::fromValue(
-                                *((QByteArray *) info->producer->get_data(kAudioLevelsProperty)));
-                        }
-                        info->producer->unlock();
-                    }
-                    return result;
-                }
-                case FadeInRole: {
-                    QScopedPointer<Mlt::Filter> filter(getFilter("fadeInVolume", info->producer));
-                    if (!filter || !filter->is_valid())
-                        filter.reset(getFilter("fadeInBrightness", info->producer));
-                    if (!filter || !filter->is_valid())
-                        filter.reset(getFilter("fadeInMovit", info->producer));
-                    if (filter && filter->is_valid() && filter->get(kShotcutAnimInProperty))
-                        return filter->get_int(kShotcutAnimInProperty);
-                    else
-                        return (filter && filter->is_valid()) ? filter->get_length() : 0;
-                }
-                case FadeOutRole: {
-                    QScopedPointer<Mlt::Filter> filter(getFilter("fadeOutVolume", info->producer));
-                    if (!filter || !filter->is_valid())
-                        filter.reset(getFilter("fadeOutBrightness", info->producer));
-                    if (!filter || !filter->is_valid())
-                        filter.reset(getFilter("fadeOutMovit", info->producer));
-                    if (filter && filter->is_valid() && filter->get(kShotcutAnimOutProperty))
-                        return filter->get_int(kShotcutAnimOutProperty);
-                    else
-                        return (filter && filter->is_valid()) ? filter->get_length() : 0;
-                }
-                case IsTransitionRole:
-                    return isTransition(playlist, index.row());
-                case IsAdjustmentRole:
-                    return isAdjustmentClip(playlist, index.row());
-                case FileHashRole:
-                    return Util::getHash(*info->producer);
-                case SpeedRole: {
-                    double speed = 1.0;
-                    if (info->producer && info->producer->is_valid()) {
-                        if (!qstrcmp("timewarp", info->producer->get("mlt_service")))
-                            speed = info->producer->get_double("warp_speed");
-                    }
-                    return speed;
-                }
-                case IsFilteredRole:
-                    return isFiltered(info->producer);
-                case AudioIndexRole:
-                    return QString::fromLatin1(info->producer->get("audio_index"));
-                case GroupRole:
-                    if (info->cut->property_exists(kShotcutGroupProperty))
-                        return info->cut->get_int(kShotcutGroupProperty);
-                    else
-                        return -1;
-                case GainEnabledRole:
-                case GainRole: {
-                    QScopedPointer<Mlt::Filter> filter(getFilter("audioGain", info->producer));
-                    if (filter && filter->is_valid()) {
-                        static const char *level = "level";
-                        // Cause a string property to be interpreted as animated value.
-                        if (!filter->get_animation(level))
-                            filter->anim_get_double(level, 0);
-                        Mlt::Animation anim = filter->get_animation(level);
-                        bool enabled = anim.key_count() < 2;
-                        if (GainEnabledRole == role)
-                            return enabled;
-                        if (enabled)
-                            return filter->get_double(level);
-                    } else if (GainEnabledRole == role) {
-                        return true;
-                    }
-                    return 0.0;
-                }
+                    return info.frame_in;
                 default:
-                    break;
+                    return info.frame_out;
                 }
+            }
+
+            // clip_info() sums every preceding entry to get the start position.
+            // Source properties and filters only need the cut and its parent.
+            Mlt::Producer cut(entry);
+            Mlt::Producer producer(cut.get_parent());
+            switch (role) {
+            case NameRole: {
+                QString result;
+                if (producer.is_valid()) {
+                    result = producer.get(kShotcutCaptionProperty);
+                    if (result.isNull()) {
+                        result = Util::baseName(ProxyManager::resource(producer));
+                        if (!::qstrcmp(producer.get("mlt_service"), "timewarp")) {
+                            double speed = ::fabs(producer.get_double("warp_speed"));
+                            result = QStringLiteral("%1 (%2x)").arg(result).arg(speed);
+                        }
+                    }
+                    if (result == "<producer>") {
+                        result = QString::fromUtf8(producer.get("mlt_service"));
+                    }
+                    if (producer.get_int(kIsProxyProperty)) {
+                        result.append("\n" + tr("(PROXY)"));
+                    }
+                }
+                return result;
+            }
+            case CommentRole: {
+                QString result;
+                if (producer.is_valid()) {
+                    result = producer.get(kCommentProperty);
+                }
+                return result;
+            }
+            case ResourceRole:
+            case Qt::DisplayRole: {
+                QString result = QString::fromUtf8(producer.get("resource"));
+                if (result == "<producer>" && producer.is_valid()
+                    && producer.get("mlt_service"))
+                    result = QString::fromUtf8(producer.get("mlt_service"));
+                return result;
+            }
+            case ServiceRole:
+                if (producer.is_valid())
+                    return QString::fromUtf8(producer.get("mlt_service"));
+                break;
+            case IsBlankRole:
+                return playlist.is_blank(index.row());
+            case FramerateRole:
+                return producer.get_fps();
+            case IsAudioRole:
+                return m_trackList[index.internalId()].type == AudioTrackType;
+            case AudioLevelsRole: {
+                QVariant result;
+                if (producer.is_valid()) {
+                    producer.lock();
+                    if (producer.get_data(kAudioLevelsProperty)) {
+                        result = QVariant::fromValue(
+                            *((QByteArray *) producer.get_data(kAudioLevelsProperty)));
+                    }
+                    producer.unlock();
+                }
+                return result;
+            }
+            case FadeInRole: {
+                QScopedPointer<Mlt::Filter> filter(getFilter("fadeInVolume", &producer));
+                if (!filter || !filter->is_valid())
+                    filter.reset(getFilter("fadeInBrightness", &producer));
+                if (!filter || !filter->is_valid())
+                    filter.reset(getFilter("fadeInMovit", &producer));
+                if (filter && filter->is_valid() && filter->get(kShotcutAnimInProperty))
+                    return filter->get_int(kShotcutAnimInProperty);
+                else
+                    return (filter && filter->is_valid()) ? filter->get_length() : 0;
+            }
+            case FadeOutRole: {
+                QScopedPointer<Mlt::Filter> filter(getFilter("fadeOutVolume", &producer));
+                if (!filter || !filter->is_valid())
+                    filter.reset(getFilter("fadeOutBrightness", &producer));
+                if (!filter || !filter->is_valid())
+                    filter.reset(getFilter("fadeOutMovit", &producer));
+                if (filter && filter->is_valid() && filter->get(kShotcutAnimOutProperty))
+                    return filter->get_int(kShotcutAnimOutProperty);
+                else
+                    return (filter && filter->is_valid()) ? filter->get_length() : 0;
+            }
+            case IsTransitionRole:
+                return producer.is_valid() && producer.get(kShotcutTransitionProperty);
+            case IsAdjustmentRole:
+                return producer.is_valid() && producer.get_int("meta.fx_cut");
+            case FileHashRole:
+                return Util::getHash(producer);
+            case SpeedRole: {
+                double speed = 1.0;
+                if (producer.is_valid()) {
+                    if (!qstrcmp("timewarp", producer.get("mlt_service")))
+                        speed = producer.get_double("warp_speed");
+                }
+                return speed;
+            }
+            case IsFilteredRole:
+                return isFiltered(&producer);
+            case AudioIndexRole:
+                return QString::fromLatin1(producer.get("audio_index"));
+            case GroupRole:
+                if (cut.property_exists(kShotcutGroupProperty))
+                    return cut.get_int(kShotcutGroupProperty);
+                else
+                    return -1;
+            case GainEnabledRole:
+            case GainRole: {
+                QScopedPointer<Mlt::Filter> filter(getFilter("audioGain", &producer));
+                if (filter && filter->is_valid()) {
+                    static const char *level = "level";
+                    // Cause a string property to be interpreted as animated value.
+                    if (!filter->get_animation(level))
+                        filter->anim_get_double(level, 0);
+                    Mlt::Animation anim = filter->get_animation(level);
+                    bool enabled = anim.key_count() < 2;
+                    if (GainEnabledRole == role)
+                        return enabled;
+                    if (enabled)
+                        return filter->get_double(level);
+                } else if (GainEnabledRole == role) {
+                    return true;
+                }
+                return 0.0;
+            }
+            default:
+                break;
+            }
         }
     } else {
         // Get data for a track.

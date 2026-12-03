@@ -205,6 +205,9 @@ def launch_env(args, directory, clips, tracks, wait):
                NANOTANK_TIMELINE_LONG=str(args.long_cuts),
                NANOTANK_TIMELINE_TIMEOUT=str(args.timeout))
     env.pop("NANOTANK_TIMELINE_ABORT", None)
+    env.pop("NANOTANK_TIMELINE_VERIFY", None)
+    if args.verify_timeline:
+        env["NANOTANK_TIMELINE_VERIFY"] = "1"
     if args.core_on_timeout:
         env["NANOTANK_TIMELINE_ABORT"] = "1"
     env.pop("NANOTANK_TIMELINE_SNAPSHOT", None)
@@ -349,6 +352,8 @@ def main():
     parser.add_argument("--seed", type=int, default=20261203)
     parser.add_argument("--stress", type=int, default=0)
     parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--verify-timeline", action="store_true",
+                        help="check delegate positions, ripple undo and indexed snapping")
     parser.add_argument("--core-on-timeout", action="store_true",
                         help="abort the isolated application on timeout for a possible core dump")
     parser.add_argument("--without-thumbnail-work", action="store_true",

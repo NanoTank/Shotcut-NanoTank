@@ -28,41 +28,71 @@ function markerX(frame) {
     return frame < 0 ? -Infinity : frame * timeScale
 }
 
-function snapClip(clip, repeater) {
+function firstSnapCandidate(repeater, x) {
+    var first = 0
+    var end = repeater.count
+    while (first < end) {
+        var middle = Math.floor((first + end) / 2)
+        var item = repeater.itemAt(middle)
+        if (!item)
+            return -1
+        if (x < item.clipPx + item.clipPxW + SNAP)
+            end = middle
+        else
+            first = middle + 1
+    }
+    return first
+}
+
+function snapClipToNeighbors(clip, repeater, left, right, first, limit) {
+    for (var i = first; i < repeater.count; i++) {
+        var item = repeater.itemAt(i)
+        if (!item)
+            continue
+        var itemLeft = item.clipPx
+        if (itemLeft - SNAP >= limit)
+            break
+        if (i === clip.DelegateModel.itemsIndex && clip.originalTrackIndex === item.originalTrackIndex)
+            continue
+        var itemRight = itemLeft + item.clipPxW
+        // Preserve the original clip order and edge priority. Keep snapping in
+        // frame space so low zoom round-trips to integer frames.
+        if (right > itemLeft - SNAP && right < itemLeft + SNAP) {
+            clip.x = Math.round(itemLeft / timeScale) * timeScale - clip.width
+            return true
+        } else if (left > itemRight - SNAP && left < itemRight + SNAP) {
+            clip.x = Math.round(itemRight / timeScale) * timeScale
+            return true
+        } else if (right > itemRight - SNAP && right < itemRight + SNAP) {
+            clip.x = Math.round(itemRight / timeScale) * timeScale - clip.width
+            return true
+        } else if (left > itemLeft - SNAP && left < itemLeft + SNAP) {
+            clip.x = Math.round(itemLeft / timeScale) * timeScale
+            return true
+        }
+    }
+    return false
+}
+
+function snapClip(clip, repeater, ordered) {
     var left = clip.x
     var right = clip.x + clip.width
-    if (clip.x > -SNAP && clip.x < SNAP) {
-        // Snap around origin.
+    if (left > -SNAP && left < SNAP) {
         clip.x = 0
         return
+    }
+
+    // After layout, clip ranges are ordered in both start and end position.
+    // Search near the two edges separately to skip the middle of long clips.
+    var firstLeft = ordered ? firstSnapCandidate(repeater, left) : -1
+    var firstRight = ordered ? firstSnapCandidate(repeater, right) : -1
+    if (firstLeft < 0 || firstRight < 0) {
+        if (snapClipToNeighbors(clip, repeater, left, right, 0, Infinity))
+            return
     } else {
-        // Snap to other clips on the same track.
-        for (var i = 0; i < repeater.count; i++) {
-            // Do not snap to self.
-            if (i === clip.DelegateModel.itemsIndex && clip.originalTrackIndex === repeater.itemAt(i).originalTrackIndex)
-                continue
-            var itemLeft = repeater.itemAt(i).clipPx
-            var itemRight = itemLeft + repeater.itemAt(i).clipPxW
-            // Snap to blank / neighboring clips in frame space so low zoom
-            // (small timeScale) round-trips to integer frames.
-            if (right > itemLeft - SNAP && right < itemLeft + SNAP) {
-                // Snap right edge to left edge.
-                clip.x = Math.round(itemLeft / timeScale) * timeScale - clip.width
-                return
-            } else if (left > itemRight - SNAP && left < itemRight + SNAP) {
-                // Snap left edge to right edge.
-                clip.x = Math.round(itemRight / timeScale) * timeScale
-                return
-            } else if (right > itemRight - SNAP && right < itemRight + SNAP) {
-                // Snap right edge to right edge.
-                clip.x = Math.round(itemRight / timeScale) * timeScale - clip.width
-                return
-            } else if (left > itemLeft - SNAP && left < itemLeft + SNAP) {
-                // Snap left edge to left edge.
-                clip.x = Math.round(itemLeft / timeScale) * timeScale
-                return
-            }
-        }
+        if (snapClipToNeighbors(clip, repeater, left, right, firstLeft, left)
+                || snapClipToNeighbors(clip, repeater, left, right, firstRight, right))
+            return
     }
     // Snap to markers
     var leftFrame = Math.round(left / timeScale)

@@ -3,6 +3,8 @@
 #include "docks/timelinedock.h"
 #include "mainwindow.h"
 #include "mltcontroller.h"
+#include "qmltypes/qmlutilities.h"
+#include "shotcut_mlt_properties.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -11,6 +13,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJSEngine>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QRandomGenerator>
@@ -37,6 +40,102 @@ void pump(int ms)
     QEventLoop loop;
     QTimer::singleShot(ms, &loop, &QEventLoop::quit);
     loop.exec();
+}
+
+QVariantList trackSignature(MultitrackModel *model, int track)
+{
+    QVariantList result;
+    const auto parent = model->index(track, 0);
+    for (int row = 0; row < model->rowCount(parent); ++row) {
+        const auto info = model->getClipInfo(track, row);
+        require(info && info->producer && info->cut, "signature clip information");
+        result.append(QVariant::fromValue(QVariantList{
+            info->start, info->frame_in, info->frame_out, info->frame_count,
+            info->cut->is_blank(), QString::fromUtf8(info->resource),
+            QString::fromUtf8(info->producer->get("mlt_service")), info->producer->filter_count(),
+            info->cut->get_int(kShotcutGroupProperty)}));
+    }
+    return result;
+}
+
+int verifyClipLayout(QQuickItem *item, const MultitrackModel *model)
+{
+    int verified = 0;
+    if (item->property("hasLaidOutStart").isValid()) {
+        const int row = item->property("readonlyClipIndex").toInt();
+        const int track = item->property("trackIndex").toInt();
+        require(track >= 0 && row >= 0, "layout clip index");
+        const auto index = model->makeIndex(track, row);
+        require(index.isValid() && item->property("hasLaidOutStart").toBool(), "layout clip row");
+        require(item->property("clipStart").toInt() == index.data(MultitrackModel::StartRole).toInt()
+                    && item->property("clipDuration").toInt()
+                           == index.data(MultitrackModel::DurationRole).toInt(),
+                "layout clip frame coordinates");
+        ++verified;
+    }
+    for (auto *child : item->childItems())
+        verified += verifyClipLayout(child, model);
+    return verified;
+}
+
+QJsonObject verifySnapSearch()
+{
+    auto path = QmlUtilities::qmlDir();
+    QFile file(path.filePath("views/timeline/Track.js"));
+    require(file.open(QIODevice::ReadOnly), "snap JavaScript source");
+    QJSEngine engine;
+    auto loaded = engine.evaluate(QString::fromUtf8(file.readAll()));
+    require(!loaded.isError(), "load snap JavaScript");
+    auto result = engine.evaluate(QStringLiteral(R"JS(
+        var markers = {
+            prevMarkerPosition: function() { return -1; },
+            nextMarkerPosition: function() { return -1; }
+        };
+        var settings = {timelineDragScrub: false};
+        var timeline = {position: 60};
+        var timeScale;
+        var seed = 193;
+        function random(max) {
+            seed = (1664525 * seed + 1013904223) >>> 0;
+            return seed % max;
+        }
+        var linearCalls = 0, orderedCalls = 0, cases = 0;
+        for (var scale of [0.05, 0.3, 1, 3.125]) {
+            timeScale = scale;
+            var frame = 0;
+            var items = [];
+            for (var index = 0; index < 1000; index++) {
+                var duration = 1 + random(125);
+                items.push({clipPx: frame * scale, clipPxW: duration * scale,
+                            originalTrackIndex: 0});
+                frame += duration;
+            }
+            var calls = 0;
+            var repeater = {count: items.length, itemAt: function(i) { calls++; return items[i]; }};
+            for (var trial = 0; trial < 1200; trial++) {
+                var row = random(items.length);
+                var edge = items[row].clipPx + (trial % 2 ? items[row].clipPxW : 0);
+                var x = edge + (random(81) - 40) / 2;
+                var width = trial % 3 ? (1 + random(120)) * scale : random(40000) * scale;
+                var clip = {x: x, width: width, originalTrackIndex: trial % 2,
+                            DelegateModel: {itemsIndex: row}};
+                calls = 0;
+                snapClip(clip, repeater, false);
+                var expected = clip.x;
+                linearCalls += calls;
+                clip.x = x;
+                calls = 0;
+                snapClip(clip, repeater, true);
+                orderedCalls += calls;
+                if (clip.x !== expected)
+                    throw Error("snap frame mismatch");
+                cases++;
+            }
+        }
+        ({cases: cases, linear_calls: linearCalls, ordered_calls: orderedCalls})
+    )JS"));
+    require(!result.isError(), "indexed snap search changed a clip position");
+    return QJsonObject::fromVariantMap(result.toVariant().toMap());
 }
 
 QJsonObject resourceSnapshot(MultitrackModel *model)
@@ -221,6 +320,15 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     require(view && view->rootObject(), "timeline QML");
     auto *flickable = view->rootObject()->findChild<QQuickItem *>("timelineTracksFlickable");
     require(flickable, "timeline scroll view");
+    const bool verify = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY");
+    const auto verifyLayout = [&] {
+        require(verifyClipLayout(view->rootObject(), model) >= expectedClips,
+                "timeline delegates missing");
+    };
+    if (verify) {
+        verifyLayout();
+        write(verifySnapSearch());
+    }
 
     QRandomGenerator random(qEnvironmentVariableIntValue("NANOTANK_TIMELINE_SEED"));
     const int repeats = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_REPEATS");
@@ -241,6 +349,8 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         const int duration = clip.data(MultitrackModel::DurationRole).toInt();
         const int history = undo->index();
         const int target = start + duration + 2;
+        const bool verifyUndo = verify && kind == "ripple_delete";
+        const auto before = verifyUndo ? trackSignature(model, track) : QVariantList();
         write({{"target", kind}, {"track", track}, {"row", row}, {"start", start}, {"frame", target}});
         measure(kind, [&] {
             if (kind == "split") {
@@ -267,12 +377,18 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         }
         measure("undo", [&] { undo->undo(); });
         require(undo->index() == history, "undo failed");
+        if (verifyUndo)
+            require(trackSignature(model, track) == before, "ripple undo changed track state");
         if (exerciseHistory) {
             measure("redo", [&] { undo->redo(); });
             require(undo->index() == history + 1, "redo failed");
             undo->undo();
             pump(dwell);
+            if (verifyUndo)
+                require(trackSignature(model, track) == before, "ripple redo/undo changed track state");
         }
+        if (verify)
+            verifyLayout();
         if (kind.startsWith("move_")) {
             const int restored = dock->clipIndexAtPosition(track, start);
             const auto result = model->index(restored, 0, parent);

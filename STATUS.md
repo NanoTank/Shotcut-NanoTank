@@ -1,3 +1,61 @@
+# Medienverwaltung und Timeline · Gesicherter Zwischenstand
+
+Copyright (C) 2026 NanoTank.
+
+Entwicklung auf `feature/performance-stability` bis `a61bb7d7`.
+`main` steht bei `6db0798c`. Der vorige Stand `ec894ae1` wurde
+vorläufig technisch akzeptiert. Altes AppImage, SHA-256, separates
+Paketmanifest und Prüfnachweise sind erhalten. Die manuelle Abnahme
+mit einem größeren Projekt wurde verschoben.
+
+- `00b26333` ergänzt den Runner um 35 Minuten bewegtes H.264- oder
+  H.265-Material, zwei Audiostreams, unabhängige Clipfilter und
+  Überblendungen. Der Runner prüft das beim pausierten Seek
+  tatsächlich gemeldete Frame. Die Messläufe nutzten vier Spuren
+  und 160 Clips mit H.264 bei 25 fps.
+- `a16141de` verwendet eine lokale Avformat-Prüfung beim
+  Projektöffnen mehrfach. Für geeignete Chains wird das ermittelte
+  native Frameraster ergänzt. Explizite Stream- und Timing-Overrides
+  behalten ihre Behandlung. Filter, Clip-Metadaten und Streamauswahl
+  bleiben pro Producer erhalten.
+- `a61bb7d7` reduziert die Ermittlung der Clip-Geometrie für
+  Foto-Blitz-Anker. Reine Markerbearbeitung fordert kein neues
+  Videoframe an.
+
+| 35 Minuten, 160 Clips | Öffnen vorher / nachher | Split-Median vorher / nachher | Vorher / nachher Lauf-ID |
+| --- | ---: | ---: | --- |
+| 1080p | 9,75 / 2,99 s | 35,6 / 5,6 ms | `52c1b06f0f6d4a23a09412c8c08bd748` / `9dc3a20fbeeb4aa0987d290d5f9ac2a1` |
+| 2160p | 11,70 / 3,85 s | 47,9 / 6,0 ms | `b1963050198346f8bfc6bba97b79c425` / `a14a55f3c3b24bacb651f207b5afb668` |
+
+Die Öffnung enthält weiter synchrone Arbeit. Die kürzeren Editierzeiten
+aus diesen Einzelreihen sind kein Nachweis für alle Projekte. Isolierte
+Validierungsreihen `46a7c6d7e71e4efcb50a8d565228b12c` und
+`4a274e268cc749ef98a80a1606281280`. Modell-/Refresh-Zwischenstand
+`b81ec7c502b5487bbb8a2e272cefc211` und `c140213769af405e8968599a07d76333`.
+Dort lässt sich aus den kleinen Zeitdifferenzen kein eigenständiger
+allgemeiner Latenzgewinn ableiten. Im 1080p-Roundtrip mit 80 Clips
+`fd82edb266514ab8b3da72a90183a274` blieben Clipbereiche,
+Streamzuordnungen, Filterparameter sowie decodierte Mixframes und
+PCM gleich. Rohberichte liegen unter `test-work/reports/`.
+
+Der bereits gestartete Paketbau für `a61bb7d7` ist fertig.
+`out/Shotcut-NanoTank-a61bb7d7-x86_64.AppImage`, SHA-256 geprüft,
+CTest 11/11. Die Messungen und der Roundtrip liefen auf den
+vorgelagerten SDK-Diagnosebuilds. Die erweiterte Prüfung am neuen
+Paket wurde wegen der Unterbrechung noch nicht ausgeführt.
+
+**Offen bei Wiederaufnahme:** 50-fps-Quelle im 25-fps-Projekt mit
+dem vorhandenen `--source-fps 50`-Pfad prüfen. Den bewegten
+Projekt-Roundtrip und die Paketregressionen der NanoTank-Erweiterungen
+am fertigen AppImage ausführen. Die gemeinsame manuelle KDE/Wayland-
+Abnahme steht aus. Weitere Decoder-/Frame-Cache- und GUI-Optimierungen
+sind offen. Die früheren Stabilitätsbefunde aus
+`PERFORMANCE_STABILITY_REPORT.md` bleiben separat offen.
+
+Arbeitsauftrag auf Wunsch beendet. Kein Push, Merge oder Release.
+
+---
+
 # Timeline-Performance · Lokaler Abnahmekandidat
 
 Copyright (C) 2026 NanoTank.

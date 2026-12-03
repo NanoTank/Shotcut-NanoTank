@@ -801,3 +801,28 @@ Die automatisierte Audio-/Video-Spurwechselprüfung ändert die
 Auswahl zwischen Drop-Aufruf und verzögertem Commit. Der
 100-Clip-Lauf bestätigte die ursprünglichen Ziele und vollständiges
 Undo/Redo auf beiden Spuren (`5d3e698d69e04e80a1fcb5b9f9337532`).
+
+### Lokales Abnahme-AppImage
+
+`out/Shotcut-NanoTank-772e0f86-x86_64.AppImage` wurde aus dem
+sauberen Code-Stand `772e0f86` im gepinnten SDK gepackt.
+SHA-256 `be4cea288a6070ccf02935322d3f29f34b0f17afe1c697681561ce04742ea574`.
+Die Prüfung bestätigt auch die Prüfsumme des zuvor verwendeten Pakets
+`661e2aae`.
+
+| Prüfung am extrahierten Paket | Ergebnis | Lauf-ID |
+| --- | --- | --- |
+| Xvfb-Mausdrag mit und ohne Strg+Alt, 10 Clips | Je zwei Wiederholungen mit Frames 160 und 264 sowie vollständigem Undo/Redo | `7b3b5cc48e9c4076bbd6f37d4d29fb3d` |
+| Xvfb-Mausdrag mit und ohne Strg+Alt, 100 Clips | Je zwei Wiederholungen mit Frames 160 und 264 sowie vollständigem Undo/Redo | `fa525c1cbd534bf4a3cdad7ab2f10dee` |
+| Xvfb-Randdrag mit Snapping und Ripple, 100 Clips in 4K | Frame 74, Undo auf Frame 0 | `3fed8a3d86b349b6bd98b795d32a1633` |
+| Gemeinsamer Parent und verzögerter Spurwechsel, 10 Clips auf vier Spuren | Getrennte Undo-Schritte für Audio-Frames 2 und 54. Spurwechsel mit Snap auf Audio-Frame 28 und Video-Frame 80. Spurfolgen nach Undo/Redo geprüft. | `944dfccf0607495aa5e9e51050f21c98` |
+| 160 Clips auf vier Spuren mit 50-fps-Quelle im 25-fps-Projekt | Audio- und Video-Spurwechsel, Clipbereiche, Filter und Streamzuordnungen nach Undo/Redo und erneutem Öffnen geprüft. Decodierte Mixframes und PCM vor und nach dem Speichern identisch. | `adc5accc1c23458e8e5ea3d1ed10b751` |
+
+Der Randdrag enthält einen zeitgesteuerten Scroll-Abschnitt. Die Zahl
+der Timer-Ticks bestimmt dort die Zielposition. Der Test mit fester
+Mausfolge für die Mehrfachauswahl prüft die Sollframes exakt.
+
+Der paketbasierte Test nutzt für den Audio-/Video-Spurwechsel die
+QML-Snap-Funktion und den verzögerten C++-Commit. Die Mausläufe
+decken das Verschieben innerhalb einer Spur ab. Der sporadische
+Drag-Befund unter KDE/Wayland und die manuelle Abnahme bleiben offen.

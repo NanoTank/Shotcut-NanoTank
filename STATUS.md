@@ -1,3 +1,31 @@
+# Audioclip-Drag · Lokaler Abnahmestand
+
+Copyright (C) 2026 NanoTank.
+
+Das AppImage `out/Shotcut-NanoTank-772e0f86-x86_64.AppImage`
+enthält die beiden lokal gesicherten Korrekturen auf
+`feature/performance-stability`. Die SHA-256 lautet
+`be4cea288a6070ccf02935322d3f29f34b0f17afe1c697681561ce04742ea574`.
+
+- `c8cbf6ff` hält den gegriffenen Clip bei einem Strg-Drag in
+  der Auswahl und bindet den verzögerten Commit an Auswahl,
+  Modellstand und relatives Framedelta bei der Freigabe.
+- `772e0f86` unterscheidet Playlist-Cuts mit demselben MLT-Parent
+  und sichert getrennte Undo-Schritte für Moves unterschiedlicher Cuts.
+
+Der synthetische Maus-Repro verschob im alten Paket den falschen
+Audiocut ans Spurende auf Frame 368. Im neuen Paket erreichen die
+beiden ausgewählten Cuts mit und ohne Strg+Alt Frame 160 und 264.
+Undo und Redo stellen die vollständigen Spurfolgen wieder her.
+CTest- und Paketprüfungen, Prüfsummen und Lauf-IDs stehen im
+[Performance-Bericht](PERFORMANCE_STABILITY_REPORT.md#audioclip-drag--reproduktion-mit-mehrfachauswahl).
+
+Der ursprünglich gemeldete sporadische Sprung unter KDE/Wayland
+blieb in den automatisierten Tests offen. Die manuelle Abnahme
+steht aus.
+
+---
+
 # Abschlussprüfung der Performancephase
 
 Copyright (C) 2026 NanoTank.

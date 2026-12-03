@@ -1,3 +1,27 @@
+# Performance und Stabilität · Freigabe zur Übernahme nach main
+
+Copyright (C) 2026 NanoTank.
+
+NanoTank hat den Entwicklungsstand `ea199d3f` auf
+`feature/performance-stability` auf Grundlage der bisherigen automatisierten
+Prüfungen zur Übernahme nach `main` freigegeben. Dazu gehören die
+Timeline- und Paketregressionen sowie die 11 bestandenen CTest-Prüfungen
+und die Dialogprüfung auf Deutsch und Englisch im hellen und dunklen Theme.
+
+Die umfangreiche praktische Langzeitabnahme steht aus. Sie wird bei der
+Bearbeitung eines entsprechend großen realen Videoprojekts nachgeholt.
+Die bekannten offenen Stabilitätsbefunde gelten ausdrücklich nicht als
+behoben. Dazu zählen der MLT-Read-ahead-Use-after-free beim Undo nach
+Ripple-Löschen, der Glaxnimate-Startbefund und der sporadische Sprung
+beim Ziehen unter KDE/Wayland.
+[Prüfungen und offene Befunde](PERFORMANCE_STABILITY_REPORT.md)
+
+Das geprüfte AppImage `out/Shotcut-NanoTank-ea199d3f-x86_64.AppImage`
+gehört zum Funktionsstand `ea199d3f`. Die Freigabe ergänzt ausschließlich
+die Dokumentation. Ein erneuter Paketbau ist dafür nicht erforderlich.
+
+---
+
 # Über Shotcut · Lokale Abnahme
 
 Copyright (C) 2026 NanoTank.

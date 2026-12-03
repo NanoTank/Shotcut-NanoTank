@@ -695,6 +695,19 @@ void RemoveCommand::redo()
     // track across tracks; fall back to whole-track restore only then.
     if (m_rippleAllTracks) {
         m_undoHelper.setHints(UndoHelper::RestoreTracks);
+    } else {
+        const auto info = m_model.getClipInfo(m_trackIndex, m_clipIndex);
+        const auto parent = m_model.index(m_trackIndex);
+        const auto isTransition = [&](int row) {
+            return row >= 0
+                   && m_model.index(row, 0, parent).data(MultitrackModel::IsTransitionRole).toBool();
+        };
+        // A regular deletion needs just the removed producer. Keep the track
+        // snapshot for fallback and for restoring clips with mix references.
+        if (info && info->producer && info->producer->is_valid() && info->cut
+            && !info->cut->is_blank() && !isTransition(m_clipIndex - 1)
+            && !isTransition(m_clipIndex) && !isTransition(m_clipIndex + 1))
+            m_undoHelper.storeXmlForClip(MLT.ensureHasUuid(*info->producer));
     }
     m_undoHelper.recordBeforeState(m_rippleAllTracks ? QSet<int>() : QSet<int>{m_trackIndex});
     m_model.removeClip(m_trackIndex, m_clipIndex, m_rippleAllTracks);

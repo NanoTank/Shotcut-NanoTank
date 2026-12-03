@@ -244,8 +244,12 @@ void UndoHelper::undoChanges()
     // which avoids parsing the whole track's snapshot just to reach a single clip.
     auto clipProducer = [&](const QUuid &uid, const Info &info) -> Mlt::Producer * {
         auto it = m_clipXml.constFind(uid);
-        if (it != m_clipXml.constEnd())
-            return new Mlt::Producer(MLT.profile(), "xml-string", it->toUtf8().constData());
+        if (it != m_clipXml.constEnd()) {
+            auto producer = std::make_unique<Mlt::Producer>(
+                MLT.profile(), "xml-string", it->toUtf8().constData());
+            if (producer->is_valid())
+                return producer.release();
+        }
         Mlt::Playlist *shadow = shadows.playlist(info.oldTrackIndex);
         return shadow ? shadow->get_clip(info.oldClipIndex) : nullptr;
     };
@@ -301,10 +305,12 @@ void UndoHelper::undoChanges()
     QMap<int, int> nextIndex;
     foreach (QUuid uid, m_insertedOrder) {
         const Info &info = m_state[uid];
+        const int currentIndex = nextIndex[info.oldTrackIndex]++;
+        if (info.changes == NoChange)
+            continue;
         int mltIndex = m_model.trackList()[info.oldTrackIndex].mlt_index;
         QScopedPointer<Mlt::Producer> trackProducer(m_model.tractor()->track(mltIndex));
         Mlt::Playlist playlist(*trackProducer);
-        int currentIndex = nextIndex[info.oldTrackIndex];
         QModelIndex parentIndex = m_model.index(info.oldTrackIndex);
         QModelIndex modelIndex = m_model.createIndex(currentIndex, 0, info.oldTrackIndex);
 
@@ -366,7 +372,6 @@ void UndoHelper::undoChanges()
                 }
             }
         }
-        nextIndex[info.oldTrackIndex] = currentIndex + 1;
     }
 
     emit m_model.modified();

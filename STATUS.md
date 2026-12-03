@@ -1,3 +1,73 @@
+# Performance und Stabilität · Prüfstand d5c76b54
+
+Copyright (C) 2026 NanoTank.
+
+Entwicklungsstand `d5c76b54` auf `feature/performance-stability`.
+Seit `cacc7c34` sind sechs lokale Commits hinzugekommen.
+
+| Commit | Änderung |
+| --- | --- |
+| `9c62a1e8` | Fragt die Clipposition direkt aus der MLT-Playlist ab und ermittelt beim Kopieren einer Mehrfachauswahl Clipgeometrie und Gruppenzugehörigkeit im selben Durchlauf. |
+| `d93a2221` | Wartet mit `QFutureWatcher` und einer Qt-Ereignisschleife auf Medienaufgaben. Das bisherige Abfrageintervall mit 20 ms Schlafzeit entfällt. |
+| `5b48fe9f` | Sucht je Fade-Richtung einmal in der Filterliste und behält die Priorität Volume, Brightness, Movit bei. Die Timeline bildet die Auswahl einmal pro Änderung als Mengen je Spur ab. |
+| `c107ae2c` | Initialisiert die Ausrichtung des Audio-Loudness-Scopes mit einem gültigen Enum-Wert und führt die Größenanpassung bei der ersten Ausrichtungszuweisung aus. |
+| `eb42bc3f` | Korrigiert denselben Enum-Fehler am Audio-Peak-Meter. |
+| `d5c76b54` | Erweitert den Timeline-Regressionslauf um die Prüfung ausgewählter QML-Delegates auf mehreren Spuren und um die Prüfung nach Wiederherstellung der vorherigen Auswahl. |
+
+Vorhandener lokaler Kandidat `out/Shotcut-NanoTank-d5c76b54-x86_64.AppImage`.
+Die SHA-256-Prüfung und **11 von 11 CTest-Tests** aus dem gepinnten SDK
+bestanden. Der Paketbau ist unter
+`test-work/reports/533d1eebbfbe4b7c864134114952c/` dokumentiert.
+
+## Bestandene Paketprüfungen
+
+Die folgenden Lauf-IDs verweisen auf lokale Nachweise unter
+`test-work/reports/<Lauf-ID>/`. Die Tests verwendeten synthetische Medien.
+
+| Prüfung | Paket und Ergebnis | Lauf-ID |
+| --- | --- | --- |
+| 50-fps-Quelle im 25-fps-Projekt | `a61bb7d7`, 80 Clips auf vier Spuren. Clipbereiche, Streamzuordnungen, Filterparameter sowie decodiertes Video und PCM nach dem Speichern geprüft. | `9e30513757304fa885e8c397214c85c3`, Bestätigung `f0faf78336784c91bf062587511113f5` |
+| Roundtrip mit 160 Clips auf vier Spuren | `d5c76b54`, 1080p/H.264 mit 50-fps-Quelle im 25-fps-Projekt, zwei Audiostreams, Clipfiltern und Übergängen. Timeline-Geometrie und Mehrfachauswahl geprüft. Im gespeicherten Projekt stimmen Clipbereiche, Streamzuordnungen und Filterparameter überein. Hashes der decodierten Mixframes und des PCM sind identisch. | `d9929b46455440a292c2434ecc1bd145`, insbesondere `benchmark.json`, `events.log` und `mix-render.json` |
+| Stream-Copy | `d5c76b54`, Exportvorprüfung und Exportpfade einschließlich Remux und gemischter Streambehandlung bestanden. | `d2883530cbbd407a90032b4e1aa16bc5` |
+| Integration | `d5c76b54`, gemeinsames Projekt mit SpeedZoom, ScrollText und RIFE. Undo/Redo, Speichern und Wiederöffnen bestanden. Der Lauf prüfte die Anwendung mit `--gui-only`. | `7d914b6f989341d59234f3915cbcd629`, insbesondere `combined.json` |
+| Medienbereinigung | `d5c76b54`, acht synthetische Medienfälle mit 25, 30, 50 und 60 fps bei je zwei Seitenverhältnissen. | `0f3aa026aab1423ba7754f1f26d0db8e`, insbesondere `results.json` |
+
+Im 160-Clip-Lauf lagen die Commit-Mediane für Split bei **5,69 ms**,
+für Trim bei **1,29 ms**, für Undo bei **6,57 ms** und für Redo bei
+**6,25 ms**. Der Zoom-in-Aufruf lag im Median bei **7,68 ms**.
+Die Werte stammen aus einem einzelnen Regressionslauf. Ein kontrollierter
+Vergleich zur Quantifizierung der jüngsten Änderungen steht aus.
+
+## Offene Prüfungen und Stabilitätsbefunde
+
+- Für `LongUiTask` stehen gezielte Prüfungen von GUI-Reaktionszeit,
+  Fortschrittsdialog, Programmende und gleichzeitig ausgelösten
+  Bearbeitungsaktionen aus.
+- Die Abdeckung weiterer Filterzustände und Streamzuordnungen sowie
+  der vollständige MLT-Export im kombinierten Integrationstest stehen aus.
+  Der gesonderte Timeremap-Pakettest stoppte beim Zugriff auf das fehlende
+  Referenzbinary aus seinem erwarteten Installationsbaum.
+- Die automatisierte Timeline-Prüfung deckt Verschieben auf derselben
+  Spur und Undo/Redo ab. Die Prüfung per Maus über Spurgrenzen mit
+  Snapping, Randscrollen und framegenauer Rückkehr per Undo/Redo
+  steht aus. Der 4K-Xvfb-Randtest mit Ripple konnte den erwarteten
+  Bearbeitungszustand im Wartefenster nicht bestätigen
+  (`6981c32c29654f4886591ef7459c414e`, Paket `c107ae2c`).
+- UBSan lief nach den beiden Scope-Korrekturen bis zu einem
+  Integerüberlauf bei der Tick-Berechnung in `scrubbar.cpp`
+  (`fa05d3b21f5e4bae8def491150b33dd4`). Dieser Befund und ein
+  vollständiger UBSan-Durchlauf bleiben offen.
+- Der frühere MLT-Read-ahead-Use-after-free aus
+  `PERFORMANCE_STABILITY_REPORT.md` und der ASan-Startbefund in
+  Glaxnimate bleiben offen. Ein gezielter ASan-Folgelauf mit deaktiviertem
+  Typgrößencheck für den Start erreichte einen weiteren
+  Use-after-free bei der XML-Serialisierung vor einem Clip-Move
+  (`eabcef08c20e404a91e1c24d8f46e6f5`). Die Befunde sind getrennt
+  zu prüfen.
+- Die manuelle Abnahme unter KDE/Wayland bleibt offen.
+
+---
+
 # Medienverwaltung und Timeline · Gesicherter Zwischenstand
 
 Copyright (C) 2026 NanoTank.

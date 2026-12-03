@@ -5,6 +5,7 @@
 #include "mltcontroller.h"
 #include "qmltypes/qmlutilities.h"
 #include "shotcut_mlt_properties.h"
+#include "videowidget.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -53,6 +54,7 @@ QVariantList trackSignature(MultitrackModel *model, int track)
             info->start, info->frame_in, info->frame_out, info->frame_count,
             info->cut->is_blank(), QString::fromUtf8(info->resource),
             QString::fromUtf8(info->producer->get("mlt_service")), info->producer->filter_count(),
+            info->producer->get_int("audio_index"), info->producer->get_int("video_index"),
             info->cut->get_int(kShotcutGroupProperty)}));
     }
     return result;
@@ -252,15 +254,24 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     require(model->rowCount() == expectedTracks, "project track count");
     QVector<int> audioTracks;
     QVector<int> videoTracks;
+    const bool realistic = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_REALISTIC");
     int clips = 0;
+    int transitions = 0;
     for (int track = 0; track < model->rowCount(); ++track) {
         const auto parent = model->index(track, 0);
         auto &tracks = parent.data(MultitrackModel::IsAudioRole).toBool() ? audioTracks : videoTracks;
         tracks.append(track);
-        for (int row = 0; row < model->rowCount(parent); ++row)
-            clips += !model->index(row, 0, parent).data(MultitrackModel::IsBlankRole).toBool();
+        for (int row = 0; row < model->rowCount(parent); ++row) {
+            const auto clip = model->index(row, 0, parent);
+            if (realistic && clip.data(MultitrackModel::IsTransitionRole).toBool())
+                ++transitions;
+            else
+                clips += !clip.data(MultitrackModel::IsBlankRole).toBool();
+        }
     }
     require(clips == expectedClips, "project clip count");
+    if (realistic)
+        require(transitions == videoTracks.size(), "realistic fixture mix count");
 
     const int wait = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_WAIT");
     if (wait)
@@ -328,6 +339,8 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     if (verify) {
         verifyLayout();
         write(verifySnapSearch());
+        if (realistic)
+            write(resourceSnapshot(model));
     }
 
     QRandomGenerator random(qEnvironmentVariableIntValue("NANOTANK_TIMELINE_SEED"));
@@ -340,9 +353,16 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         const auto parent = model->index(track, 0);
         QVector<int> candidates;
         for (int row = 0; row < model->rowCount(parent); ++row) {
-            if (!model->index(row, 0, parent).data(MultitrackModel::IsBlankRole).toBool())
-                candidates.append(row);
+            const auto clip = model->index(row, 0, parent);
+            if (clip.data(MultitrackModel::IsBlankRole).toBool())
+                continue;
+            // Keep the measured operations on regular clips with room for a
+            // controlled move. The loaded graph still contains the mixes.
+            if (realistic && row < 3 && videoTracks.contains(track))
+                continue;
+            candidates.append(row);
         }
+        require(!candidates.isEmpty(), "fixture is missing a regular clip");
         const int row = candidates.at(random.bounded(candidates.size()));
         const auto clip = model->index(row, 0, parent);
         const int start = clip.data(MultitrackModel::StartRole).toInt();
@@ -418,9 +438,40 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
                 });
             }
         }
-        measure("seek", [&] { dock->setPosition(5 + repetition % 8); });
-        measure("play", [&] { MLT.play(); });
-        measure("pause", [&] { MLT.pause(); });
+        const int target = 5 + repetition % 8;
+        if (realistic) {
+            auto *video = qobject_cast<Mlt::VideoWidget *>(MLT.videoWidget());
+            require(video && MLT.isPaused(), "paused preview");
+            QEventLoop frameLoop;
+            QElapsedTimer presentation;
+            qint64 presentationTime = -1;
+            const auto frameConnection = QObject::connect(
+                video, &Mlt::VideoWidget::frameDisplayed, &frameLoop, [&](const SharedFrame &frame) {
+                    if (presentationTime < 0 && frame.is_valid() && frame.get_position() == target) {
+                        presentationTime = presentation.nsecsElapsed();
+                        frameLoop.quit();
+                    }
+                });
+            measure("seek", [&] {
+                presentation.start();
+                dock->setPosition(target);
+            });
+            measure("preview_wait", [&] {
+                if (presentationTime < 0) {
+                    QTimer::singleShot(5000, &frameLoop, &QEventLoop::quit);
+                    frameLoop.exec();
+                }
+            });
+            QObject::disconnect(frameConnection);
+            require(presentationTime >= 0 && MLT.isPaused(),
+                    "displayed frame differs from paused seek target");
+            write({{"operation", "seek_to_frame"}, {"frame", target},
+                   {"observed_ms", presentationTime / 1e6}});
+        } else {
+            measure("seek", [&] { dock->setPosition(target); });
+            measure("play", [&] { MLT.play(); });
+            measure("pause", [&] { MLT.pause(); });
+        }
         measure("save", [&] { require(window->saveXML(work + "/saved.mlt"), "save XML"); });
     }
     for (int index = 0; index < stress; ++index)

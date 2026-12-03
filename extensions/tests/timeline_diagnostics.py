@@ -26,7 +26,68 @@ def properties(parent, **values):
         ET.SubElement(parent, "property", name=name.replace("__", ":")).text = str(value)
 
 
-def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long_cuts):
+def moving_media(workspace, media, width, height, encoder, source_fps, log):
+    """Repeat an exact video-only GOP, then mux separately generated audio."""
+    pattern = f"testsrc2=size=320x180:rate={source_fps},scale={width}:{height}:flags=bilinear"
+    encoding = ["-c:v", encoder, "-threads", "2", "-preset", "ultrafast",
+                "-g", str(source_fps), "-bf", "0"]
+    if encoder == "libx265":
+        encoding += ["-x265-params", "pools=2:frame-threads=2:log-level=error", "-tag:v", "hvc1"]
+    ffmpeg = ["ffmpeg", "-nostdin", "-v", "error", "-filter_threads", "2"]
+    segment = media / "segment.mp4"
+    workspace.run([*ffmpeg, "-f", "lavfi", "-i", pattern, "-frames:v", str(8 * source_fps), *encoding,
+                   str(segment)], stdout=log, stderr=subprocess.STDOUT, timeout=120, check=True)
+    workspace.run([*ffmpeg, "-stream_loop", "262", "-i", str(segment),
+                   "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                   "-f", "lavfi", "-i", "sine=frequency=659:sample_rate=48000",
+                   "-map", "0:v", "-map", "1:a", "-map", "2:a", "-t", "2100",
+                   "-c:v", "copy", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart",
+                   str(media / "moving.mp4")],
+                  stdout=log, stderr=subprocess.STDOUT, timeout=150, check=True)
+    raw = workspace.run(["ffprobe", "-v", "error", "-show_entries",
+                         "stream=codec_name,codec_type,width,height,avg_frame_rate,nb_frames",
+                         "-of", "json", str(media / "moving.mp4")],
+                        capture_output=True, timeout=20, check=True).stdout
+    profile = json.loads(raw)
+    video, *audio = profile["streams"]
+    if (video["codec_type"], video["width"], video["height"], video["avg_frame_rate"],
+        int(video["nb_frames"])) != ("video", width, height, f"{source_fps}/1", 2100 * source_fps):
+        raise ValueError("moving fixture must have exactly 35 minutes of CFR video")
+    if len(audio) != 2 or any(stream["codec_type"] != "audio" for stream in audio):
+        raise ValueError("moving fixture must have two audio streams")
+    (media.parent / "media-profile.json").write_text(json.dumps(profile, indent=2) + "\n")
+
+
+def edit_filters(chain, clip, audio):
+    if audio:
+        properties(ET.SubElement(chain, "filter"), mlt_service="volume", shotcut__filter="audioGain",
+                   level=f"{-3 - clip % 5}dB")
+    elif clip % 4:
+        properties(ET.SubElement(chain, "filter"), mlt_service="brightness",
+                   shotcut__filter="brightness", level=0.8 + (clip % 7) * 0.05)
+    if not audio and clip % 5 == 1:
+        properties(ET.SubElement(chain, "filter"), mlt_service="affine", shotcut__filter="affine",
+                   **{"transition.rect": "3% 3% 94% 94% 1", "transition.distort": 0})
+
+
+def mix_clip(root, track, first, second, first_frame, second_frame):
+    frames = 12
+    name = f"mix{track}"
+    mix = ET.SubElement(root, "tractor", id=name, out=str(frames - 1))
+    properties(mix, shotcut__transition="lumaMix")
+    for clip, start in ((first, first_frame), (second, second_frame)):
+        ET.SubElement(mix, "track", producer=f"chain_clip{clip}",
+                      **{"in": str(start), "out": str(start + frames - 1)})
+    properties(ET.SubElement(mix, "transition", out=str(frames - 1)),
+               mlt_service="mix", a_track=0, b_track=1, start=-2, accepts_blanks=1)
+    properties(ET.SubElement(mix, "transition", out=str(frames - 1)),
+               mlt_service="luma" if track % 4 == 1 else "fade_through_white",
+               a_track=0, b_track=1)
+    return name
+
+
+def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long_cuts,
+            realistic=False, source_fps=25):
     width, height = {720: (1280, 720), 1080: (1920, 1080), 2160: (3840, 2160)}[resolution]
     media = path / "media"
     media.mkdir()
@@ -36,20 +97,23 @@ def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long
         # A low bitrate sequence keeps the 40-minute file practical to regenerate.
         video = f"color=color=0x28436a:size={width}x{height}:rate=25"
     with (path / "media.log").open("wb") as log:
-        command = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", video,
-                   "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "4",
-                   "-c:v", encoder, "-threads", "2", "-preset", "ultrafast", "-g", "25"]
-        if codec == "h265":
-            command += ["-x265-params", "pools=2:frame-threads=2:log-level=error", "-tag:v", "hvc1"]
-        workspace.run([*command, "-c:a", "aac", "-movflags", "+faststart", str(media / "base.mp4")],
-                      stdout=log, stderr=subprocess.STDOUT, timeout=90, check=True)
-        if long_cuts:
-            workspace.run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-stream_loop", "599", "-i",
-                 str(media / "base.mp4"), "-t", "2400", "-c", "copy", "-movflags",
-                 "+faststart", str(media / "long.mp4")],
-                stdout=log, stderr=subprocess.STDOUT, timeout=120, check=True,
-            )
+        if realistic:
+            moving_media(workspace, media, width, height, encoder, source_fps, log)
+        else:
+            command = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", video,
+                       "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "4",
+                       "-c:v", encoder, "-threads", "2", "-preset", "ultrafast", "-g", "25"]
+            if codec == "h265":
+                command += ["-x265-params", "pools=2:frame-threads=2:log-level=error", "-tag:v", "hvc1"]
+            workspace.run([*command, "-c:a", "aac", "-movflags", "+faststart", str(media / "base.mp4")],
+                          stdout=log, stderr=subprocess.STDOUT, timeout=90, check=True)
+            if long_cuts:
+                workspace.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-stream_loop", "599", "-i",
+                     str(media / "base.mp4"), "-t", "2400", "-c", "copy", "-movflags",
+                     "+faststart", str(media / "long.mp4")],
+                    stdout=log, stderr=subprocess.STDOUT, timeout=120, check=True,
+                )
     payload = (media / "base.mp4").read_bytes() if source_mode == "files" else None
     root = ET.Element("mlt", {"LC_NUMERIC": "C", "title": "Shotcut", "producer": "main_bin"})
     ET.SubElement(root, "profile", description=f"{resolution}p25", width=str(width),
@@ -58,12 +122,17 @@ def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long
                   frame_rate_num="25", frame_rate_den="1", colorspace="709")
     properties(ET.SubElement(root, "playlist", id="main_bin"), xml_retain=1,
                shotcut__colorTransfer="sdr")
-    length = 60000 if long_cuts else math.ceil(clips / tracks) * 52
+    slots = math.ceil(clips / tracks)
+    length = 52500 if realistic else (60000 if long_cuts else slots * 52)
+    slot = length // slots if realistic else 52
+    duration = slot // 2 - 3 if realistic else 24
+    offsets = [(i * 8701) % (length - duration - 24) if realistic else i % 51
+               for i in range(clips)]
     properties(ET.SubElement(root, "producer", id="black", out=str(length - 1)),
                resource="0", mlt_service="color", length=length, eof="pause")
     background = ET.SubElement(root, "playlist", id="background")
     ET.SubElement(background, "entry", producer="black", out=str(length - 1))
-    # One shared parent per media type. For distinct sources, change a valid
+    # For distinct sources, change a valid
     # trailing MP4 free box so filesystem identity and Shotcut file hashes differ.
     parents = set()
     for i in range(clips):
@@ -79,9 +148,21 @@ def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long
             resource = "media/long.mp4"
         if source_mode == "files" and not long_cuts:
             (path / resource).write_bytes(payload + struct.pack(">I4sQ", 16, b"free", i))
-        properties(ET.SubElement(root, "chain", id=parent, out=str(length - 1 if long_cuts else 99)),
-                   resource=resource, mlt_service="avformat", length=length if long_cuts else 100, eof="pause", audio_index=1,
-                   **({"video_index": -1} if audio else {"video_index": 0}))
+        if realistic:
+            resource = "media/moving.mp4"
+        source_length = length if realistic or long_cuts else 100
+        chain = ET.SubElement(root, "chain", id=parent, out=str(source_length - 1))
+        audio_index = 1 + track // 2 % 2 if realistic and audio else 1
+        properties(chain, resource=resource, mlt_service="avformat", length=source_length,
+                   eof="pause", audio_index=audio_index, video_index=-1 if audio else 0)
+        if realistic:
+            edit_filters(chain, i, audio)
+
+    mixes = {}
+    if realistic:
+        for track in range(1, tracks, 2):
+            mixes[track] = mix_clip(root, track, track, track + tracks,
+                                     offsets[track] + duration - 12, offsets[track + tracks])
 
     for track in range(tracks):
         audio = track % 2 == 0 and not long_cuts
@@ -90,11 +171,18 @@ def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long
                    **{"shotcut__audio" if audio else "shotcut__video": 1})
         for i in range(track, clips, tracks):
             source = ("audio" if audio else "video") if source_mode == "shared-parent" else f"clip{i}"
-            offset = 0 if long_cuts else i % 51
-            ET.SubElement(playlist, "entry", producer=f"chain_{source}",
-                          **{"in": str(offset), "out": str(length - 1 if long_cuts else offset + 23)})
-            if not long_cuts:
-                ET.SubElement(playlist, "blank", length="28")
+            offset = 0 if long_cuts else offsets[i]
+            last = length - 1 if long_cuts else offset + duration - 1
+            if track in mixes and i == track:
+                ET.SubElement(playlist, "entry", producer=f"chain_{source}",
+                              **{"in": str(offset), "out": str(last - 12)})
+                ET.SubElement(playlist, "entry", producer=mixes[track], out="11")
+            else:
+                first = offset + 12 if track in mixes and i == track + tracks else offset
+                ET.SubElement(playlist, "entry", producer=f"chain_{source}",
+                              **{"in": str(first), "out": str(last)})
+                if not long_cuts:
+                    ET.SubElement(playlist, "blank", length=str(slot - duration))
     tractor = ET.SubElement(root, "tractor", id="tractor", shotcut="1", out=str(length - 1))
     properties(tractor, shotcut__timeline=1, shotcut__projectAudioChannels=2)
     ET.SubElement(tractor, "track", producer="background")
@@ -103,8 +191,85 @@ def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long
         ET.SubElement(tractor, "track", producer=f"track{track}", **attrs)
         properties(ET.SubElement(tractor, "transition", **{"in": "0", "out": str(length - 1)}),
                    mlt_service="mix", a_track=0, b_track=track + 1, always_active=1, sum=1)
+        if realistic and track % 2:
+            properties(ET.SubElement(tractor, "transition", out=str(length - 1)),
+                       mlt_service="qtblend", a_track=0, b_track=track + 1)
     ET.ElementTree(root).write(path / "fixture.mlt", encoding="utf-8", xml_declaration=True)
     (path / "warm.mlt").write_bytes((path / "fixture.mlt").read_bytes())
+
+
+def project_signature(project):
+    def values(element):
+        return {prop.get("name"): prop.text for prop in element.findall("property")}
+
+    def frames(value):
+        if ":" not in value:
+            return int(value)
+        hours, minutes, seconds = value.split(":")
+        return round((int(hours) * 3600 + int(minutes) * 60 + float(seconds)) * 25)
+
+    def filter_values(filter_element):
+        p = values(filter_element)
+        level = p.get("level")
+        if level and not level.endswith("dB"):
+            level = round(float(level), 8)
+        return p.get("mlt_service"), p.get("shotcut:filter"), level, p.get("transition.rect")
+
+    root = ET.parse(project).getroot()
+    producers = {child.get("id"): child for child in root if child.get("id")}
+    signature = {}
+    for playlist in root.findall("playlist"):
+        name = values(playlist).get("shotcut:name")
+        if not name:
+            continue
+        rows = []
+        for child in playlist:
+            if child.tag == "blank":
+                rows.append(("blank", frames(child.get("length"))))
+            elif child.tag == "entry":
+                producer = producers[child.get("producer")]
+                p = values(producer)
+                timing = frames(child.get("in", "0")), frames(child.get("out"))
+                if p.get("shotcut:transition"):
+                    services = [values(t).get("mlt_service") for t in producer.findall("transition")]
+                    slices = [(frames(t.get("in", "0")), frames(t.get("out")))
+                              for t in producer.findall("track")]
+                    rows.append(("mix", timing, services, slices))
+                else:
+                    rows.append(("media", timing, p.get("audio_index"), p.get("video_index"),
+                                 [filter_values(f) for f in producer.findall("filter")]))
+        # Shotcut trims trailing blanks. Inter-clip gaps must be identical.
+        while rows and rows[-1][0] == "blank":
+            rows.pop()
+        signature[name] = rows
+    return signature
+
+
+def verify_moving_render(workspace, directory, bundle, env, clips, tracks):
+    start = (52500 // math.ceil(clips / tracks)) // 2 - 15
+    probe = bundle / "bin/ffmpeg"
+    melt = bundle / "bin/melt-7"
+    hashes = {}
+    # Render one short range spanning both ends of a mix and compare the
+    # decoded payloads. Runtime preview and export settings are untouched.
+    for project in ("fixture", "saved"):
+        movie = directory / f"{project}-mix-check.mkv"
+        with (directory / f"{project}-mix-check.log").open("wb") as log:
+            workspace.run([str(melt), str(directory / f"{project}.mlt"),
+                           f"in={start - 2}", f"out={start + 13}", "-consumer",
+                           f"avformat:{movie}", "vcodec=ffv1", "acodec=pcm_s16le",
+                           "width=320", "height=180", "real_time=-1", "threads=1"],
+                          env=env, stdout=log, stderr=subprocess.STDOUT, timeout=90, check=True)
+        hashes[project] = {}
+        for stream in ("v", "a"):
+            hashed = workspace.run([str(probe), "-v", "error", "-i", str(movie),
+                                    "-map", f"0:{stream}:0", "-f", "hash", "-hash", "sha256", "-"],
+                                   env=env, capture_output=True, timeout=30, check=True)
+            hashes[project][stream] = hashed.stdout.decode().strip()
+    ok = hashes["fixture"] == hashes["saved"]
+    (directory / "mix-render.json").write_text(
+        json.dumps({"equal": ok, "hashes": hashes}, indent=2) + "\n")
+    return ok
 
 
 def process_sample(pid):
@@ -206,6 +371,9 @@ def launch_env(args, directory, clips, tracks, wait):
                NANOTANK_TIMELINE_TIMEOUT=str(args.timeout))
     env.pop("NANOTANK_TIMELINE_ABORT", None)
     env.pop("NANOTANK_TIMELINE_VERIFY", None)
+    env.pop("NANOTANK_TIMELINE_REALISTIC", None)
+    if args.realistic:
+        env["NANOTANK_TIMELINE_REALISTIC"] = "1"
     if args.verify_timeline:
         env["NANOTANK_TIMELINE_VERIFY"] = "1"
     if args.core_on_timeout:
@@ -232,6 +400,12 @@ def launch_env(args, directory, clips, tracks, wait):
 
 
 def run(args, parser):
+    if args.source_fps != 25 and not args.realistic:
+        parser.error("--source-fps requires --realistic")
+    if args.realistic and (args.long_cuts or args.sources != ["shared"]
+                           or min(args.clips) < max(args.tracks) * 4
+                           or min(args.tracks) < 4 or max(args.clips) > 1000):
+        parser.error("--realistic requires shared media and 4 to 1000 clips relative to track count")
     if args.long_cuts:
         if not 10 <= args.long_cuts <= 200 or args.long_cuts % 10:
             parser.error("--long-cuts must be a multiple of 10 between 10 and 200")
@@ -251,10 +425,13 @@ def run(args, parser):
     for clips, tracks, resolution, sources, wait, codec in cases:
         for index in range(args.runs):
             label = f"p{resolution}-{codec}-c{clips}-t{tracks}-{sources}-w{wait}"
+            if args.realistic:
+                label = ("moving-" if args.source_fps == 25 else "moving50-") + label
             with_reports = Workspace("timeline", label)
             try:
                 directory = with_reports.path
-                fixture(with_reports, directory, clips, tracks, resolution, sources, codec, args.long_cuts)
+                fixture(with_reports, directory, clips, tracks, resolution, sources, codec, args.long_cuts,
+                        realistic=args.realistic, source_fps=args.source_fps)
                 env = launch_env(args, directory, clips, tracks, wait)
                 command = [str(args.executable.resolve()), "--appdata", str(directory / "app"),
                            "--noupgrade"]
@@ -297,11 +474,28 @@ def run(args, parser):
                     }
                 workload_completed = any(record.get("passed") for record in events)
                 passed = workload_completed and process["returncode"] == 0
+                error = next((record["error"] for record in events if "error" in record), "")
+                if passed and args.realistic and args.verify_timeline:
+                    original = project_signature(directory / "fixture.mlt")
+                    saved = project_signature(directory / "saved.mlt")
+                    passed = original == saved
+                    if not passed:
+                        error = "saved clip ranges, stream routing, filter parameters or transitions changed"
+                        (directory / "roundtrip.json").write_text(
+                            json.dumps({"original": original, "saved": saved}, indent=2) + "\n")
+                    elif args.bundle:
+                        passed = verify_moving_render(with_reports, directory, args.bundle.resolve(),
+                                                      env, clips, tracks)
+                        if not passed:
+                            error = "decoded mix frame or PCM payload differs after saving"
+
                 passed = passed and len(fresh) == len(set(args.fresh_checkpoints))
                 passed = passed and all(item["passed"] and item["process"]["returncode"] == 0
                                         for item in fresh.values())
                 report = dict(clips=clips, tracks=tracks, resolution=resolution, sources=sources,
-                              codec=codec, long_cuts=args.long_cuts, checkpoints=checkpoints, fresh=fresh,
+                              codec=codec, long_cuts=args.long_cuts, realistic=args.realistic,
+                              source_fps=args.source_fps,
+                              checkpoints=checkpoints, fresh=fresh,
                               wait_ms=wait, seed=args.seed, stress=args.stress, dwell_ms=args.dwell_ms,
                               run=index, sha256=build, platform=args.platform, passed=passed,
                               workload_completed=workload_completed,
@@ -317,7 +511,6 @@ def run(args, parser):
                     with_reports.success()
                 else:
                     failures += 1
-                error = next((record["error"] for record in events if "error" in record), "")
                 print(f"{label} run={index + 1} {'PASS' if passed else 'FAIL'} "
                       f"{with_reports.id} {error}", flush=True)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -342,6 +535,10 @@ def main():
     parser.add_argument("--sources", choices=["shared", "files", "shared-parent"], nargs="+", default=["shared"])
     parser.add_argument("--wait-ms", type=int, nargs="+", default=[0])
     parser.add_argument("--codec", choices=["h264", "h265"], nargs="+", default=["h264"])
+    parser.add_argument("--realistic", action="store_true",
+                        help="use 35 minutes of moving video, two audio streams, filters and mixes")
+    parser.add_argument("--source-fps", type=int, choices=[25, 50], default=25,
+                        help="video rate inside the realistic fixture; timeline stays at 25 fps")
     parser.add_argument("--long-cuts", type=int, default=0,
                         help="cut one synthetic 40-minute source at regular intervals")
     parser.add_argument("--fresh-checkpoints", type=int, nargs="+", default=[],

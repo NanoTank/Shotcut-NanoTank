@@ -18,7 +18,6 @@
 #ifndef LONGUITASK_H
 #define LONGUITASK_H
 
-#include <QEventLoop>
 #include <QFutureWatcher>
 #include <QProgressDialog>
 #include <QtConcurrent/QtConcurrent>
@@ -35,11 +34,9 @@ public:
         setLabelText(text);
         setRange(0, 0);
         if (!future.isFinished()) {
-            QEventLoop loop;
             QFutureWatcher<Ret> watcher;
-            QObject::connect(&watcher, &QFutureWatcher<Ret>::finished, &loop, &QEventLoop::quit);
             watcher.setFuture(future);
-            loop.exec();
+            waitForFinished(watcher);
         }
         return future.result();
     }
@@ -53,6 +50,10 @@ public:
 
     void reportProgress(QString text, int value, int max);
     static void cancel();
+    static bool isWaiting();
+
+private:
+    void waitForFinished(QFutureWatcherBase &watcher);
 };
 
 #endif // LONGUITASK_H

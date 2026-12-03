@@ -36,6 +36,22 @@ und ein belastbarer Gewinn beim Projektöffnen bleiben offen.
   Framewahl 204/205 an den Ausgabepositionen 134/135 bestätigt.
   Das decodierte PCM stimmte für beide Pitch-Modi mit dem
   Originalmodul überein (`10b62ada38ac40eb806435bee5bc8c09`).
+- `LongUiTask` sperrt das Hauptfenster während des Worker-Wartens,
+  hält die Qt-Ereignisverarbeitung aktiv und zeigt den bedienbaren
+  Fortschrittsdialog nach der konfigurierten Mindestdauer. Der
+  Test wies Bearbeitung und Schließen während des Wartens ab.
+  Nach dem Ergebnis waren Bearbeitung und reguläres Programmende
+  wieder möglich. Die längste gemessene GUI-Timerlücke betrug
+  7 ms bei 448 Timerereignissen in rund 2,3 s.
+- Im selben Lauf schnappte die echte QML-Snap-Funktion Audio- und
+  Videoclips auf der jeweiligen Zielspur bei Frame 236 ein.
+  Der reguläre Timeline-Befehl übernahm diese Position. Undo
+  stellte jeweils beide Spurfolgen wieder her, Redo reproduzierte
+  Zielposition und Quellbereich. Der Lauf prüfte außerdem 4.800
+  Snap-Positionen gegen die lineare Suche
+  (`9b5ed40e81b84ff5808dbc4c830a031a`). Die automatisierte Prüfung
+  ruft QML-Snapping und den Editierbefehl direkt auf. Die manuelle
+  Mausprüfung mit Randscrollen unter KDE/Wayland bleibt offen.
 
 ---
 

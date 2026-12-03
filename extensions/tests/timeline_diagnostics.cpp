@@ -1,6 +1,7 @@
 // Copyright (C) 2026 NanoTank.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "docks/timelinedock.h"
+#include "dialogs/longuitask.h"
 #include "mainwindow.h"
 #include "mltcontroller.h"
 #include "qmltypes/qmlutilities.h"
@@ -12,11 +13,15 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSEngine>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <QQmlEngine>
+#include <QPushButton>
+#include <QPromise>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QTextStream>
@@ -26,6 +31,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <dlfcn.h>
+#include <functional>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -43,6 +49,58 @@ void pump(int ms)
     loop.exec();
 }
 
+void verifyLongUiTask(MainWindow *window, const std::function<void(QJsonObject)> &write)
+{
+    QPushButton editButton(window);
+    int edits = 0;
+    QObject::connect(&editButton, &QPushButton::clicked, window, [&] { ++edits; });
+    LongUiTask task(QStringLiteral("Media task test"));
+    QPromise<int> promise;
+    promise.start();
+    int tickCount = 0;
+    qint64 longestGap = 0;
+    QElapsedTimer clock;
+    QTimer heartbeat;
+    QObject::connect(&heartbeat, &QTimer::timeout, window, [&] {
+        longestGap = qMax(longestGap, clock.restart());
+        ++tickCount;
+    });
+    clock.start();
+    heartbeat.start(5);
+    bool blockedBeforeProgress = false;
+    bool showedProgress = false;
+    bool progressEnabled = false;
+    bool progressIndeterminate = false;
+    bool closeRejected = false;
+    QTimer::singleShot(40, &task, [&] {
+        editButton.click();
+        blockedBeforeProgress = !editButton.isEnabled() && !task.isVisible();
+        if (blockedBeforeProgress)
+            closeRejected = !window->close();
+    });
+    QTimer::singleShot(2300, &task, [&] {
+        showedProgress = task.isVisible();
+        progressEnabled = task.isEnabled() && !editButton.isEnabled();
+        progressIndeterminate = task.minimum() == 0 && task.maximum() == 0;
+        promise.addResult(42);
+        promise.finish();
+    });
+    require(task.wait(QStringLiteral("Processing"), promise.future()) == 42, "media task result");
+    heartbeat.stop();
+    write({{"operation", "long_ui_task"}, {"gui_gap_ms", double(longestGap)},
+           {"heartbeat_ticks", tickCount}, {"progress", showedProgress},
+           {"progress_enabled", progressEnabled}, {"progress_indeterminate", progressIndeterminate},
+           {"close_rejected", closeRejected}});
+    require(blockedBeforeProgress && edits == 0, "edit allowed during media task startup");
+    require(showedProgress && progressEnabled && progressIndeterminate,
+            "media task progress dialog missing or disabled");
+    require(closeRejected && window->isEnabled(), "media task shutdown guard");
+    require(tickCount > 30, "media task starved event processing");
+    editButton.click();
+    require(edits == 1, "edit remained disabled after media task");
+    require(task.wait(QStringLiteral("Complete"), promise.future()) == 42, "ready future result");
+}
+
 QVariantList trackSignature(MultitrackModel *model, int track)
 {
     QVariantList result;
@@ -50,6 +108,12 @@ QVariantList trackSignature(MultitrackModel *model, int track)
     for (int row = 0; row < model->rowCount(parent); ++row) {
         const auto info = model->getClipInfo(track, row);
         require(info && info->producer && info->cut, "signature clip information");
+        if (info->cut->is_blank()) {
+            // A blank can be rebuilt with a different source offset. Only its
+            // timeline position and frame count have editing semantics.
+            result.append(QVariant::fromValue(QVariantList{info->start, info->frame_count, true}));
+            continue;
+        }
         result.append(QVariant::fromValue(QVariantList{
             info->start, info->frame_in, info->frame_out, info->frame_count,
             info->cut->is_blank(), QString::fromUtf8(info->resource),
@@ -359,6 +423,76 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         if (realistic)
             write(resourceSnapshot(model));
     }
+    if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY_TASK"))
+        verifyLongUiTask(window, write);
+
+    if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY_CROSS_TRACK")) {
+        const auto scale = model->scaleFactor();
+        model->setScaleFactor(2.0);
+        pump(0);
+        auto *engine = view->engine();
+        auto snap = engine->evaluate(QStringLiteral(R"JS(
+            (function(root, from, to, target, duration) {
+                const track = root.trackAt(to);
+                const scale = track.timeScale;
+                const clip = {
+                    x: (target + 2) * scale,
+                    width: duration * scale,
+                    originalTrackIndex: from,
+                    DelegateModel: {itemsIndex: 0}
+                };
+                track.snapClip(clip);
+                return Math.round(clip.x / scale);
+            })
+        )JS"));
+        for (const auto &tracks : {audioTracks, videoTracks}) {
+            require(tracks.size() >= 2, "cross-track fixture needs two tracks of each type");
+            const int from = tracks[0];
+            const int to = tracks[1];
+            // Align the moved clip's end with a destination gap's right edge.
+            const auto source = model->getClipInfo(from, 0);
+            const auto destination = model->index(to, 0);
+            const int gapRow = model->rowCount(destination) - 2;
+            const auto gap = model->getClipInfo(to, gapRow);
+            require(source && gap && gap->cut->is_blank()
+                        && gap->frame_count >= source->frame_count,
+                    "cross-track fixture needs a destination gap");
+            const int target = gap->start + gap->frame_count - source->frame_count;
+            const auto snapped = snap.call({engine->newQObject(view->rootObject()), from, to,
+                                            target, source->frame_count});
+            require(!snapped.isError() && snapped.toInt() == target,
+                    "cross-track snap selected unexpected frame");
+            const auto fromBefore = trackSignature(model, from);
+            const auto toBefore = trackSignature(model, to);
+            const auto history = undo->index();
+            dock->setSelection({QPoint(0, from)}, from);
+            require(dock->moveClip(from, to, 0, snapped.toInt(), false), "cross-track move rejected");
+            pump(dwell);
+            require(undo->index() == history + 1, "cross-track move did not commit");
+            const auto checkDestination = [&] {
+                const auto moved = model->getClipInfo(to, dock->clipIndexAtPosition(to, target));
+                require(moved && !moved->cut->is_blank() && moved->start == target
+                            && moved->frame_in == source->frame_in && moved->frame_out == source->frame_out,
+                        "cross-track move changed position or source range");
+            };
+            const auto checkUndo = [&] {
+                require(undo->index() == history && trackSignature(model, from) == fromBefore
+                            && trackSignature(model, to) == toBefore,
+                        "cross-track undo changed track state");
+            };
+            checkDestination();
+            undo->undo();
+            checkUndo();
+            undo->redo();
+            checkDestination();
+            undo->undo();
+            checkUndo();
+            pump(dwell);
+            verifyLayout();
+            write({{"operation", "cross_track"}, {"from", from}, {"to", to}, {"frame", target}});
+        }
+        model->setScaleFactor(scale);
+    }
 
     QRandomGenerator random(qEnvironmentVariableIntValue("NANOTANK_TIMELINE_SEED"));
     const int repeats = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_REPEATS");
@@ -414,8 +548,13 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         }
         measure("undo", [&] { undo->undo(); });
         require(undo->index() == history, "undo failed");
-        if (verifyUndo)
-            require(trackSignature(model, track) == before, "ripple undo changed track state");
+        if (verifyUndo) {
+            const auto after = trackSignature(model, track);
+            if (after != before)
+                write({{"undo_before", QJsonArray::fromVariantList(before)},
+                       {"undo_after", QJsonArray::fromVariantList(after)}});
+            require(after == before, "ripple undo changed track state");
+        }
         if (exerciseHistory) {
             measure("redo", [&] { undo->redo(); });
             require(undo->index() == history + 1, "redo failed");

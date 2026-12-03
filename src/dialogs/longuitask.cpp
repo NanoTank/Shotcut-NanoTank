@@ -19,8 +19,13 @@
 
 #include "mainwindow.h"
 
-static QMutex g_mutex;
+#include <QEventLoop>
+#include <QScopeGuard>
+#include <QScopedValueRollback>
+#include <QTimer>
+
 static LongUiTask *g_instance = nullptr;
+static bool g_waiting = false;
 
 LongUiTask::LongUiTask(QString title)
     : QProgressDialog(title, QString(), 0, 0, &MAIN)
@@ -36,6 +41,31 @@ LongUiTask::LongUiTask(QString title)
 LongUiTask::~LongUiTask()
 {
     g_instance = nullptr;
+}
+
+void LongUiTask::waitForFinished(QFutureWatcherBase &watcher)
+{
+    QEventLoop loop;
+    connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
+    QScopedValueRollback waiting(g_waiting, true);
+    // The progress dialog becomes modal when shown, after its minimum duration.
+    // Protect the edit in progress during that initial delay as well.
+    const bool wasEnabled = MAIN.isEnabled();
+    MAIN.setEnabled(false);
+    setEnabled(true);
+    const auto restoreWindow = qScopeGuard([wasEnabled] { MAIN.setEnabled(wasEnabled); });
+    if (watcher.isFinished())
+        return;
+    QTimer::singleShot(minimumDuration(), &loop, [this] {
+        if (!wasCanceled())
+            show();
+    });
+    loop.exec();
+}
+
+bool LongUiTask::isWaiting()
+{
+    return g_waiting;
 }
 
 void LongUiTask::reportProgress(QString text, int value, int max)

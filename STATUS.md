@@ -52,6 +52,18 @@ und ein belastbarer Gewinn beim Projektöffnen bleiben offen.
   (`9b5ed40e81b84ff5808dbc4c830a031a`). Die automatisierte Prüfung
   ruft QML-Snapping und den Editierbefehl direkt auf. Die manuelle
   Mausprüfung mit Randscrollen unter KDE/Wayland bleibt offen.
+- Der Roundtrip mit aktiven, deaktivierten und ungefilterten Clips
+  sowie Audiozuordnungen zu Stream 1, Stream 2 und stummgeschalteter
+  Quellspur bestand mit 48 Clips auf vier Spuren. Die Quellrate war
+  50 fps im 25-fps-Projekt. Clipbereiche, Filterzustände und
+  Streamzuordnungen blieben erhalten. Die decodierten Mixframes
+  und das PCM stimmten überein (`607a7ea44d7e4f05844b511e1842c6cc`).
+  Die Prüfung vergleicht bei Leerstellen deren Timeline-Start und
+  Länge, da MLT beim Undo interne Quelloffsets von Leerstellen
+  neu aufbauen kann.
+
+Die in der nachfolgenden historischen Prüfung aufgeführten
+Sanitizer-Befunde bleiben für die anschließende Stabilitätsphase offen.
 
 ---
 

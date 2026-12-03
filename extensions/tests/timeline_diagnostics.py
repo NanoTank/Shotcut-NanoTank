@@ -58,7 +58,7 @@ def moving_media(workspace, media, width, height, encoder, source_fps, log):
     (media.parent / "media-profile.json").write_text(json.dumps(profile, indent=2) + "\n")
 
 
-def edit_filters(chain, clip, audio):
+def edit_filters(chain, clip, audio, filter_variants=False):
     if audio:
         properties(ET.SubElement(chain, "filter"), mlt_service="volume", shotcut__filter="audioGain",
                    level=f"{-3 - clip % 5}dB")
@@ -68,6 +68,9 @@ def edit_filters(chain, clip, audio):
     if not audio and clip % 5 == 1:
         properties(ET.SubElement(chain, "filter"), mlt_service="affine", shotcut__filter="affine",
                    **{"transition.rect": "3% 3% 94% 94% 1", "transition.distort": 0})
+    if filter_variants and clip % 3 == 0:
+        properties(ET.SubElement(chain, "filter"), mlt_service="volume", shotcut__filter="audioGain",
+                   level="-6dB", disable=1)
 
 
 def mix_clip(root, track, first, second, first_frame, second_frame):
@@ -87,7 +90,7 @@ def mix_clip(root, track, first, second, first_frame, second_frame):
 
 
 def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long_cuts,
-            realistic=False, source_fps=25):
+            realistic=False, source_fps=25, filter_variants=False):
     width, height = {720: (1280, 720), 1080: (1920, 1080), 2160: (3840, 2160)}[resolution]
     media = path / "media"
     media.mkdir()
@@ -153,10 +156,12 @@ def fixture(workspace, path, clips, tracks, resolution, source_mode, codec, long
         source_length = length if realistic or long_cuts else 100
         chain = ET.SubElement(root, "chain", id=parent, out=str(source_length - 1))
         audio_index = 1 + track // 2 % 2 if realistic and audio else 1
+        if filter_variants and not audio:
+            audio_index = (-1, 1, 2)[i % 3]
         properties(chain, resource=resource, mlt_service="avformat", length=source_length,
                    eof="pause", audio_index=audio_index, video_index=-1 if audio else 0)
         if realistic:
-            edit_filters(chain, i, audio)
+            edit_filters(chain, i, audio, filter_variants)
 
     mixes = {}
     if realistic:
@@ -213,7 +218,8 @@ def project_signature(project):
         level = p.get("level")
         if level and not level.endswith("dB"):
             level = round(float(level), 8)
-        return p.get("mlt_service"), p.get("shotcut:filter"), level, p.get("transition.rect")
+        return (p.get("mlt_service"), p.get("shotcut:filter"), level, p.get("transition.rect"),
+                int(p.get("disable", 0)))
 
     root = ET.parse(project).getroot()
     producers = {child.get("id"): child for child in root if child.get("id")}
@@ -406,6 +412,8 @@ def run(args, parser):
                            or min(args.clips) < max(args.tracks) * 4
                            or min(args.tracks) < 4 or max(args.clips) > 1000):
         parser.error("--realistic requires shared media and 4 to 1000 clips relative to track count")
+    if args.filter_variants and not args.realistic:
+        parser.error("--filter-variants requires --realistic")
     if args.long_cuts:
         if not 10 <= args.long_cuts <= 200 or args.long_cuts % 10:
             parser.error("--long-cuts must be a multiple of 10 between 10 and 200")
@@ -431,7 +439,8 @@ def run(args, parser):
             try:
                 directory = with_reports.path
                 fixture(with_reports, directory, clips, tracks, resolution, sources, codec, args.long_cuts,
-                        realistic=args.realistic, source_fps=args.source_fps)
+                        realistic=args.realistic, source_fps=args.source_fps,
+                        filter_variants=args.filter_variants)
                 env = launch_env(args, directory, clips, tracks, wait)
                 command = [str(args.executable.resolve()), "--appdata", str(directory / "app"),
                            "--noupgrade"]
@@ -495,6 +504,7 @@ def run(args, parser):
                 report = dict(clips=clips, tracks=tracks, resolution=resolution, sources=sources,
                               codec=codec, long_cuts=args.long_cuts, realistic=args.realistic,
                               source_fps=args.source_fps,
+                              filter_variants=args.filter_variants,
                               checkpoints=checkpoints, fresh=fresh,
                               wait_ms=wait, seed=args.seed, stress=args.stress, dwell_ms=args.dwell_ms,
                               run=index, sha256=build, platform=args.platform, passed=passed,
@@ -539,6 +549,8 @@ def main():
                         help="use 35 minutes of moving video, two audio streams, filters and mixes")
     parser.add_argument("--source-fps", type=int, choices=[25, 50], default=25,
                         help="video rate inside the realistic fixture; timeline stays at 25 fps")
+    parser.add_argument("--filter-variants", action="store_true",
+                        help="include disabled filters and alternate video clip audio routing")
     parser.add_argument("--long-cuts", type=int, default=0,
                         help="cut one synthetic 40-minute source at regular intervals")
     parser.add_argument("--fresh-checkpoints", type=int, nargs="+", default=[],

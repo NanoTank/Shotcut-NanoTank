@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015-2022 Meltytech, LLC
+ * Copyright (c) 2015-2026 Meltytech, LLC
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -42,6 +42,7 @@ private:
     // Members accessed by GUI thread.
     AudioMeterWidget *m_audioMeter;
     Qt::Orientation m_orientation;
+    bool m_orientationInitialized = false;
     int m_channels;
 
 private slots:

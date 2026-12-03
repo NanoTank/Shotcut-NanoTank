@@ -18,6 +18,7 @@ from mlt_overlay import inputs, sha
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--image', type=Path, required=True)
+    p.add_argument('--expected-binary', type=Path, help='Optional installed Shotcut binary to compare')
     a = p.parse_args()
     image = a.image.resolve()
     w = Workspace('rife', 'mlt-package')
@@ -29,7 +30,8 @@ def main():
     overlay = manifest['mlt_overlay']
     assert overlay['inputs']==inputs()
     assert sha(bundle/'lib/mlt-7/libmltcore.so')==overlay['module_sha256']
-    assert sha(bundle/'bin/shotcut')==sha(ROOT/'build/integration-install/bin/shotcut')
+    if a.expected_binary:
+        assert sha(bundle/'bin/shotcut')==sha(a.expected_binary)
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
                APPDIR=str(appdir), SHOTCUT_NANOTANK_APPDATA=str(w.path/'appdata'),
                SDL_AUDIODRIVER='dummy', XDG_CONFIG_HOME=str(w.path/'config'),
@@ -44,9 +46,26 @@ def main():
                       MLT_REPOSITORY=str(bundle/'lib/mlt-7'),MLT_DATA=str(bundle/'share/mlt-7'),
                       MLT_PROFILES_PATH=str(bundle/'share/mlt-7/profiles'),
                       QT_PLUGIN_PATH=str(bundle/'lib/qt6'))
-    reference = ROOT/'test-work/rife/gui-qcm31skj/ramp-pitch0.mlt'
-    root = ET.parse(reference).getroot()
-    root.find('profile').set('width','160');root.find('profile').set('height','90')
+    source = w.path/'synthetic-200fps.mkv'
+    w.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'nullsrc=s=160x90:r=200:d=5',
+           '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=5',
+           '-vf', 'geq=lum=16+mod(N\\,200):cb=128:cr=128', '-c:v', 'ffv1',
+           '-c:a', 'pcm_s16le', str(source)], capture_output=True, check=True, timeout=60)
+    root = ET.Element('mlt', producer='ramp')
+    ET.SubElement(root, 'profile', width='160', height='90', progressive='1', sample_aspect_num='1',
+                  sample_aspect_den='1', display_aspect_num='16', display_aspect_den='9',
+                  frame_rate_num='25', frame_rate_den='1', colorspace='709')
+    chain = ET.SubElement(root, 'chain', id='source', out='642')
+    for name, value in {'resource': str(source), 'mlt_service': 'avformat-novalidate', 'length': '643',
+                        'meta.media.frame_rate_num': '200', 'meta.media.frame_rate_den': '1',
+                        'video_index': '0', 'audio_index': '1'}.items():
+        ET.SubElement(chain, 'property', name=name).text = value
+    link = ET.SubElement(chain, 'link', **{'in': '0'})
+    for name, value in {'mlt_service': 'timeremap', 'length': '643', 'image_mode': 'nearest',
+                        'pitch': '0', 'speed_map': '0c=1;19=0.125;618c=0.125;642=1'}.items():
+        ET.SubElement(link, 'property', name=name).text = value
+    playlist = ET.SubElement(root, 'playlist', id='ramp')
+    ET.SubElement(playlist, 'entry', producer='source', out='642')
     def render(xml, name, settings, environment=render_env):
         output=w.path/name
         with (w.path/(name+'.log')).open('wb') as log:

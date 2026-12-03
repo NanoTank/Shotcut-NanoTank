@@ -1,3 +1,44 @@
+# Abschlussprüfung der Performancephase
+
+Copyright (C) 2026 NanoTank.
+
+Lokaler Vergleich der Abnahmepakete `a61bb7d7` und `d5c76b54`.
+Je Paket drei Durchläufe und acht Editierzyklen pro Durchlauf mit
+synthetischem 1080p/H.264-Material bei 50 fps im 25-fps-Projekt,
+160 Clips, vier Spuren, Filtern und Übergängen. Die Tabelle zeigt
+den Median der drei Laufmediane in Millisekunden.
+
+| Vorgang | `a61bb7d7` | `d5c76b54` |
+| --- | ---: | ---: |
+| Split, Commit | 7,48 | 5,72 |
+| Trim, Commit | 1,26 | 1,12 |
+| Undo, Commit | 8,15 | 6,43 |
+| Redo, Commit | 7,09 | 5,50 |
+| Zoom-in, Aufruf | 9,76 | 7,74 |
+| Audioclip verschieben, Commit | 15,83 | 11,89 |
+| Videoclip verschieben, Commit | 13,73 | 10,58 |
+
+Die Baseline-Läufe sind `00dfcd779dcc483ba80748c2becd088d`,
+`d6b6fc90cd854239a4752b318ca0f7db` und
+`281d7aefd16e4e2f84f6ea50741d72c0`. Die Kandidatenläufe sind
+`9f8f5d6446e848f5a6057067ecc99bee`,
+`0939d185acaa4d118dfd76907e6a4aad` und
+`398dcca938404c27b623a5dd6ea7a6ca`. Die Testreihen überlappten teilweise
+mit der Integration und einem SDK-Build. Die gemessenen Unterschiede
+beschreiben die Paketläufe. Ein isolierter Effekt einzelner Commits
+und ein belastbarer Gewinn beim Projektöffnen bleiben offen.
+
+- Der kombinierte Integrationstest am Paket `d5c76b54` bestand
+  einschließlich MLT-Export und Frame-/Audio-Prüfungen
+  (`4c586db6ff82435d8e83faff82ee9566`).
+- Der Timeremap-Pakettest erzeugt seine 200-fps-Quelle selbst.
+  Am Paket `d5c76b54` wurden 643 Ausgabeframes sowie die native
+  Framewahl 204/205 an den Ausgabepositionen 134/135 bestätigt.
+  Das decodierte PCM stimmte für beide Pitch-Modi mit dem
+  Originalmodul überein (`10b62ada38ac40eb806435bee5bc8c09`).
+
+---
+
 # Performance und Stabilität · Prüfstand d5c76b54
 
 Copyright (C) 2026 NanoTank.

@@ -324,6 +324,7 @@ Rectangle {
         property int startX
         // drag.active is cleared before onReleased; remember that a real drag happened.
         property bool dragActivated: false
+        property int deferredSelectionModifiers: Qt.NoModifier
 
         anchors.fill: parent
         enabled: !isBlank
@@ -341,8 +342,13 @@ Rectangle {
             originalClipIndex = index;
             startX = parent.x;
             dragActivated = false;
+            // A Ctrl-click can deselect an already selected clip. Keep it as
+            // the drag anchor until we can distinguish a click from a move.
+            deferredSelectionModifiers = (mouse.modifiers & Qt.ControlModifier)
+                && timeline.selection.some(point => point.x === index && point.y === trackIndex)
+                ? mouse.modifiers : Qt.NoModifier;
             clipRoot.forceActiveFocus();
-            clipRoot.clicked(clipRoot, mouse);
+            clipRoot.clicked(clipRoot, deferredSelectionModifiers ? null : mouse);
         }
         onPositionChanged: mouse => {
             // Handle vertical drag (track change) regardless of horizontal drag.active,
@@ -365,7 +371,7 @@ Rectangle {
         }
         onReleased: mouse => {
             root.stopScrolling = false;
-            if (!doubleClickTimer.isFirstRelease && doubleClickTimer.running) {
+            if (!dragActivated && !doubleClickTimer.isFirstRelease && doubleClickTimer.running) {
                 // double click
                 timeline.position = Math.round(clipRoot.x / multitrack.scaleFactor);
                 doubleClickTimer.stop();
@@ -380,9 +386,12 @@ Rectangle {
                 var startFrame = Math.round(startX / multitrack.scaleFactor);
                 var frame = Math.round(parent.x / multitrack.scaleFactor);
                 if (trackIndex !== originalTrackIndex || (dragActivated && (Math.abs(delta) >= 1 || frame !== startFrame))) {
+                    doubleClickTimer.stop();
                     parent.moved(clipRoot);
                     originalX = parent.x;
                     originalTrackIndex = trackIndex;
+                } else if (!dragActivated && deferredSelectionModifiers) {
+                    clipRoot.clicked(clipRoot, {modifiers: deferredSelectionModifiers});
                 } else if (mouse.modifiers === Qt.NoModifier) {
                     parent.dropped(clipRoot);
                     clipRoot.clicked(clipRoot, mouse);

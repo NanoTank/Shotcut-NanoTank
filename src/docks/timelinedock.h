@@ -126,7 +126,6 @@ signals:
     void clipClicked();
     void showStatusMessage(QString);
     void clipCopied();
-    void clipMoved(int fromTrack, int toTrack, int clipIndex, int position, bool ripple);
     void filteredClicked();
     void durationChanged();
     void transitionAdded(int trackIndex, int clipIndex, int position, bool ripple);
@@ -171,7 +170,6 @@ public slots:
     void setTrackLock(int trackIndex, bool lock);
     bool setTrackGain(int trackIndex, double gain);
     bool moveClip(int fromTrack, int toTrack, int clipIndex, int position, bool ripple);
-    void onClipMoved(int fromTrack, int toTrack, int clipIndex, int position, bool ripple);
     bool trimClipIn(
         int trackIndex, int clipIndex, int oldClipIndex, int delta, bool ripple, bool roll);
     bool trimClipOut(int trackIndex, int clipIndex, int delta, bool ripple, bool roll);
@@ -253,6 +251,7 @@ private:
 
     QQuickWidget m_quickView;
     MultitrackModel m_model;
+    quint64 m_moveRevision{0};
     MarkersModel m_markersModel;
     SubtitlesModel m_subtitlesModel;
     SubtitlesSelectionModel m_subtitlesSelectionModel;

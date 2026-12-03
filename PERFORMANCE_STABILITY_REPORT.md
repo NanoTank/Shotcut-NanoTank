@@ -728,3 +728,41 @@ kennzeichnet den Quellstand als sauber. Die geprüfte SHA-256 lautet
   das Projektformat und die Wiedergabe- und Exportqualität bleiben
   Teil derselben Paketbasis. Der frühere Stabilitätsbefund und die
   Prüfung unter KDE/Wayland bei komplexen Projekten sind offen.
+## Audioclip-Drag · Reproduktion mit Mehrfachauswahl
+
+Ausgangsstand `a11b1483`, bisheriges AppImage `661e2aae`.
+Der Xvfb-Test erzeugt ein 25-fps-Projekt mit synthetischem H.264/AAC
+und zwei Spuren. Die Audiocuts verwenden dieselbe Datei mit getrennten
+Parents. Zwei Cuts mit Quell-In 4 und 8 starten bei Frame 104 und 208.
+Die Mausfolge zielt im Ripple-Modus auf Frame 160 und 264.
+
+Mit Strg+Alt am bereits ausgewählten Cut entfernte der Press-Handler
+den gegriffenen Cut vor Beginn des Drags aus der Auswahl.
+Beim Commit fand der verzögerte C++-Slot den Anker nicht mehr.
+Er verwendete den absoluten Frame 160 als Delta. Der gegriffene Cut
+blieb auf Frame 104. Der andere sprang auf Frame 368 ans Spur­ende
+(`c5a8f45a52164a129a7251e8daf47c42`). Der alte Spurinhalt reichte
+bis Frame 231.
+
+Die Auswahl wird bei einem Strg-Klick auf einen ausgewählten Cut
+erst beim Loslassen ohne Drag umgeschaltet. Der Move-Commit übernimmt
+Clipauswahl und relatives Framedelta bei der Freigabe. Ein inzwischen
+bearbeitetes oder zurückgesetztes Modell verwirft den verzögerten
+Auftrag. Der Qt-Workaround für den verzögerten Commit bleibt aktiv.
+Am SDK-Kandidaten erreichten beide Cuts in zwei Wiederholungen
+Frame 160 und 264. Undo und Redo reproduzierten die vollständige
+gespeicherte Spurfolge (`01c6657342134a15b1abe003dbc8a2a1`).
+Der 100-Clip-Lauf bestand ebenfalls mit zwei Wiederholungen
+(`39c1556303364d67bfb4d63791b14930`).
+
+Der zuvor offene 4K-Randlauf mit Snapping und Ripple gelang am alten
+AppImage in einem vollständigen Zyklus mit Frame 84 und Undo auf
+Frame 0 (`4ccbe38da44c432e881e98b96826bffd`). Der Xvfb-Treiber
+wartet auf die abgeschlossene Änderung und fokussiert das Hauptfenster
+vor dem Speichern erneut. Der frühere Timeout entstand beim
+Speichern nach Undo. Mehrere Randgesten im selben Lauf hängen zudem
+von der nach dem ersten Drag gescrollten Ansicht ab.
+
+Der ursprüngliche sporadische Sprung bei gewöhnlichem Drag unter
+KDE/Wayland ist offen. Die Reproduktion belegt einen Sprung bei
+Mehrfachauswahl mit Modifikatortasten.

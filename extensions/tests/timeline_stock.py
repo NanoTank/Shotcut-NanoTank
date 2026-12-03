@@ -13,7 +13,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from timeline_diagnostics import fixture, process_sample, stats
+from timeline_diagnostics import fixture, process_sample, project_signature, stats
 from workspace import Workspace
 
 
@@ -100,6 +100,47 @@ def drag_audio(window, project, child, edge):
     return commit, position
 
 
+def save_after_edit(window, project, child):
+    wait_for(lambda: "*" in xdo("getwindowname", window), child, seconds=30)
+    # Xvfb has no window manager to restore focus when the progress dialog closes.
+    xdo("windowfocus", window, "key", "ctrl+s")
+    wait_for(lambda: "*" not in xdo("getwindowname", window), child, seconds=20)
+    return project_signature(project)
+
+
+def audio_starts(signature):
+    position = 0
+    result = []
+    for row in signature["A1"]:
+        if row[0] == "blank":
+            position += row[1]
+        else:
+            first, last = row[1]
+            result.append((first, position))
+            position += last - first + 1
+    return result
+
+
+def drag_selected_audio(window, project, child, modifier):
+    # Points inside the third and fifth audio cuts at the default zoom.
+    anchor, other, y = 282, 386, 799
+    xdo("mousemove", 178, y, "click", 1)
+    xdo("mousemove", anchor, y, "click", 1)
+    xdo("keydown", "Control_L", "keydown", "Alt_L", "mousemove", other, y, "click", 1,
+        "keyup", "Alt_L", "keyup", "Control_L")
+    time.sleep(.6)  # Keep the second press on the anchor outside the double-click window.
+    if modifier:
+        xdo("keydown", "Control_L", "keydown", "Alt_L")
+    xdo("mousemove", anchor, y, "mousedown", 1)
+    for delta in (7, 16, 23, 38, 56, 73):
+        xdo("mousemove", anchor + delta, y)
+        time.sleep(.035)
+    xdo("mouseup", 1)
+    if modifier:
+        xdo("keyup", "Alt_L", "keyup", "Control_L")
+    return save_after_edit(window, project, child)
+
+
 def run_gui(directory, command, clips, repeats, scenario, snap, ripple):
     project = directory / "fixture.mlt"
     appdata = directory / "app"
@@ -151,14 +192,39 @@ def run_gui(directory, command, clips, repeats, scenario, snap, ripple):
             if scenario != "edit":
                 measurements["drag_audio"] = []
             for _ in range(repeats):
+                if scenario == "selection":
+                    before = project_signature(project)
+                    reference = drag_selected_audio(window, project, child, modifier=False)
+                    expected = {4: 160, 8: 264}
+                    reference_positions = dict(audio_starts(reference))
+                    if any(reference_positions.get(key) != value for key, value in expected.items()):
+                        raise RuntimeError(f"unmodified drag missed frames {expected}")
+                    xdo("key", "ctrl+z")
+                    if save_after_edit(window, project, child) != before:
+                        raise RuntimeError("undo did not restore the selection fixture")
+                    actual = drag_selected_audio(window, project, child, modifier=True)
+                    moved = {key: value for key, value in audio_starts(actual) if key in expected}
+                    drag_positions.append(moved)
+                    if actual != reference:
+                        raise RuntimeError(f"modifier changed moved clips or positions: "
+                                           f"expected {expected}, got {moved}")
+                    xdo("key", "ctrl+z")
+                    if save_after_edit(window, project, child) != before:
+                        raise RuntimeError("undo did not restore the selection fixture")
+                    xdo("key", "ctrl+shift+z")
+                    if save_after_edit(window, project, child) != reference:
+                        raise RuntimeError("redo did not restore the moved clips")
+                    xdo("key", "ctrl+z")
+                    if save_after_edit(window, project, child) != before:
+                        raise RuntimeError("second undo did not restore the selection fixture")
+                    continue
                 if scenario != "edit":
                     commit, position = drag_audio(window, project, child, scenario == "edge")
                     measurements["drag_audio"].append(commit)
                     drag_positions.append(position)
                     resources.append(process_sample(pid))
                     xdo("key", "ctrl+z")
-                    time.sleep(.5)
-                    xdo("key", "ctrl+s")
+                    save_after_edit(window, project, child)
                     wait_for(lambda: first_audio_start(project) == 0, child, seconds=10)
                     continue
                 # On the default 1280x900 Editing layout these positions are
@@ -181,7 +247,11 @@ def run_gui(directory, command, clips, repeats, scenario, snap, ripple):
         finally:
             if child.poll() is None:
                 child.terminate()
-                child.wait(timeout=5)
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
     result = {"clips": clips, "scenario": scenario, "snap": snap, "ripple": ripple,
               "drag_positions": drag_positions,
               "operations_ms": {name: stats(samples)
@@ -199,7 +269,7 @@ def main():
     parser.add_argument("--executable", type=Path, required=True)
     parser.add_argument("--clips", type=int, nargs="+", default=[10, 50, 100, 250, 500, 1000])
     parser.add_argument("--resolution", type=int, choices=[720, 1080, 2160], default=2160)
-    parser.add_argument("--scenario", choices=["edit", "audio", "edge"], default="edit")
+    parser.add_argument("--scenario", choices=["edit", "audio", "edge", "selection"], default="edit")
     parser.add_argument("--snap", choices=["true", "false"], default="true")
     parser.add_argument("--ripple", choices=["true", "false"], default="false")
     parser.add_argument("--repeats", type=int, default=3)
@@ -208,6 +278,9 @@ def main():
         parser.error("xvfb-run and xdotool are required")
     if min(args.clips) < 4 or args.repeats < 1:
         parser.error("at least four clips and one repetition are required")
+    if args.scenario == "selection" and (min(args.clips) < 10
+                                         or args.snap != "false" or args.ripple != "true"):
+        parser.error("selection requires at least ten clips, --snap false and --ripple true")
     failed = False
     for clips in args.clips:
         work = Workspace("timeline", f"stock-p{args.resolution}-c{clips}")

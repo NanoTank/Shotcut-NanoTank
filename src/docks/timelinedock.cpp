@@ -522,10 +522,8 @@ TimelineDock::TimelineDock(QWidget *parent)
 
     vboxLayout->addWidget(&m_quickView);
 
-    connect(this,
-            SIGNAL(clipMoved(int, int, int, int, bool)),
-            SLOT(onClipMoved(int, int, int, int, bool)),
-            Qt::QueuedConnection);
+    connect(&m_model, &MultitrackModel::modified, this, [this] { ++m_moveRevision; });
+    connect(&m_model, &MultitrackModel::modelReset, this, [this] { ++m_moveRevision; });
     connect(this,
             SIGNAL(transitionAdded(int, int, int, bool)),
             SLOT(onTransitionAdded(int, int, int, bool)),
@@ -4142,17 +4140,19 @@ void TimelineDock::setTrackLock(int trackIndex, bool lock)
 
 bool TimelineDock::moveClip(int fromTrack, int toTrack, int clipIndex, int position, bool ripple)
 {
-    if (toTrack >= 0 && clipIndex >= 0) {
-        int length = 0;
-        int i = m_model.trackList().at(fromTrack).mlt_index;
+    const auto clips = selection();
+    if (fromTrack < 0 || fromTrack >= m_model.trackList().size() || toTrack < 0
+        || toTrack >= m_model.trackList().size() || !clips.contains(QPoint(clipIndex, fromTrack)))
+        return false;
+    const auto anchor = m_model.getClipInfo(fromTrack, clipIndex);
+    if (!anchor || !anchor->cut || anchor->cut->is_blank())
+        return false;
+
+    {
+        const int length = anchor->frame_count;
+        const int i = m_model.trackList().at(toTrack).mlt_index;
         QScopedPointer<Mlt::Producer> track(m_model.tractor()->track(i));
-        if (track->is_valid()) {
-            Mlt::Playlist playlist(*track.data());
-            length = playlist.clip_length(clipIndex);
-        }
-        i = m_model.trackList().at(toTrack).mlt_index;
-        track.reset((m_model.tractor()->track(i)));
-        if (track->is_valid()) {
+        if (track && track->is_valid()) {
             Mlt::Playlist playlist(*track.data());
             if (m_model.isTransition(playlist, playlist.get_clip_index_at(position))
                 || m_model.isTransition(playlist,
@@ -4172,19 +4172,19 @@ bool TimelineDock::moveClip(int fromTrack, int toTrack, int clipIndex, int posit
             }
         }
     }
-    if (selection().size() <= 1 && Settings.timelineAllowTransitions()
+    if (clips.size() == 1 && Settings.timelineAllowTransitions()
         && m_model.addTransitionValid(fromTrack, toTrack, clipIndex, position, ripple)) {
         emit transitionAdded(fromTrack, clipIndex, position, ripple);
         if (m_updateCommand)
             m_updateCommand->setPosition(toTrack, clipIndex, position);
-    } else if (selection().size() <= 1 && Settings.timelineAllowTransitions()
+    } else if (clips.size() == 1 && Settings.timelineAllowTransitions()
                && m_model.transitionOverlapValid(fromTrack, toTrack, clipIndex, position, ripple)) {
         emit showStatusMessage(tr("You cannot make a transition with an adjustment clip."));
         return false;
     } else {
         // Check for locked tracks
         auto trackDelta = toTrack - fromTrack;
-        for (const auto &clip : selection()) {
+        for (const auto &clip : clips) {
             auto trackIndex = clip.y() + trackDelta;
             if (isTrackLocked(clip.y())) {
                 emit warnTrackLocked(clip.y());
@@ -4196,47 +4196,37 @@ bool TimelineDock::moveClip(int fromTrack, int toTrack, int clipIndex, int posit
             }
         }
 
-        // Workaround bug #326 moving clips between tracks stops allowing drag-n-drop
-        // into Timeline, which appeared with Qt 5.6 upgrade.
-        emit clipMoved(fromTrack, toTrack, clipIndex, position, ripple);
+        const int positionDelta = position - anchor->start;
+        if (!trackDelta && !positionDelta)
+            return true;
+
+        // Defer model mutation until the QML drop has returned (bug #326).
+        // The frame and clip rows refer to this edit request and model revision.
+        const auto revision = m_moveRevision;
+        QMetaObject::invokeMethod(
+            this,
+            [this, revision, trackDelta, positionDelta, ripple, clips] {
+                if (revision != m_moveRevision || LongUiTask::isWaiting())
+                    return;
+                auto command = new Timeline::MoveClipCommand(*this, trackDelta, positionDelta, ripple);
+                for (const auto &clip : clips)
+                    command->addClip(clip.y(), clip.x());
+                setSelection();
+                if (!trackDelta)
+                    disconnect(&m_model, &MultitrackModel::noMoreEmptyTracks, this, nullptr);
+                MAIN.undoStack()->push(command);
+                if (!trackDelta)
+                    connect(&m_model,
+                            &MultitrackModel::noMoreEmptyTracks,
+                            this,
+                            &TimelineDock::onNoMoreEmptyTracks,
+                            Qt::QueuedConnection);
+            },
+            Qt::QueuedConnection);
         if (m_updateCommand)
             m_updateCommand->setPosition(toTrack, clipIndex, position);
     }
     return true;
-}
-
-void TimelineDock::onClipMoved(int fromTrack, int toTrack, int clipIndex, int position, bool ripple)
-{
-    int n = selection().size();
-    if (n > 0) {
-        // determine the position delta
-        for (const auto &clip : selection()) {
-            if (clip.y() == fromTrack && clip.x() == clipIndex) {
-                auto info = m_model.getClipInfo(clip.y(), clip.x());
-                if (info) {
-                    position -= info->start;
-                    break;
-                }
-            }
-        }
-        // A move that nets no change has nothing to do or undo.
-        if (toTrack == fromTrack && position == 0)
-            return;
-        auto command = new Timeline::MoveClipCommand(*this, toTrack - fromTrack, position, ripple);
-        for (const auto &clip : selection()) {
-            command->addClip(clip.y(), clip.x());
-        }
-        setSelection();
-        if (fromTrack == toTrack)
-            disconnect(&m_model, &MultitrackModel::noMoreEmptyTracks, this, nullptr);
-        MAIN.undoStack()->push(command);
-        if (fromTrack == toTrack)
-            connect(&m_model,
-                    &MultitrackModel::noMoreEmptyTracks,
-                    this,
-                    &TimelineDock::onNoMoreEmptyTracks,
-                    Qt::QueuedConnection);
-    }
 }
 
 bool TimelineDock::trimClipIn(

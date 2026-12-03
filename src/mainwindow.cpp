@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2011-2026 Meltytech, LLC
+ * Copyright (c) 2026 NanoTank
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -3163,64 +3164,143 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::on_actionAbout_Shotcut_triggered()
 {
-    const auto copyright = QStringLiteral(
-        "Copyright &copy; 2011-2026 <a href=\"https://www.meltytech.com/\">Meltytech</a>, LLC");
-    const auto license = QStringLiteral(
-        "<a href=\"https://www.gnu.org/licenses/gpl.html\">GNU General Public License v3.0</a>");
-    const auto url = QStringLiteral("https://www.shotcut.org/");
-    QStringList extensions{
-        tr("Multi-Audio Import and Export"),
-        tr("Timeline marker binding and chapter export"),
-        tr("Numerical Speed Ramp with automatic clip shortening"),
+    const auto link = [](const QString &url, const QString &label) {
+        return QStringLiteral("<a href=\"%1\">%2</a>").arg(url, label.toHtmlEscaped());
     };
+    const auto section = [](const QString &heading, const QStringList &items) {
+        return QStringLiteral("<h3>%1</h3><ul><li>%2</li></ul>")
+            .arg(heading.toHtmlEscaped(), items.join(QStringLiteral("</li><li>")));
+    };
+
+    const QStringList editing{
+        tr("Numerical Speed Ramp with automatic clip shortening"),
 #ifdef SHOTCUT_OWN_EXTENSIONS
-    extensions << tr("SpeedZoom transition")
-               << tr("Fade Through Color transition")
-               << tr("Camera Flash with position binding and shutter sound")
-               << tr("ScrollText credits generator")
-               << tr("RIFE frame interpolation")
-               << tr("NanoTank Cleanup and FrameRepair");
+        tr("RIFE frame interpolation and slow motion"),
+        tr("SpeedZoom with motion blur"),
+        tr("Fade Through Color with a custom color"),
+        tr("Camera Flash with position binding and optional shutter sound"),
+        tr("ScrollText for titles and credits"),
 #endif
-    const auto notice = QStringLiteral("<h2>%1</h2><p>%2</p><p><b>%3</b></p><ul><li>%4</li></ul>")
-                            .arg(tr("NanoTank – Unofficial Build").toHtmlEscaped(),
-                                 tr("This version is based on Shotcut and has been independently "
-                                    "extended with additional features by NanoTank. This is not an "
-                                    "official Shotcut version. The extensions are neither developed "
-                                    "nor officially supported by Meltytech, LLC.").toHtmlEscaped(),
-                                 tr("Integrated NanoTank extensions").toHtmlEscaped(),
-                                 extensions.join(QStringLiteral("</li><li>")));
-    QMessageBox::about(
-        this,
-        tr("About %1").arg(qApp->applicationName()),
-        QStringLiteral(
-            "<h1>Shotcut version %2</h1>"
-            "<p><a href=\"%3\">%1</a> is a free, open source, cross platform video editor.</p>"
-            "%6"
-            "<small><p>%4</p>"
-            "<p>Licensed under the %5</p>"
-            "<p>This program proudly uses the following projects:<ul>"
-            "<li><a href=\"https://www.qt.io/\">Qt</a> application and UI framework</li>"
-            "<li><a href=\"https://www.mltframework.org/\">MLT</a> multimedia authoring "
-            "framework</li>"
-            "<li><a href=\"https://www.ffmpeg.org/\">FFmpeg</a> multimedia format and codec "
-            "libraries</li>"
-            "<li><a href=\"https://www.videolan.org/developers/x264.html\">x264</a> H.264 "
-            "encoder</li>"
-            "<li><a href=\"https://www.videolan.org/projects/dav1d.html\">dav1d</a> AV1 "
-            "decoder</li>"
-            "<li><a href=\"https://gitlab.com/AOMediaCodec/SVT-AV1\">SVT-AV1</a> AV1 encoder</li>"
-            "<li><a href=\"https://opus-codec.org/\">Opus</a> audio codec</li>"
-            "<li><a href=\"https://www.dyne.org/software/frei0r/\">Frei0r</a> video plugins</li>"
-            "<li><a href=\"https://www.ladspa.org/\">LADSPA</a> audio plugins</li>"
-            "<li><a href=\"https://glaxnimate.org/\">Glaxnimate</a> vector drawing &amp; animation "
-            "program</li>"
-            "</ul></p>"
-            "<p>The source code used to build this program can be downloaded from "
-            "<a href=\"%3\">%3</a>.</p>"
-            "This program is distributed in the hope that it will be useful, "
-            "but WITHOUT ANY WARRANTY; without even the implied warranty of "
-            "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.</small>")
-            .arg(qApp->applicationName(), qApp->applicationVersion(), url, copyright, license, notice));
+    };
+    const QStringList media{
+        tr("Multi-audio import and custom output mixes"),
+#ifdef SHOTCUT_OWN_EXTENSIONS
+        tr("Clip-bound timeline markers"),
+        tr("Chapter import and export"),
+#else
+        tr("Chapter export"),
+#endif
+        tr("Stream copy for video and audio"),
+        tr("Enhanced export panel with preflight checks and codec search"),
+#ifdef SHOTCUT_OWN_EXTENSIONS
+        tr("NanoTank Cleanup and FrameRepair"),
+#endif
+    };
+    const QStringList performance{
+        tr("Optimized undo and redo processing"),
+        tr("Faster media initialization and project loading"),
+        tr("Faster timeline editing operations"),
+        tr("More efficient snapping and timeline layout"),
+        tr("Improved GUI responsiveness"),
+        tr("Fixes for moving clips and for undo and redo"),
+    };
+
+    const auto shotcut = link("https://www.shotcut.org/", qApp->applicationName());
+    const auto fork = link("https://github.com/NanoTank/Shotcut-NanoTank",
+                           tr("NanoTank source code on GitHub"));
+    const auto upstream = link("https://github.com/mltframework/shotcut",
+                               tr("Shotcut upstream source code"));
+    QString html = QStringLiteral("<p>%1<br>%2</p><p>%3 · %4</p>")
+                       .arg(tr("%1 is a free, open-source, cross-platform video editor.").arg(shotcut),
+                            tr("NanoTank develops these extensions independently of Meltytech, LLC."),
+                            fork,
+                            upstream);
+
+    // The AppImage packager places its source manifest one directory above bin/shotcut.
+    QFile manifest(QCoreApplication::applicationDirPath() + "/../nanotank-build.json");
+    if (manifest.open(QIODevice::ReadOnly)) {
+        const auto build = QJsonDocument::fromJson(manifest.readAll()).object();
+        const auto commit = build.value("commit").toString();
+        static const QRegularExpression commitPattern(QStringLiteral("\\A[0-9a-f]{40}\\z"));
+        if (build.value("repository").toString() == "NanoTank/Shotcut-NanoTank"
+            && commitPattern.match(commit).hasMatch()) {
+            const auto revision = build.value("dirty").toBool()
+                                      ? tr("Build commit %1 (with local changes)")
+                                      : tr("Build commit %1");
+            html += QStringLiteral("<p>%1</p>").arg(revision.arg(commit.left(12)));
+        }
+    }
+
+    html += section(tr("Editing and Effects"), editing);
+    html += section(tr("Audio, Media, and Export"), media);
+    html += section(tr("Performance and Stability"), performance);
+
+    const auto meltytech = link("https://www.meltytech.com/", "Meltytech");
+    const auto license = link("https://www.gnu.org/licenses/gpl.html",
+                             tr("GNU General Public License v3.0"));
+    html += QStringLiteral("<h3>%1</h3><p>Copyright © 2011-2026 %2, LLC<br>%3</p><p>%4</p>"
+                           "<p>%5</p>")
+                .arg(tr("License"),
+                     meltytech,
+                     tr("NanoTank extensions copyright © 2026 NanoTank"),
+                     tr("Licensed under the %1.").arg(license),
+                     tr("This program is distributed in the hope that it will be useful, "
+                        "but WITHOUT ANY WARRANTY; without even the implied warranty of "
+                        "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."));
+    html += section(tr("Acknowledgments"),
+                    {
+                        tr("%1 application and UI framework")
+                            .arg(link("https://www.qt.io/", "Qt")),
+                        tr("%1 multimedia authoring framework")
+                            .arg(link("https://www.mltframework.org/", "MLT")),
+                        tr("%1 multimedia format and codec libraries")
+                            .arg(link("https://www.ffmpeg.org/", "FFmpeg")),
+                        tr("%1 H.264 encoder")
+                            .arg(link("https://www.videolan.org/developers/x264.html", "x264")),
+                        tr("%1 AV1 decoder")
+                            .arg(link("https://www.videolan.org/projects/dav1d.html", "dav1d")),
+                        tr("%1 AV1 encoder")
+                            .arg(link("https://gitlab.com/AOMediaCodec/SVT-AV1", "SVT-AV1")),
+                        tr("%1 audio codec").arg(link("https://opus-codec.org/", "Opus")),
+                        tr("%1 video plugins")
+                            .arg(link("https://www.dyne.org/software/frei0r/", "Frei0r")),
+                        tr("%1 audio plugins").arg(link("https://www.ladspa.org/", "LADSPA")),
+                        tr("%1 vector drawing and animation program")
+                            .arg(link("https://glaxnimate.org/", "Glaxnimate")),
+                    });
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("About %1").arg(qApp->applicationName()));
+    dialog.setWindowIcon(windowIcon());
+
+    auto *logo = new QLabel(&dialog);
+    logo->setPixmap(windowIcon().pixmap(QSize(64, 64), devicePixelRatioF()));
+    auto *heading = new QLabel(
+        QStringLiteral("<h2>%1</h2><b>%2</b>")
+            .arg(tr("Shotcut version %1").arg(qApp->applicationVersion()).toHtmlEscaped(),
+                 tr("NanoTank – Unofficial Build").toHtmlEscaped()),
+        &dialog);
+    heading->setWordWrap(true);
+    auto *header = new QHBoxLayout;
+    header->addWidget(logo);
+    header->addWidget(heading, 1);
+
+    auto *body = new QTextBrowser(&dialog);
+    body->setOpenExternalLinks(true);
+    body->document()->setDefaultStyleSheet(
+        QStringLiteral("a { color: %1; }").arg(body->palette().color(QPalette::Text).name()));
+    body->setHtml(html);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addLayout(header);
+    layout->addWidget(body, 1);
+    layout->addWidget(buttons);
+
+    const auto available = screen()->availableGeometry().size();
+    dialog.resize(QSize(590, 610).boundedTo(available - QSize(32, 72)));
+    dialog.exec();
 }
 
 void MainWindow::keyPressEvent(QKeyEvent *event)

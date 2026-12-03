@@ -1,3 +1,22 @@
+# Über Shotcut · Lokale Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+Der Dialog auf `feature/performance-stability` ab `864fdd71` zeigt die
+integrierten Erweiterungen in drei Gruppen. Die Funktionsliste folgt den
+vorhandenen Build-Bedingungen. Der GitHub-Link verweist auf den NanoTank-Fork.
+Der Dialog liest die Revision aus dem AppImage-Manifest und kennzeichnet
+Builds mit lokalen Änderungen.
+
+Der SDK-Build des Prüfpakets bestand alle 11 CTest-Tests. Für sämtliche
+Dialogtexte wurde die deutsche Übersetzung geprüft. Der Dialog ließ sich
+im deutschen dunklen und im englischen hellen Theme über das Hilfemenü
+öffnen, bis zu den Danksagungen scrollen und schließen. Im deutschen
+hellen Theme wurden auch die Darstellung und der Zugang zu den
+Danksagungen bei 448 × 330 Pixeln geprüft.
+
+---
+
 # Audioclip-Drag · Lokaler Abnahmestand
 
 Copyright (C) 2026 NanoTank.

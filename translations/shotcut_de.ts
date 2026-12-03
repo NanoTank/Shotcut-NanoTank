@@ -5635,52 +5635,188 @@ Clip B (100%) wählen.</translation>
 <context>
     <name>MainWindow</name>
     <message>
-        <source>Multi-Audio Import and Export</source>
-        <translation>Multi-Audio-Import und -Export</translation>
-    </message>
-    <message>
-        <source>Timeline marker binding and chapter export</source>
-        <translation>Positionsgebundene Timeline-Marker und Kapitelmarkenexport</translation>
-    </message>
-    <message>
         <source>Numerical Speed Ramp with automatic clip shortening</source>
         <translation>Numerische SpeedRamp mit automatischer Clipverkürzung</translation>
     </message>
     <message>
-        <source>SpeedZoom transition</source>
-        <translation>SpeedZoom-Übergang</translation>
+        <source>RIFE frame interpolation and slow motion</source>
+        <translation>RIFE-Frameinterpolation und Zeitlupen</translation>
     </message>
     <message>
-        <source>Fade Through Color transition</source>
-        <translation>Blende über Farbe</translation>
+        <source>SpeedZoom with motion blur</source>
+        <translation>SpeedZoom mit Bewegungsunschärfe</translation>
     </message>
     <message>
-        <source>Camera Flash with position binding and shutter sound</source>
-        <translation>Foto-Blitz mit Positionsbindung und Auslösegeräusch</translation>
+        <source>Fade Through Color with a custom color</source>
+        <translation>Farbblenden mit frei wählbarer Farbe</translation>
     </message>
     <message>
-        <source>ScrollText credits generator</source>
-        <translation>ScrollText-Abspanngenerator</translation>
+        <source>Camera Flash with position binding and optional shutter sound</source>
+        <translation>Foto-Blitz mit Positionsbindung und optionalem Auslösegeräusch</translation>
     </message>
     <message>
-        <source>RIFE frame interpolation</source>
-        <translation>RIFE-Frame-Interpolation</translation>
+        <source>ScrollText for titles and credits</source>
+        <translation>ScrollText für Titel und Abspänne</translation>
+    </message>
+    <message>
+        <source>Multi-audio import and custom output mixes</source>
+        <translation>Multi-Audio-Import und individuelle Ausgabemischungen</translation>
+    </message>
+    <message>
+        <source>Clip-bound timeline markers</source>
+        <translation>Clipgebundene Timeline-Marker</translation>
+    </message>
+    <message>
+        <source>Chapter import and export</source>
+        <translation>Kapitelimport und -export</translation>
+    </message>
+    <message>
+        <source>Chapter export</source>
+        <translation>Kapitelexport</translation>
+    </message>
+    <message>
+        <source>Stream copy for video and audio</source>
+        <translation>Stream-Copy für Video und Audio</translation>
+    </message>
+    <message>
+        <source>Enhanced export panel with preflight checks and codec search</source>
+        <translation>Erweiterte Exportoberfläche mit Vorabprüfung und Codec-Suche</translation>
     </message>
     <message>
         <source>NanoTank Cleanup and FrameRepair</source>
         <translation>NanoTank Cleanup und FrameRepair</translation>
     </message>
     <message>
+        <source>Optimized undo and redo processing</source>
+        <translation>Optimierte Undo-/Redo-Verarbeitung</translation>
+    </message>
+    <message>
+        <source>Faster media initialization and project loading</source>
+        <translation>Beschleunigte Medieninitialisierung und Projektöffnung</translation>
+    </message>
+    <message>
+        <source>Faster timeline editing operations</source>
+        <translation>Beschleunigte Schnittoperationen</translation>
+    </message>
+    <message>
+        <source>More efficient snapping and timeline layout</source>
+        <translation>Effizienteres Snapping und Timeline-Layout</translation>
+    </message>
+    <message>
+        <source>Improved GUI responsiveness</source>
+        <translation>Verbesserte GUI-Reaktionsfähigkeit</translation>
+    </message>
+    <message>
+        <source>Fixes for moving clips and for undo and redo</source>
+        <translation>Korrekturen bei Clipverschiebungen und Undo/Redo</translation>
+    </message>
+    <message>
+        <source>Editing and Effects</source>
+        <translation>Schnitt und Effekte</translation>
+    </message>
+    <message>
+        <source>Audio, Media, and Export</source>
+        <translation>Audio, Medien und Export</translation>
+    </message>
+    <message>
+        <source>Performance and Stability</source>
+        <translation>Performance und Stabilität</translation>
+    </message>
+    <message>
         <source>NanoTank – Unofficial Build</source>
         <translation>NanoTank – Unofficial Build</translation>
     </message>
     <message>
-        <source>This version is based on Shotcut and has been independently extended with additional features by NanoTank. This is not an official Shotcut version. The extensions are neither developed nor officially supported by Meltytech, LLC.</source>
-        <translation>Diese Version basiert auf Shotcut und wurde von NanoTank unabhängig um zusätzliche Funktionen erweitert. Es handelt sich nicht um eine offizielle Shotcut-Version. Die Erweiterungen werden weder von Meltytech, LLC entwickelt noch offiziell unterstützt.</translation>
+        <source>Shotcut version %1</source>
+        <translation>Shotcut Version %1</translation>
     </message>
     <message>
-        <source>Integrated NanoTank extensions</source>
-        <translation>Integrierte NanoTank-Erweiterungen</translation>
+        <source>%1 is a free, open-source, cross-platform video editor.</source>
+        <translation>%1 ist ein freier, quelloffener und plattformübergreifender Videoeditor.</translation>
+    </message>
+    <message>
+        <source>NanoTank develops these extensions independently of Meltytech, LLC.</source>
+        <translation>NanoTank entwickelt diese Erweiterungen unabhängig von Meltytech, LLC.</translation>
+    </message>
+    <message>
+        <source>NanoTank source code on GitHub</source>
+        <translation>NanoTank-Quellcode auf GitHub</translation>
+    </message>
+    <message>
+        <source>Shotcut upstream source code</source>
+        <translation>Originaler Shotcut-Quellcode</translation>
+    </message>
+    <message>
+        <source>Build commit %1</source>
+        <translation>Build-Commit %1</translation>
+    </message>
+    <message>
+        <source>Build commit %1 (with local changes)</source>
+        <translation>Build-Commit %1 (mit lokalen Änderungen)</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Lizenz</translation>
+    </message>
+    <message>
+        <source>GNU General Public License v3.0</source>
+        <translation>GNU General Public License v3.0</translation>
+    </message>
+    <message>
+        <source>NanoTank extensions copyright © 2026 NanoTank</source>
+        <translation>Copyright © 2026 NanoTank für die NanoTank-Erweiterungen</translation>
+    </message>
+    <message>
+        <source>Licensed under the %1.</source>
+        <translation>Lizenziert unter der %1.</translation>
+    </message>
+    <message>
+        <source>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.</source>
+        <translation>Dieses Programm wird in der Hoffnung verbreitet, dass es nützlich ist, jedoch OHNE JEDE GEWÄHRLEISTUNG, auch ohne die stillschweigende Gewährleistung der MARKTGÄNGIGKEIT oder der EIGNUNG FÜR EINEN BESTIMMTEN ZWECK.</translation>
+    </message>
+    <message>
+        <source>Acknowledgments</source>
+        <translation>Danksagungen</translation>
+    </message>
+    <message>
+        <source>%1 application and UI framework</source>
+        <translation>%1 für Anwendungen und Benutzeroberflächen</translation>
+    </message>
+    <message>
+        <source>%1 multimedia authoring framework</source>
+        <translation>%1 für die Multimediabearbeitung</translation>
+    </message>
+    <message>
+        <source>%1 multimedia format and codec libraries</source>
+        <translation>%1 für Multimediaformate und Codecs</translation>
+    </message>
+    <message>
+        <source>%1 H.264 encoder</source>
+        <translation>%1 als H.264-Encoder</translation>
+    </message>
+    <message>
+        <source>%1 AV1 decoder</source>
+        <translation>%1 als AV1-Decoder</translation>
+    </message>
+    <message>
+        <source>%1 AV1 encoder</source>
+        <translation>%1 als AV1-Encoder</translation>
+    </message>
+    <message>
+        <source>%1 audio codec</source>
+        <translation>%1 als Audiocodec</translation>
+    </message>
+    <message>
+        <source>%1 video plugins</source>
+        <translation>%1 für Videoplugins</translation>
+    </message>
+    <message>
+        <source>%1 audio plugins</source>
+        <translation>%1 für Audioplugins</translation>
+    </message>
+    <message>
+        <source>%1 vector drawing and animation program</source>
+        <translation>%1 für Vektorzeichnungen und Animationen</translation>
     </message>
     <message>
         <location filename="../src/mainwindow.ui" line="14"/>

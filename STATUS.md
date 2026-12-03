@@ -1,3 +1,20 @@
+# Timeline-Performance und Stabilität · Diagnose und Übergabe
+
+Copyright (C) 2026 NanoTank.
+
+Arbeitsstand auf `feature/performance-stability` ab `6db0798c`.
+Stabile offizielle Quelle v26.11.15 ist bereits integriert. Die
+4K-Matrix bis 1.000 Clips zeigt vergleichbare Skalierung auf NanoTank,
+offiziellem Release und geprüftem master. Eine 40-Minuten-Quelle
+wurde pro Codec und Auflösung in Zehnerschritten bis 200 Schnitte
+gemessen. ASan hat beim Undo einer Ripple-Löschung einen Use-after-free
+zwischen MLT-Read-ahead und Property-Änderung nachgewiesen. Die
+Schreibstelle und die Reichweite auf der offiziellen MLT-Runtime
+sind offen. Diagnosewerkzeuge und Übergabebericht liegen lokal im
+Arbeitsbaum. [Messwerte, Lauf-IDs, Repros und offene Aufgaben](PERFORMANCE_STABILITY_REPORT.md).
+
+---
+
 # Exportoberfläche und Vorabprüfung
 
 Copyright (C) 2026 NanoTank.

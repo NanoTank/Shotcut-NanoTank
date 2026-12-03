@@ -660,6 +660,10 @@ int main(int argc, char **argv)
         }
 
 #ifdef NANOTANK_INTEGRATION_SELFTEST
+        if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_DIAGNOSTICS")) {
+            extern void timelineDiagnostics(MainWindow *);
+            timelineDiagnostics(a.mainWindow);
+        }
         if (qEnvironmentVariableIsSet("NANOTANK_INTEGRATION_SELFTEST")) {
             extern void integrationSelfTest(MainWindow *);
             integrationSelfTest(a.mainWindow);

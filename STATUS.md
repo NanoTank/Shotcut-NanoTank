@@ -2,6 +2,17 @@
 
 Copyright (C) 2026 NanoTank.
 
+Das lokale Abnahme-AppImage `out/Shotcut-NanoTank-661e2aae-x86_64.AppImage`
+wurde aus dem sauberen Quellstand `661e2aae` im gepinnten SDK gebaut.
+Die geprüfte SHA-256 lautet
+`36f97ea78c4beb58b2637f314ddd1920d7d998a39c0b56a4a8b73b73197ada26`.
+CTest bestand 11/11 (`0c171a940d35411cbd29f6624a3e683f`).
+Die gezielte LongUiTask- und Spurwechsel-Prüfung bestand auch im
+fertigen Paket (`2b828a9e134a43c5b43ca01162b2aa40`), mit regulärem
+Programmende und maximal 8 ms GUI-Timerlücke beim Worker-Warten.
+Die Prüfsummen der vorhandenen Pakete `a61bb7d7`, `c107ae2c` und
+`d5c76b54` wurden erneut bestätigt.
+
 Lokaler Vergleich der Abnahmepakete `a61bb7d7` und `d5c76b54`.
 Je Paket drei Durchläufe und acht Editierzyklen pro Durchlauf mit
 synthetischem 1080p/H.264-Material bei 50 fps im 25-fps-Projekt,
@@ -27,6 +38,26 @@ Die Baseline-Läufe sind `00dfcd779dcc483ba80748c2becd088d`,
 mit der Integration und einem SDK-Build. Die gemessenen Unterschiede
 beschreiben die Paketläufe. Ein isolierter Effekt einzelner Commits
 und ein belastbarer Gewinn beim Projektöffnen bleiben offen.
+
+Ein zusätzlicher sequenzieller Vergleich ohne parallelen SDK-Build
+oder Integrationsexport verwendete dasselbe Profil und acht
+Editierzyklen je Paket. Lauf-IDs `e1cf8e133e504baf9e08bf03a119aa29`
+für `a61bb7d7` und `e7c6fe00e64145ccbd221727ba38de7c` für
+`661e2aae`.
+
+| Vorgang, Median in ms | `a61bb7d7` | `661e2aae` |
+| --- | ---: | ---: |
+| Split, Commit | 5,95 | 5,72 |
+| Trim, Commit | 1,19 | 1,14 |
+| Undo, Commit | 6,62 | 7,36 |
+| Redo, Commit | 5,56 | 5,92 |
+| Zoom-in, Aufruf | 7,87 | 7,46 |
+| Audioclip verschieben, Commit | 10,94 | 11,62 |
+| Videoclip verschieben, Commit | 10,92 | 11,63 |
+
+Die Differenzen im Zusatzvergleich liegen für alle Editiervorgänge
+unter 1 ms und gehen in beide Richtungen. Der allgemeine
+Latenzgewinn aus der ersten Reihe wurde so nicht bestätigt.
 
 - Der kombinierte Integrationstest am Paket `d5c76b54` bestand
   einschließlich MLT-Export und Frame-/Audio-Prüfungen

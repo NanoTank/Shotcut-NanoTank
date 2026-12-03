@@ -2401,7 +2401,7 @@ bool MainWindow::open(QString url, const Mlt::Properties *properties, bool play,
             showStatusMessage(tr("Opening %1").arg(url));
             QCoreApplication::processEvents();
         }
-        switch (checker.check(url)) {
+        switch (checker.check(url, /*reuseMediaValidation=*/true)) {
         case QXmlStreamReader::NoError:
             if (!isCompatibleWithProcessingMode(checker, url, converted)) {
                 showStatusMessage(tr("Failed to open ").append(url));
@@ -2431,7 +2431,7 @@ bool MainWindow::open(QString url, const Mlt::Properties *properties, bool play,
             return true;
         modified = checkAutoSave(url);
         if (modified) {
-            if (checker.check(url) == QXmlStreamReader::NoError) {
+            if (checker.check(url, /*reuseMediaValidation=*/true) == QXmlStreamReader::NoError) {
                 if (!isCompatibleWithProcessingMode(checker, url, converted))
                     return true;
             } else {

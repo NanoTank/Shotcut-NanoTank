@@ -29,6 +29,7 @@
 #include <QDir>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QTime>
 #include <QUrl>
 
 #include <clocale>
@@ -114,9 +115,11 @@ MltXmlChecker::MltXmlChecker()
     m_unlinkedFilesModel.setColumnCount(ColumnCount);
 }
 
-QXmlStreamReader::Error MltXmlChecker::check(const QString &fileName)
+QXmlStreamReader::Error MltXmlChecker::check(const QString &fileName, bool reuseMediaValidation)
 {
     LOG_DEBUG() << "begin";
+    m_reuseMediaValidation = reuseMediaValidation;
+    m_mediaValidation.clear();
 
     QFile file(fileName);
     m_tempFile.reset(new NamedTemporaryFile(
@@ -150,6 +153,9 @@ QXmlStreamReader::Error MltXmlChecker::check(const QString &fileName)
                             m_shotcutVersion = parts[2].toString();
                         }
                     } else {
+                        // The MLT loader can resolve relative paths against a custom root.
+                        if (a.name() == QStringLiteral("root") && !a.value().isEmpty())
+                            m_reuseMediaValidation = false;
                         m_newXml.writeAttribute(a);
                     }
                 }
@@ -361,6 +367,10 @@ void MltXmlChecker::processProperties()
             if (!p.second.isEmpty())
                 newProperties << MltProperty(p.first, p.second);
         }
+        if (m_reuseMediaValidation && mlt_service == "avformat"
+            && (mlt_class == "producer" || mlt_class == "chain") && !proxyEnabled
+            && !m_resource.isProxy && m_resource.newDetail.isEmpty())
+            reuseAvformatValidation(newProperties);
     }
 
     // Write all of the properties.
@@ -371,6 +381,86 @@ void MltXmlChecker::processProperties()
         m_newXml.writeEndElement();
     }
     m_properties.clear();
+}
+
+void MltXmlChecker::reuseAvformatValidation(QVector<MltProperty> &properties)
+{
+    if (!m_resource.prefix.isEmpty() || !m_resource.suffix.isEmpty()
+        || !m_resource.info.isFile())
+        return;
+
+    int service = -1;
+    bool hasLength = false;
+    bool hasAudioIndex = false;
+    bool hasVideoIndex = false;
+    bool hasRateMetadata = false;
+    bool hasVideoOverride = false;
+    int videoIndex = -1;
+    QString resource;
+    for (int i = 0; i < properties.size(); ++i) {
+        const auto &[name, value] = properties[i];
+        if (name == "mlt_service") {
+            service = i;
+        } else if (name == "resource") {
+            resource = value;
+        } else if (name == "length") {
+            const auto time = QTime::fromString(value, QStringLiteral("HH:mm:ss.zzz"));
+            hasLength = value.toInt() > 0 || (time.isValid() && time.msecsSinceStartOfDay() > 0);
+        } else if (name == "audio_index" || name == "video_index") {
+            bool ok = false;
+            const int index = value.toInt(&ok);
+            (name == "audio_index" ? hasAudioIndex : hasVideoIndex) = ok && index >= -1;
+            if (name == "video_index")
+                videoIndex = index;
+        } else if (name == "meta.media.frame_rate_num" || name == "meta.media.frame_rate_den") {
+            hasRateMetadata = true;
+        } else if (name == "force_fps" || name == "vstream" || name == "vcodec"
+                   || (name == "set.test_image" && value.toInt())) {
+            hasVideoOverride = true;
+        }
+    }
+    if (service < 0 || !hasLength || !hasAudioIndex || !hasVideoIndex || resource.isEmpty()
+        || isNetworkResource(resource))
+        return;
+
+    const auto path = QFileInfo(m_fileInfo.dir(), resource).absoluteFilePath();
+    if (path != m_resource.info.absoluteFilePath())
+        return;
+    const auto known = m_mediaValidation.find(path);
+    if (known == m_mediaValidation.end()) {
+        // Leave the first occurrence and any source referenced only once on
+        // the normal MLT load path.
+        m_mediaValidation.insert(path, MediaValidation{});
+        return;
+    }
+    if (!known->checked) {
+        Mlt::Profile profile(mlt_profile_clone(MLT.profile().get_profile()));
+        Mlt::Producer probe(profile, "avformat", qUtf8Printable(path));
+        known->checked = true;
+        known->seekable = probe.is_valid() && probe.get_int("seekable");
+        if (known->seekable && probe.get_int("video_index") >= 0) {
+            // Ask the same producer for the frame setup that MLT needs when
+            // loading a chain whose native rate was not saved.
+            const QScopedPointer<Mlt::Frame> frame(probe.get_frame());
+            if (frame && frame->is_valid()) {
+                known->videoIndex = probe.get_int("video_index");
+                known->fpsNumerator = probe.get_int("meta.media.frame_rate_num");
+                known->fpsDenominator = probe.get_int("meta.media.frame_rate_den");
+            }
+        }
+    }
+    if (known->seekable) {
+        // Keep each cut's own duration, stream indices, links and filters. Only
+        // defer repeated validation of an already checked local media source.
+        properties[service].second = QStringLiteral("avformat-novalidate");
+        m_isUpdated = true;
+        if (mlt_class == "chain" && !hasRateMetadata && !hasVideoOverride && videoIndex >= 0
+            && videoIndex == known->videoIndex && known->fpsNumerator > 0
+            && known->fpsDenominator > 0) {
+            properties.append({"meta.media.frame_rate_num", QString::number(known->fpsNumerator)});
+            properties.append({"meta.media.frame_rate_den", QString::number(known->fpsDenominator)});
+        }
+    }
 }
 
 void MltXmlChecker::checkInAndOutPoints()

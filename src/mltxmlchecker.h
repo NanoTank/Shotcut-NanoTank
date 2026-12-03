@@ -19,6 +19,7 @@
 #define MLTXMLCHECKER_H
 
 #include <QFileInfo>
+#include <QHash>
 #include <QPair>
 #include <QStandardItemModel>
 #include <QString>
@@ -38,7 +39,7 @@ public:
     enum { MissingColumn = 0, ReplacementColumn, ColumnCount };
 
     MltXmlChecker();
-    QXmlStreamReader::Error check(const QString &fileName);
+    QXmlStreamReader::Error check(const QString &fileName, bool reuseMediaValidation = false);
     QString errorString() const;
     bool needsGPU() const { return m_needsGPU; }
     bool needsCPU() const { return m_needsCPU; }
@@ -74,6 +75,7 @@ private:
     void replaceMovitServices(QString &mlt_service, QVector<MltProperty> &properties);
     void checkForProxy(const QString &mlt_service, QVector<MltProperty> &properties);
     bool checkMltVersion();
+    void reuseAvformatValidation(QVector<MltProperty> &properties);
 
     QXmlStreamReader m_xml;
     QXmlStreamWriter m_newXml;
@@ -119,6 +121,16 @@ private:
     QString m_shotcutVersion;
     QString m_processingMode;
     bool m_isTractorTransition;
+    struct MediaValidation
+    {
+        bool checked = false;
+        bool seekable = false;
+        int videoIndex = -1;
+        int fpsNumerator = 0;
+        int fpsDenominator = 0;
+    };
+    bool m_reuseMediaValidation = false;
+    QHash<QString, MediaValidation> m_mediaValidation;
 };
 
 #endif // MLTXMLCHECKER_H

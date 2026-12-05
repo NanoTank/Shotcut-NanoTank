@@ -1,4 +1,4 @@
-# Gepinnter MLT-timeremap-Präzisionspatch
+# Gepinnte MLT-Patches
 
 Copyright (C) 2026 NanoTank.
 
@@ -11,6 +11,11 @@ Kein Epsilon, keine Änderung an Speedwerten oder RIFE-Bildern.
 Details, verworfene Kandidaten und konkrete Prüfnachweise:
 [RIFE Qualitätsphase2](../docs/RIFE-QUALITY-PHASE-2.md).
 
+`qtext-render-thread.patch` gilt für denselben Quellcommit. Der Rich-Text-Filter
+speichert Textlayouts in einem begrenzten Cache je Renderthread. So bleibt kein
+Layout mit threadgebundenen FreeType-Schriften in den MLT-Filtereigenschaften
+zurück, wenn Shotcut den Wiedergabethread neu startet.
+
 ## Bauweg
 
 Der normale `extensions/build/appimage.sh`-Bauweg benutzt den in
@@ -19,13 +24,14 @@ führt `sdk-build.sh` als Projektbenutzer `mlt_overlay.py` aus:
 
 1. Archivchecksumme aus dem Lockfile prüfen; in einen eigenen versionierten
    Buildcache entpacken. Gemeinsame `.local-sdk`-Quellen nie patchen.
-2. Patch ohne Fuzz anwenden. Core-Modul im Release-Modus bauen, andere optionale
-   Module deaktiviert. Nur für timeremap Fast-Math/Reassoziation deaktivieren.
+2. Beide Patches ohne Fuzz anwenden. Core- und Qt-6-Modul im Release-Modus bauen.
+   Die exportierten MLT-Qt-Dienste mit dem gepinnten Paket abgleichen.
+   Nur für timeremap Fast-Math/Reassoziation deaktivieren.
 3. Ergebnis mit Quellcommit, SDK-Image, Patch-/Rezept-/Modulhash und Compiler
    protokollieren. Fehlgeschlagene/invollständige Builds behalten, nicht blind löschen.
-4. Gepatchtes `libmltcore.so` im eigenen Union-Repository und lokalen
-   Installationsbaum verwenden; offizielles Framework und andere Laufzeitmodule
-   unverändert. Paketbau verlangt gültigen Nachweis und übernimmt ihn ins Manifest.
+4. Gepatchtes `libmltcore.so` und `libmltqt6.so` im eigenen Union-Repository
+   und lokalen Installationsbaum verwenden. Der Paketbau verifiziert beide
+   Modul-Prüfsummen und übernimmt sie ins Manifest.
 
 Die Quelle enthält irrationale Easing-Auswertungen als doubles; vollständige
 rationale Kurvenarithmetik wäre deshalb kein kleiner Ersatz. Kahan plus
@@ -44,6 +50,7 @@ python3 extensions/tests/mlt_rounding_candidate.py --overlay <Overlaypfad>
 python3 extensions/tests/mlt_overlay_regression.py --overlay <Overlaypfad>
 python3 extensions/tests/rife_quality_regression.py --mlt-overlay <Overlaypfad> --compare-baseline
 python3 extensions/tests/mlt_package_regression.py --image <neue-lokale-AppImage>
+python3 extensions/tests/qtext_thread_restart.py --appdir <entpacktes-AppImage>
 ```
 
 Ohne `--overlay` kann der erste Test ein privates Kandidatenobjekt per LD_PRELOAD
@@ -59,5 +66,5 @@ Ein späterer MLT-Wechsel benötigt erneute Regression; ein Patch, der noch
 anwendbar ist, ist dadurch nicht automatisch qualifiziert.
 
 Der Ansatz eignet sich für Upstream-Review. Bis zur geeigneten Übernahme bleibt
-ein lokaler Core-Modulpatch erforderlich; kein eigener kompletter MLT-Frameworkfork.
+ein lokaler Modul-Overlay erforderlich.
 Es wurde kein Upstream-PR eröffnet und keine Upstream-Unterstützungszusage behauptet.

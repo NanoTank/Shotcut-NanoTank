@@ -11,22 +11,21 @@ p.add_argument('--mlt-overlay',type=Path)
 args=p.parse_args()
 build = args.build.resolve()
 lib = Path(subprocess.check_output(['pkg-config','--variable=libdir','mlt-framework-7'],text=True).strip())
-overlay_core=None
+overlay={}
 if args.mlt_overlay:
-    from mlt_overlay import verified
+    from mlt_overlay import MODULE_HASHES, verified
     verified(args.mlt_overlay)
-    overlay_core=(args.mlt_overlay/'libmltcore.so').resolve()
+    overlay={name:(args.mlt_overlay/name).resolve() for name in MODULE_HASHES}
 repo = build/'extensions/repository'
 repo.mkdir(parents=True,exist_ok=True)
 module = build/'extensions/libmltnanotank.so'
 for source in list((lib/'mlt-7').glob('*.so'))+[module]:
     if source.name=='libmltnanotank.so' and source!=module: continue
-    if source.name=='libmltcore.so' and overlay_core:
-        source=overlay_core
+    source=overlay.get(source.name, source)
     target = repo/source.name
     if target.is_symlink() and target.resolve()==source.resolve():continue
     if target.exists() or target.is_symlink():
-        if overlay_core and source==overlay_core and target.is_symlink() and target.resolve()==(lib/'mlt-7/libmltcore.so').resolve():
+        if source.name in overlay and target.is_symlink() and target.resolve()==(lib/'mlt-7'/source.name).resolve():
             target.unlink()
         else:
             raise RuntimeError(f'Unexpected file: {target}')

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
-"""Build a versioned core-module overlay from verified inputs in the pinned SDK.
+"""Build versioned MLT modules from verified inputs in the pinned SDK.
 
 The shared portable runtime and extracted reference sources are never modified.
-Only libmltcore.so is overlaid; the MLT framework ABI remains the official one.
+The MLT framework ABI remains the official one.
 """
 import argparse
 import hashlib
@@ -19,6 +19,8 @@ from appimage_inputs import asset_path
 
 ROOT = Path(__file__).resolve().parents[2]
 PATCH = ROOT/'extensions/mlt-patches/timeremap-frame-precision.patch'
+QTEXT_PATCH = ROOT/'extensions/mlt-patches/qtext-render-thread.patch'
+MODULE_HASHES = {'libmltcore.so': 'module_sha256', 'libmltqt6.so': 'qt_module_sha256'}
 
 
 def sha(path):
@@ -30,6 +32,7 @@ def inputs():
     return dict(mlt_commit=lock['mlt_commit'], sdk_image=lock['sdk_image'],
                 recipe_sha256=sha(Path(__file__)),
                 patch_sha256=sha(PATCH),
+                qtext_patch_sha256=sha(QTEXT_PATCH),
                 archive_sha256=next(a['sha256'] for a in lock['assets'] if a['file']=='mlt.tar.gz'))
 
 
@@ -38,13 +41,19 @@ def default_directory():
     return ROOT/'build/mlt-timeremap'/key
 
 
-def verified(directory):
-    directory = Path(directory)
-    manifest = json.loads((directory/'mlt-overlay.json').read_text())
-    if manifest['inputs'] != inputs() or sha(directory/'libmltcore.so') != manifest['module_sha256']:
+def check_manifest(manifest, directory):
+    if manifest['inputs'] != inputs() or any(
+        sha(directory / name) != manifest.get(key) for name, key in MODULE_HASHES.items()
+    ):
         raise RuntimeError('MLT overlay inputs or module hash mismatch; rebuild in a fresh directory')
     if manifest['long_double_mantissa'] < 64:
         raise RuntimeError('MLT overlay requires at least 64 long-double mantissa bits')
+
+
+def verified(directory):
+    directory = Path(directory)
+    manifest = json.loads((directory/'mlt-overlay.json').read_text())
+    check_manifest(manifest, directory)
     return manifest
 
 
@@ -53,20 +62,26 @@ def install_overlay(directory, destination):
     destination = Path(destination).resolve()
     if not destination.is_relative_to(ROOT/'build'):
         raise RuntimeError('MLT overlay installation is restricted to project build outputs')
-    target = destination/'lib/mlt-7/libmltcore.so'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_symlink():
-        target.unlink()
-    shutil.copyfile(Path(directory)/'libmltcore.so', target)
+    modules = destination/'lib/mlt-7'
+    modules.mkdir(parents=True, exist_ok=True)
+    for name in MODULE_HASHES:
+        target = modules / name
+        if target.is_symlink():
+            target.unlink()
+        shutil.copyfile(Path(directory) / name, target)
     (destination/'nanotank-mlt.json').write_text(json.dumps(manifest, indent=2)+'\n')
 
 
 def verified_install(destination):
     destination = Path(destination)
     manifest = json.loads((destination/'nanotank-mlt.json').read_text())
-    if manifest['inputs'] != inputs() or manifest['module_sha256'] != sha(destination/'lib/mlt-7/libmltcore.so'):
-        raise RuntimeError('Installed MLT module does not match the current precision patch')
+    check_manifest(manifest, destination/'lib/mlt-7')
     return manifest
+
+
+def qt_services(module):
+    symbols = subprocess.check_output(['nm', '-D', '--defined-only', str(module)], text=True)
+    return {name for line in symbols.splitlines() if (name := line.split()[-1]).endswith('_init')}
 
 
 def build(directory):
@@ -99,21 +114,30 @@ def build(directory):
         def run(command):
             subprocess.run(command, check=True, stdout=log, stderr=log)
         run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str(PATCH), '-d', str(source)])
+        run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str(QTEXT_PATCH), '-d', str(source)])
         options = ['-D'+name+'=OFF' for name in re.findall(r'^option\((MOD_[A-Z0-9]+)',
                                                           (source/'CMakeLists.txt').read_text(), re.M)]
         run(['cmake', '-S', str(source), '-B', str(directory/'cmake'), '-G', 'Ninja',
              '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_SKIP_RPATH=ON',
-             '-DCLANG_FORMAT=OFF', '-DBUILD_TESTING=OFF', '-DBUILD_TESTS_WITH_QT6=OFF', *options])
-        run(['cmake', '--build', str(directory/'cmake'), '--target', 'mltcore', '--parallel', '6'])
-    modules = list((directory/'cmake').rglob('libmltcore.so'))
-    if len(modules) != 1:
-        raise RuntimeError('Expected exactly one built MLT core module')
-    shutil.copyfile(modules[0], directory/'libmltcore.so')
-    manifest = dict(inputs=wanted, module_sha256=sha(directory/'libmltcore.so'),
+             '-DCLANG_FORMAT=OFF', '-DBUILD_TESTING=OFF', '-DBUILD_TESTS_WITH_QT6=OFF',
+             *options, '-DMOD_QT6=ON',
+             f'-DCMAKE_PREFIX_PATH={qt.parents[1]}'])
+        run(['cmake', '--build', str(directory/'cmake'), '--target', 'mltcore', 'mltqt6',
+             '--parallel', os.environ.get('SHOTCUT_JOBS', '6')])
+    for name in MODULE_HASHES:
+        modules = list((directory/'cmake').rglob(name))
+        if len(modules) != 1:
+            raise RuntimeError(f'Expected exactly one built {name}')
+        shutil.copyfile(modules[0], directory / name)
+    bundled_qt = ROOT/'.local-sdk/runtime/Shotcut.app/lib/mlt-7/libmltqt6.so'
+    if qt_services(directory/'libmltqt6.so') != qt_services(bundled_qt):
+        raise RuntimeError('Built MLT Qt services differ from the pinned runtime')
+    manifest = dict(inputs=wanted,
+                    **{key: sha(directory / name) for name, key in MODULE_HASHES.items()},
                     long_double_mantissa=bits,
                     compiler=subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],
                     floating_point='Release; timeremap only: -fno-fast-math -ffp-contract=off',
-                    scope='Linux x86_64 core module; official framework unchanged')
+                    scope='Linux x86_64 core and Qt modules; official framework unchanged')
     (directory/'mlt-overlay.json').write_text(json.dumps(manifest, indent=2)+'\n')
     verified(directory)
 

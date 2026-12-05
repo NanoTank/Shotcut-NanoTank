@@ -148,6 +148,16 @@ def markdown(report):
                                                                     attempt.get("audit_signals",[]))) + ".",""]
         if attempt.get("next_rationale"):
             lines += [f"Next derivation `{attempt['next_rationale']}`.",""]
+    if search["content_gate"]:
+        approved=set(q["interpolation_slots"])
+        lines += ["## Content gate for all projected slots","",
+                  "| Frame | PTS in seconds | Content | Reason | Native plan |",
+                  "| ---: | ---: | --- | --- | --- |"]
+        for event in search["content_gate"]:
+            action="approved" if event["index"] in approved else "keep"
+            lines.append(f"| {event['index']} | {event['pts']} | {event['status']} | "
+                         f"{event['reason']} | {action} |")
+        lines.append("")
     return "\n".join(lines)+"\n"
 
 

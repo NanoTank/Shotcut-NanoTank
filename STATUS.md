@@ -1,3 +1,25 @@
+# Adaptive Frame Repair · Phase 3
+
+Copyright (C) 2026 NanoTank.
+
+Eigenständiger Nur-Lese-Analysator mit getrennter Ableitung, Zwischenprüfung
+und versiegeltem Schlussaudit. Die Phase-2-Baseline
+`4cccf4605b90c64133ffe20983fff214df1568f6` bleibt erhalten. Der
+Hypothesenpfad erkennt ganzzahlige, gebrochene, motivbasierte und PTS-basierte
+Kadenzen und kann lokale Phase oder Periode verfeinern. Der native Plan
+verlangt eine individuelle Bildbestätigung pro freigegebenem Slot.
+
+56 Kodierungen im Vergleich. Phase-2-Gesamtdiagnosen bleiben erhalten.
+18 bestätigte Modelle, 1.502 geprüfte Freigaben, keine falschen
+Freigaben und keine Aufträge über annotierte Szenengrenzen. Der
+strengere Plan bewahrt unregelmäßige oder unklare Fälle unverändert.
+Der Analysemodus ist für die Abnahme an realen Clips bereit.
+Der gepushte Renderer-Zwischenstand `59a18746` bleibt zurückgestellt.
+
+[Vergleich, Hypothesen-Ledger und CLI-Bedienung](extensions/docs/ADAPTIVE-CADENCE-PHASE-3.md)
+
+---
+
 # Adaptive Frame Cadence · Phase 2
 
 Copyright (C) 2026 NanoTank.

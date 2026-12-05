@@ -48,7 +48,7 @@ def process(items,windows,nominal,max_refinements=3):
     history,ledger = [],{}
     if not initial:
         return dict(termination="no_initial_hypothesis",attempts=history,ledger=ledger,
-                    accepted=None,confirmed_positions=[],max_refinements=max_refinements)
+                    accepted=None,confirmed_positions=[],content_gate=[],max_refinements=max_refinements)
     current = initial[0]
     seen = set()
     accepted = None
@@ -108,7 +108,13 @@ def process(items,windows,nominal,max_refinements=3):
         current=candidate
 
     projected = accepted.predictions(items) if accepted else frozenset()
-    confirmed = sorted(i for i in projected if items[i].verdict()[0]==CONFIRMED)
+    checked=[]
+    for i in sorted(projected):
+        status,reason=items[i].verdict()
+        event=dict(index=i,pts=str(items[i].pts),status=status,reason=reason)
+        checked.append(event)
+        ledger.setdefault(i,[]).append(dict(attempt=history[-1]["number"],role="content_gate",**event))
+    confirmed=[e["index"] for e in checked if e["status"]==CONFIRMED]
     return dict(termination=termination,attempts=history,ledger=ledger,
                 accepted=accepted.record() if accepted else None,
-                confirmed_positions=confirmed,max_refinements=max_refinements)
+                confirmed_positions=confirmed,content_gate=checked,max_refinements=max_refinements)

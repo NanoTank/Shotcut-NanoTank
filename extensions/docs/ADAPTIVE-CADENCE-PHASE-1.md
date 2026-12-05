@@ -2,6 +2,11 @@
 
 Copyright (C) 2026 NanoTank.
 
+Der verbindliche Git-Snapshot für Vergleichs- und Regressionstests ist
+`992d2a2b798688f35c28d333b61cf5fc65528610` auf
+`origin/feature/adaptive-cadence-phase1`. Der Snapshot umfasst diesen
+Prüfstand, seine Messergebnisse und die Git-Strategie des Projekts.
+
 ## Lokale Reproduktion
 
 Der Referenzgenerator benötigt Linux, FFmpeg/ffprobe mit FFV1, libx264 und

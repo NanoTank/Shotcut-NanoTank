@@ -1,3 +1,25 @@
+# Stabilisierte Baseline für SpeedZoom und Blende über Farbe
+
+Copyright (C) 2026 NanoTank.
+
+`main` enthält den manuell abgenommenen Bugfix seit
+`4f689a34e5ec46c0ad89313090cddf2ecb521e4c`. Der Merge wurde auf
+`origin/main` verifiziert. Dieser Commit ist die Code-Baseline für
+Regressionstests. Der Abnahmebericht wurde auf dem Bugfix-Branch mit
+`8197ce2881cec692cf66fa0da18c11ed30cdcb50` committet und gepusht.
+
+Das abgenommene AppImage gehört zum Quellcommit
+`f5487205e22d7c528d65ff8a75fc1668513435ce`. Seine SHA-256-Prüfsumme ist
+`501f0116efcf20064c0722f22daebb46afa6ac120bca420a38f1a403564be4e1`.
+Bei der manuellen Abnahme traten beide gemeldeten Abstürze in den geprüften
+Abläufen nicht mehr auf. Der Rich-Text-Lebensdauertest bestand erneut nach
+dem Merge. Der Anwendungscode des Merge-Commits stimmt mit dem abgenommenen
+Paketstand überein. [Abschlussbericht](extensions/docs/SPEEDZOOM-CRASH.md)
+
+Adaptive Frame Repair bleibt zurückgestellt.
+
+---
+
 # Performance und Stabilität · Freigabe zur Übernahme nach main
 
 Copyright (C) 2026 NanoTank.

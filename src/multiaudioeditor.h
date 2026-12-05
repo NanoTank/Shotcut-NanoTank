@@ -1,25 +1,38 @@
 /* Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
-#include <QGroupBox>
+#include <QHash>
+#include <QPointer>
+#include <QWidget>
 #include "multiaudio.h"
 
+class QDialog;
 class QLabel;
 class QPushButton;
-class QListWidget;
-class QScrollArea;
+class QVBoxLayout;
 class MultitrackModel;
 
 namespace MultiAudio {
-class Editor : public QGroupBox
+struct EncodingDefaults
+{
+    QString codec;
+    QString formatCodec;
+    QString bitrate;
+    QString quality;
+    QString compression;
+    QString layout;
+    int channels = 0;
+    int sampleRate = 0;
+};
+
+class Editor : public QWidget
 {
 public:
     explicit Editor(MultitrackModel &model, QWidget *parent);
     void updateTracks();
     void setEncoders(const QStringList &names);
-    void setDefaults(const QString &codec, const QString &bitrate, int channels);
-    QString summary(const Output &output, bool copy, const QString &codec = {},
-                    const QString &bitrate = {}, int channels = 0) const;
+    void setDefaults(const EncodingDefaults &defaults, bool originalMetadata);
+    QString summary(const Output &output, bool copy) const;
     void setIssue(const QString &id, const QString &message, bool warning = false);
     void selectOutput(const QString &id);
     void setExportMode(bool copy, bool separate)
@@ -30,26 +43,29 @@ public:
 
 private:
     class Row;
+    void selectRow(int index, bool scroll = false);
+    void editOutput(int index);
+    void enableOutput(int index, bool enabled);
+    QString codecLabel(const QString &codec) const;
     MultitrackModel &m_model;
-    void showSelected();
-    QListWidget *m_list;
-    QScrollArea *m_detail;
+    QVBoxLayout *m_list;
     QLabel *m_count;
     QPushButton *m_remove;
-    QString m_issueId;
-    QString m_issue;
-    bool m_warning = false;
-    QString m_selectedId;
     QLabel *m_unassigned;
     QLabel *m_empty;
     QPushButton *m_add;
     QList<Row *> m_rows;
+    QList<Track> m_sources;
+    QPointer<QDialog> m_dialog;
+    QString m_issueId;
+    QString m_issue;
+    bool m_warning = false;
+    int m_selected = -1;
+    QString m_selectedId;
     QStringList m_encoders;
-    QStringList m_labels;
-    QStringList m_aliases;
-    QString m_defaultCodec;
-    QString m_defaultBitrate;
-    int m_defaultChannels = 0;
+    QHash<QString, QString> m_codecLabels;
+    EncodingDefaults m_defaults;
+    bool m_originalMetadata = true;
     bool m_copy = false;
     bool m_separate = false;
 };

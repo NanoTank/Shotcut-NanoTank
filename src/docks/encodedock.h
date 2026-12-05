@@ -54,7 +54,6 @@ protected:
 class QCheckBox;
 class QComboBox;
 class QLabel;
-class QListWidget;
 class QTimer;
 class QFileSystemWatcher;
 
@@ -211,7 +210,8 @@ private:
     QLabel *m_summaryVideo = nullptr;
     QLabel *m_summaryAudio = nullptr;
     QLabel *m_summaryChapters = nullptr;
-    QListWidget *m_summary = nullptr;
+    QLabel *m_summaryCaption = nullptr;
+    QLabel *m_summary = nullptr;
     QLabel *m_validationStatus = nullptr;
     QLabel *m_validationIcon = nullptr;
     QLabel *m_validationDetail = nullptr;

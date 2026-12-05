@@ -2188,6 +2188,18 @@ oder lassen Sie ihn leer, um die Zwischenablage zu verwenden:</translation>
 <context>
     <name>EncodeDock</name>
     <message>
+        <source>Audio Output Tracks</source>
+        <translation>Audio-Ausgabespuren</translation>
+    </message>
+    <message>
+        <source>1 audio output track</source>
+        <translation>1 Audio-Ausgabespur</translation>
+    </message>
+    <message>
+        <source>%1 audio output tracks</source>
+        <translation>%1 Audio-Ausgabespuren</translation>
+    </message>
+    <message>
         <source>Select at least one timeline track for %1.</source>
         <translation>Wählen Sie mindestens eine Timeline-Spur für %1 aus.</translation>
     </message>
@@ -25172,6 +25184,86 @@ Click to select, drag to change position</source>
     <message>
         <source>Warning: %1</source>
         <translation>Warnung: %1</translation>
+    </message>
+    <message>
+        <source>Global (%1)</source>
+        <translation>Global (%1)</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <source>Channels unknown</source>
+        <translation>Kanalanzahl unbekannt</translation>
+    </message>
+    <message>
+        <source>%1 kbit/s</source>
+        <translation>%1 kbit/s</translation>
+    </message>
+    <message>
+        <source>Bitrate unknown</source>
+        <translation>Bitrate unbekannt</translation>
+    </message>
+    <message>
+        <source>Lossless</source>
+        <translation>Verlustfrei</translation>
+    </message>
+    <message>
+        <source>Variable (quality %1)</source>
+        <translation>Variabel (Qualität %1)</translation>
+    </message>
+    <message>
+        <source>Variable (compression %1)</source>
+        <translation>Variabel (Kompression %1)</translation>
+    </message>
+    <message>
+        <source>Encoder default bitrate</source>
+        <translation>Standardbitrate des Encoders</translation>
+    </message>
+    <message>
+        <source>Edit audio output — %1</source>
+        <translation>Audio-Ausgabespur bearbeiten – %1</translation>
+    </message>
+    <message>
+        <source>Override</source>
+        <translation>Überschreiben</translation>
+    </message>
+    <message>
+        <source>Override global bitrate</source>
+        <translation>Globale Bitrate überschreiben</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Übernehmen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Copy uses the source audio settings.</source>
+        <translation>Beim Kopieren gelten die Audioeinstellungen der Quelle.</translation>
+    </message>
+    <message>
+        <source>Automatic for channel count</source>
+        <translation>Automatisch passend zur Kanalanzahl</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Bearbeiten</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>%1 bearbeiten</translation>
+    </message>
+    <message>
+        <source>Export %1</source>
+        <translation>%1 exportieren</translation>
+    </message>
+    <message>
+        <source>Language unspecified</source>
+        <translation>Sprache nicht angegeben</translation>
     </message>
 </context>
 <context>

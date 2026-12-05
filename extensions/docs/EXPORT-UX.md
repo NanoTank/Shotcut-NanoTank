@@ -28,20 +28,21 @@ Copyright (C) 2026 NanoTank.
 
 ## Bedienung
 
-Der Reiter **Audio-Ausgabespuren** zeigt die Liste und genau einen
-Detailbereich. Die Auswahl wechselt den sichtbaren Editor. Hinzufügen wählt
-den neuen Eintrag aus. Entfernen liegt unter der Liste. Der Modus **Nicht
-exportieren** lässt die Spur und ihre Einstellungen bestehen. Beim Wechsel
-von **Neu encodieren** zu **Unverändert übernehmen** bleibt der Encoder in
-der bestehenden Projektkonfiguration als optionaler Wert gespeichert.
-Keine Migration vorhandener Projekte ist erforderlich.
+Der Reiter **Audio-Ausgabespuren** zeigt eine kompakte Spurliste mit den
+wirksamen Einstellungen. Ein Klick auf eine Zeile wählt die Spur zum
+Entfernen aus. Ein Doppelklick oder **Bearbeiten** öffnet die zugehörigen
+Einstellungen in einem modalen Fenster. Die Checkbox der Spur steuert
+ihre Ausgabe und erhält ihre Einstellungen. **Übernehmen** speichert
+den Entwurf in einem Undo-Schritt. **Abbrechen** verwirft ihn.
 
 Die globale Stream-Copy-Einstellung wirkt weiterhin auf alle aktiven
 Audio-Ausgaben. Für eine Mischung aus Kopieren und Encodieren deaktiviert
 man diese Einstellung und wählt den Modus pro Spur. Die automatische
 Ausgabeordnung folgt weiterhin der Timeline. Manuelle Ausgabezuordnung,
 Standardspur, Sprache, Dispositionen, Kanalbelegung und Shutter bleiben
-erreichbar. Die Trennlinie zwischen Liste und Details ist verstellbar.
+erreichbar. Beim Wechsel in den Copy-Modus bleibt der individuelle Encoder
+gespeichert. Die Ausgabeübersicht lässt sich im Exportdock aufklappen.
+Die Warnungen der Vorabprüfung und die Exportaktion bleiben am Dockrand.
 Das Export-Dock lässt sich abdocken und maximieren. Die Größe des
 freischwebenden Docks bleibt in den Shotcut-Einstellungen gespeichert.
 

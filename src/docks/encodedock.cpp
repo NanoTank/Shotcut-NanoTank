@@ -72,6 +72,29 @@ static const QString kNullTarget = "/dev/null";
 
 static double getBufferSize(Mlt::Properties &preset, const char *property);
 
+static QString defaultAudioCodec(const QString &format)
+{
+    const auto ffmpeg = StreamCopy::executable("ffmpeg");
+    if (format.isEmpty() || ffmpeg.isEmpty())
+        return {};
+    static QHash<QStringList, QString> codecs;
+    const QStringList key{ffmpeg, format};
+    if (!codecs.contains(key)) {
+        QProcess process;
+        process.start(ffmpeg, {"-hide_banner", "-h", "muxer=" + format});
+        if (!process.waitForFinished(250)) {
+            if (process.state() != QProcess::NotRunning) {
+                process.kill();
+                process.waitForFinished();
+            }
+            return {};
+        }
+        static const QRegularExpression codec(R"(Default audio codec: ([\w-]+)\.)");
+        codecs.insert(key, codec.match(QString::fromUtf8(process.readAllStandardOutput())).captured(1));
+    }
+    return codecs.value(key);
+}
+
 static Mlt::Filter getReframeFilter(Mlt::Service *service)
 {
     if (service && service->is_valid())
@@ -125,19 +148,39 @@ EncodeDock::EncodeDock(QWidget *parent)
     ui->gridLayout_10->addWidget(m_originalMetadata, ui->gridLayout_10->rowCount(), 0, 1, 2);
     auto model = static_cast<MainWindow *>(parent)->timelineDock()->model();
     m_audioOutputs = new MultiAudio::Editor(*model, ui->tabWidget);
-    m_audioOutputs->setMinimumHeight(260);
     ui->tabWidget->insertTab(ui->tabWidget->indexOf(ui->audioTab) + 1, m_audioOutputs,
-                             tr("Audio Tracks"));
+                             tr("Audio Output Tracks"));
     ui->tabWidget->setUsesScrollButtons(true);
-    auto summaryPanel = new QWidget(this);
+    const auto tabSizePolicy = ui->tabWidget->sizePolicy();
+    connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this, tabSizePolicy] {
+        auto policy = tabSizePolicy;
+        if (ui->tabWidget->currentWidget() == m_audioOutputs)
+            policy.setHorizontalPolicy(QSizePolicy::Ignored);
+        ui->tabWidget->setSizePolicy(policy);
+    });
+    auto summaryHeader = new QWidget(this);
+    auto headerLayout = new QHBoxLayout(summaryHeader);
+    headerLayout->setContentsMargins(2, 0, 4, 0);
+    auto expandSummary = new QToolButton(summaryHeader);
+    expandSummary->setObjectName("expandExportSummary");
+    expandSummary->setText(tr("Output summary"));
+    expandSummary->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    expandSummary->setArrowType(Qt::RightArrow);
+    expandSummary->setCheckable(true);
+    headerLayout->addWidget(expandSummary);
+    m_summaryCaption = new QLabel(summaryHeader);
+    m_summaryCaption->setObjectName("exportSummaryCaption");
+    m_summaryCaption->setTextFormat(Qt::PlainText);
+    m_summaryCaption->setWordWrap(true);
+    m_summaryCaption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    headerLayout->addWidget(m_summaryCaption, 1);
+    ui->verticalLayout->insertWidget(0, summaryHeader);
+
+    auto summaryPanel = new QWidget(ui->scrollAreaWidgetContents);
+    summaryPanel->setObjectName("exportSummaryDetails");
     auto summaryLayout = new QVBoxLayout(summaryPanel);
     summaryLayout->setContentsMargins(6, 2, 6, 0);
     summaryLayout->setSpacing(3);
-    auto title = new QLabel(tr("Output summary"), summaryPanel);
-    auto titleFont = title->font();
-    titleFont.setBold(true);
-    title->setFont(titleFont);
-    summaryLayout->addWidget(title);
     auto facts = new QGridLayout;
     facts->setHorizontalSpacing(12);
     facts->setVerticalSpacing(2);
@@ -158,15 +201,24 @@ EncodeDock::EncodeDock(QWidget *parent)
     m_summaryVideo = addFact(1, tr("Video"), "exportSummaryVideo");
     m_summaryAudio = addFact(2, tr("Audio output tracks"), "exportSummaryAudio");
     m_summaryChapters = addFact(3, tr("Chapter markers"), "exportSummaryChapters");
-    m_summary = new QListWidget(summaryPanel);
+    m_summary = new QLabel(summaryPanel);
     m_summary->setObjectName("exportSummary");
     m_summary->setAccessibleName(tr("Audio output tracks"));
     m_summary->setWordWrap(true);
-    m_summary->setFrameShape(QFrame::NoFrame);
-    m_summary->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_summary->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_summary->setTextFormat(Qt::RichText);
+    m_summary->setTextInteractionFlags(Qt::LinksAccessibleByKeyboard | Qt::LinksAccessibleByMouse);
+    m_summary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     summaryLayout->addWidget(m_summary);
-    ui->verticalLayout->insertWidget(1, summaryPanel);
+    ui->verticalLayout_3->insertWidget(0, summaryPanel);
+    summaryPanel->hide();
+    connect(expandSummary, &QToolButton::toggled, summaryPanel,
+            [this, expandSummary, summaryPanel](bool open) {
+        expandSummary->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+        m_summaryCaption->setVisible(!open);
+        summaryPanel->setVisible(open);
+        if (open)
+            ui->scrollArea->ensureWidgetVisible(summaryPanel);
+    });
 
     auto statusPanel = new QWidget(this);
     auto statusLayout = new QGridLayout(statusPanel);
@@ -221,13 +273,9 @@ EncodeDock::EncodeDock(QWidget *parent)
             ui->formatCombo->setFocus();
         }
     });
-    const auto openSummaryTrack = [showTracks](QListWidgetItem *item) {
-        const auto id = item->data(Qt::UserRole);
-        if (id.isValid())
-            showTracks(id.toString());
-    };
-    connect(m_summary, &QListWidget::itemClicked, this, openSummaryTrack);
-    connect(m_summary, &QListWidget::itemActivated, this, openSummaryTrack);
+    connect(m_summary, &QLabel::linkActivated, this, [showTracks](const QString &link) {
+        showTracks(link.mid(6));
+    });
     auto maximize = new QToolButton(this);
     maximize->setObjectName("maximizeExportDock");
     maximize->setIcon(QIcon::fromTheme("view-fullscreen",
@@ -3282,19 +3330,13 @@ void EncodeDock::updateExportSummary()
                        && value("vcodec") != "none";
     const bool audio = !properties->get_int("an") && !properties->get_int("audio_off")
                        && value("acodec") != "none";
-    const auto bitrate = value("ab");
-    const auto quality = value("aq");
-    const auto compression = value("compression_level");
-    const auto audioRate = !bitrate.isEmpty() ? bitrate
-                         : !quality.isEmpty() ? tr("Quality %1").arg(quality)
-                         : !compression.isEmpty() ? tr("Compression level %1").arg(compression)
-                         : QString();
     const auto acodec = value("acodec");
-    const auto channels = properties->get_int("channels");
-    m_audioOutputs->setDefaults(acodec, audioRate, channels);
+    m_audioOutputs->setDefaults({acodec, acodec.isEmpty() ? defaultAudioCodec(format) : QString(),
+                                 value("ab"), value("aq"), value("compression_level"),
+                                 value("channel_layout"), properties->get_int("channels"),
+                                 properties->get_int("ar")},
+                                m_originalMetadata->isChecked());
     updateAudioOutputs();
-    const auto scroll = m_summary->verticalScrollBar()->value();
-    m_summary->clear();
     const auto description = format.isEmpty()
                                  ? (m_extension.isEmpty() ? ui->formatCombo->itemText(0)
                                                          : tr("Automatic (%1)").arg(m_extension))
@@ -3314,10 +3356,14 @@ void EncodeDock::updateExportSummary()
     const auto active = audio ? enabledMuxOutputs(outputs, mode) : MultiAudio::Outputs{};
     const bool mix = !mode && (!timeline || MultiAudio::isStandard(outputs));
     m_summaryAudio->setText(QString::number(active.size()));
+    const auto audioCount = active.size() == 1 ? tr("1 audio output track")
+                                               : tr("%1 audio output tracks").arg(active.size());
+    m_summaryCaption->setText(QStringLiteral("%1 · %2").arg(description, audioCount));
     const auto chapters = ui->embedChaptersCheckBox->isEnabled()
                           && ui->embedChaptersCheckBox->isChecked();
     m_summaryChapters->setText(chapters ? (format.isEmpty() ? tr("Embed if supported") : tr("Embed"))
                                        : tr("Do not embed"));
+    QStringList rows;
     if (audio) {
         for (int i = 0; i < outputs.size(); ++i) {
             auto output = outputs[i];
@@ -3326,17 +3372,15 @@ void EncodeDock::updateExportSummary()
             const auto name = mix ? tr("Normal timeline mix") : MultiAudio::label(output, i);
             const auto details = missing && output.exportEnabled
                                      ? tr("Will not be exported (no audio sources)")
-                                     : m_audioOutputs->summary(output, mode == 1, acodec,
-                                                               audioRate, channels);
-            auto item = new QListWidgetItem(QStringLiteral("%1 · %2").arg(name, details), m_summary);
-            if (timeline)
-                item->setData(Qt::UserRole, output.id);
+                                     : m_audioOutputs->summary(output, mode == 1);
+            const auto summary = QStringLiteral("%1 · %2").arg(name, details).toHtmlEscaped();
+            rows.append(timeline ? QStringLiteral("<a href=\"audio:%1\">%2</a>")
+                                       .arg(output.id.toHtmlEscaped(), summary)
+                                 : summary);
         }
     }
-    const int rowHeight = m_summary->fontMetrics().lineSpacing() + 6;
-    m_summary->setFixedHeight(qMin(m_summary->count(), 3) * rowHeight);
-    m_summary->setVisible(m_summary->count() > 0);
-    m_summary->verticalScrollBar()->setValue(scroll);
+    m_summary->setText(rows.join(QStringLiteral("<br>")));
+    m_summary->setVisible(!rows.isEmpty());
 }
 
 void EncodeDock::showValidationStatus(const QIcon &icon, const QString &text, const QString &detail)
@@ -3356,8 +3400,7 @@ void EncodeDock::setValidationIssue(const ValidationIssue &issue, const QString 
     }
     if (issue.message.isEmpty()) {
         showValidationStatus(QIcon::fromTheme("task-complete", QIcon(":/icons/oxygen/32x32/status/task-complete.png")),
-                             QStringLiteral("<b>%1</b>").arg(tr("No conflicts found in the preflight check").toHtmlEscaped()),
-                             tr("The destination and rendering are checked at export."));
+                             QStringLiteral("<b>%1</b>").arg(tr("No conflicts found in the preflight check").toHtmlEscaped()));
         return;
     }
     const auto message = tr("Export conflict: %1").arg(issue.message).toHtmlEscaped();

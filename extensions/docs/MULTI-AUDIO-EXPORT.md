@@ -4,13 +4,14 @@ Copyright (C) 2026 NanoTank.
 
 ## Bedienung
 
-Unter **Exportieren → Erweitert → Audio → Audio-Ausgabespuren** steht zunächst
-Track 1 mit dem normalen Timeline-Mix. Der Ausgabebereich zeigt pro Track
-einen unabhängig aufklappbaren Abschnitt. Im Kopf stehen Nummer, Name,
-Standardtonspur und eine kompakte Zusammenfassung der Zuordnung. Im
-aufgeklappten Abschnitt lassen sich diese Einstellungen direkt bearbeiten.
-Mit **+ Audiotrack hinzufügen** erscheint eine neue aufgeklappte Ausgabe.
-Der Audioreiter ist scrollbar. Mehrere Abschnitte dürfen offen bleiben.
+Unter **Exportieren → Erweitert → Audio-Ausgabespuren** steht zunächst
+Track 1 mit dem normalen Timeline-Mix. Die Übersicht zeigt für jede Spur
+Name, Codec, Bitrate, Kanäle, Sprache und die Kennzeichnung der
+Standardtonspur. Die Checkbox steuert, ob die Spur exportiert wird.
+**Bearbeiten** oder ein Doppelklick öffnet das modale Spurfenster.
+**Übernehmen** speichert alle Änderungen dieses Dialogs in einem
+Undo-Schritt. **Abbrechen** verwirft den Entwurf. Die Spurliste verwendet
+den Scrollbereich des Exportdocks.
 
 Solange der Standardmix unverändert ist, exportiert Shotcut alle hörbaren
 Timeline-Spuren über den bisherigen Einzelspurpfad. Neue Timeline-Spuren
@@ -24,7 +25,9 @@ Fehlt einer Ausgabe jede gültige Zuordnung, fordert Shotcut eine Auswahl an.
 
 Trackname, Sprache (dreistelliger ISO-639-2-Code), Spurauswahl,
 Standardtonspur und die Foto-Blitz-Tonoption werden im Projekt gespeichert.
-Codec, Kanäle, Abtastrate, Bitrate und Qualitätsmodus gelten gemeinsam.
+Codec, Bitrate, Kanäle und Kanalbelegung können pro Ausgabe überschrieben
+werden. Bei Vererbung zeigt das Spurfenster die wirksame globale Einstellung.
+Abtastrate und Qualitätsmodus werden im globalen Audioreiter gewählt.
 Die Timeline blendet den für die Bearbeitung normalen Mix über ihre
 vorhandenen Lautsprechersymbole ein und aus. Exportzuordnungen werden
 über den regulären Undo-/Redo-Verlauf zurückgenommen oder wiederholt.

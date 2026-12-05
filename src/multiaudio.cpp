@@ -265,6 +265,12 @@ QList<Track> tracks(MultitrackModel &model, bool assignIds, bool sourceInfo)
                             const auto rate = producer.get_int(qUtf8Printable(prefix + "codec.sample_rate"));
                             if (rate > 0)
                                 source.insert("sample_rate", QString::number(rate));
+                            const auto channels = producer.get_int(qUtf8Printable(prefix + "codec.channels"));
+                            if (channels > 0)
+                                source.insert("channels", channels);
+                            const auto bitrate = producer.get_int64(qUtf8Printable(prefix + "codec.bit_rate"));
+                            if (bitrate > 0)
+                                source.insert("bit_rate", QString::number(bitrate));
                         }
                     }
                 }

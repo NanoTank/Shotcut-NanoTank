@@ -290,19 +290,14 @@ void streamCopySelfTest(MainWindow *window)
             check(videoCodec->currentData() == "libsvtav1", "saved encoder loads back");
 
             const auto validation = encode->findChild<QLabel *>("exportValidationStatus");
-            const auto summary = encode->findChild<QListWidget *>("exportSummary");
+            const auto summary = encode->findChild<QLabel *>("exportSummary");
             const auto containerValue = encode->findChild<QLabel *>("exportSummaryContainer");
             const auto videoValue = encode->findChild<QLabel *>("exportSummaryVideo");
             const auto audioValue = encode->findChild<QLabel *>("exportSummaryAudio");
             const auto chapterValue = encode->findChild<QLabel *>("exportSummaryChapters");
             const auto icon = encode->findChild<QLabel *>("exportValidationIcon");
             const auto detail = encode->findChild<QLabel *>("exportValidationDetail");
-            const auto summaryText = [&] {
-                QStringList rows;
-                for (int i = 0; i < summary->count(); ++i)
-                    rows.append(summary->item(i)->text());
-                return rows.join(' ');
-            };
+            const auto summaryText = [&] { return summary->text(); };
             const auto waitForValidation = [&](const QString &expected) {
                 for (int i = 0; i < 400 && !validation->text().contains(expected); ++i)
                     advance();
@@ -374,9 +369,8 @@ void streamCopySelfTest(MainWindow *window)
             videoCodec->setCurrentIndex(videoCodec->findData("libx264"));
             waitForValidation("No conflicts found");
             check(summaryText().contains("Normal timeline mix") && audioValue->text() == "1"
-                      && !icon->pixmap().isNull() && detail->isVisible()
-                      && detail->text() == "The destination and rendering are checked at export."
-                      && !validation->text().contains(detail->text()), "compact summary and separate success note");
+                      && !icon->pixmap().isNull() && !detail->isVisible(),
+                  "compact summary and success status");
             run("regular.mkv");
             auto disableVideo = encode->findChild<QCheckBox *>("disableVideoCheckbox");
             format->setCurrentIndex(format->findData("mp3"));
@@ -464,11 +458,14 @@ void streamCopySelfTest(MainWindow *window)
                 settle.exec();
             };
             settleEditor();
-            auto rowWidget = audioRow();
-            setTab("audioOutputsGroup");
-            auto outputList = encode->findChild<QListWidget *>("audioOutputList");
-            outputList->setCurrentRow(filteredOutput);
-            rowWidget->findChild<QToolButton *>("audioOutputAdvanced")->setChecked(true);
+            const auto openAudioRow = [&] {
+                setTab("audioOutputsGroup");
+                audioRow()->findChild<QPushButton *>("audioOutputEdit")->click();
+                auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                check(dialog && dialog->objectName() == "audioOutputDialog", "modal track editor");
+                return dialog;
+            };
+            auto rowWidget = openAudioRow();
             auto rowCodec = rowWidget->findChild<CodecCombo *>("audioOutputCodec");
             auto rowBitrate = rowWidget->findChild<QLineEdit *>("audioOutputBitrate");
             auto rowChannels = rowWidget->findChild<QSpinBox *>("audioOutputChannels");
@@ -484,36 +481,42 @@ void streamCopySelfTest(MainWindow *window)
                 auto field = rowWidget->findChild<QLineEdit *>(objectName);
                 check(field && field->isEnabled(), objectName);
                 field->setText(value);
-                QMetaObject::invokeMethod(field, "textEdited", Q_ARG(QString, value));
-                settleEditor();
             };
             setMetadata("audioOutputName", "Audio commentary");
             setMetadata("audioOutputLanguage", "eng");
             setMetadata("audioOutputDisposition", "comment");
             defaultTrack->click();
+            rowWidget->findChild<QPushButton *>("audioOutputApply")->click();
             settleEditor();
             waitForValidation("Cannot copy audio output");
-            check(validation->text().contains("audio:") && outputList->item(filteredOutput)->text().contains("Export conflict"),
+            check(validation->text().contains("audio:")
+                      && audioRow()->findChild<QLabel *>("audioOutputSummaryValues")->text().contains("Export conflict"),
                   "copy conflict links to the affected output");
             run("rejected.mkv", true);
-            include->click();
+            auto enabled = audioRow()->findChild<QCheckBox *>("audioOutputEnabled");
+            enabled->click();
             settleEditor();
             run("excluded.mkv");
-            copyTrack->click();
+            enabled->click();
             settleEditor();
             audioCopy->setChecked(false);
+            rowWidget = openAudioRow();
+            rowCodec = rowWidget->findChild<CodecCombo *>("audioOutputCodec");
+            rowBitrate = rowWidget->findChild<QLineEdit *>("audioOutputBitrate");
+            rowChannels = rowWidget->findChild<QSpinBox *>("audioOutputChannels");
+            rowLayout = rowWidget->findChild<QLineEdit *>("audioOutputLayout");
             check(rowCodec->isEnabled() && rowCodec->currentData() == "aac"
                       && rowBitrate->isEnabled() && rowBitrate->text() == "128k"
                       && rowChannels->isEnabled() && rowChannels->value() == 2
                       && rowLayout->text() == "stereo",
                   "individual encoding settings are restored after global copy");
-            setTab("audioOutputsGroup");
             menu = startSearch(rowCodec);
             search(menu, "libopus", rowCodec, "libopus");
             search(menu, "Opus", rowCodec, "libopus");
             rowCodec->hidePopup();
             advance();
             check(rowCodec->currentData() == "aac", "individual search preserves restored AAC");
+            rowWidget->findChild<QPushButton *>("audioOutputCancel")->click();
             const auto title = encode->findChild<QLineEdit *>("metaTitleLineEdit");
             title->setText("Overridden title");
             run("mixed.mkv");

@@ -27,7 +27,8 @@ def level(samples, frequency, start, end):
     return 2 * math.hypot(real, imag) / len(segment)
 
 
-def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None, desktop=False):
+def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None, desktop=False,
+               screenshots=False):
     launch = appdir / "AppRun" if appdir else ROOT / "extensions/build/run-local.sh"
     probe = appdir / "usr/bin/ffprobe" if appdir else "ffprobe"
     ffmpeg = "ffmpeg"
@@ -48,19 +49,26 @@ def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None, des
 
     appdata = work / "appdata"
     appdata.mkdir()
+    runtime = work / "runtime"
+    runtime.mkdir(mode=0o700)
     (appdata / "shotcut.ini").write_text(
         f"language=en\n[player]\nprofile={profile}\noldVideoOutput=true\n"
     )
-    env = dict(os.environ, QT_QPA_PLATFORM="xcb" if desktop else "offscreen", QT_QUICK_BACKEND="software",
+    env = dict(os.environ, QT_QPA_PLATFORM="xcb" if desktop else "offscreen",
                SDL_AUDIODRIVER="dummy", SHOTCUT_WATCHDOG="1",
                SHOTCUT_NANOTANK_APPDATA=str(appdata), NANOTANK_INTEGRATION_WORK=str(work),
+               TMPDIR=str(work), XDG_RUNTIME_DIR=str(runtime),
                NANOTANK_INTEGRATION_SELFTEST="1", NANOTANK_MULTI_AUDIO_SELFTEST="1")
+    if not desktop:
+        env["QT_QUICK_BACKEND"] = "software"
+    if screenshots:
+        env["NANOTANK_MULTI_AUDIO_SCREENSHOTS"] = "1"
     if appdir:
         env["NANOTANK_MULTI_AUDIO_PACKAGE"] = "1"
     if hardware_encoder:
         env["NANOTANK_MULTI_AUDIO_HW_ENCODER"] = hardware_encoder
     with (work / "application.log").open("wb") as log:
-        workspace.run([launch], env=env, stdout=log, stderr=log, check=True, timeout=180)
+        workspace.run([launch], env=env, stdout=log, stderr=log, check=True, timeout=260)
     assert (work / "passed").read_text() == "passed\n"
 
     cases = {
@@ -129,6 +137,37 @@ def acceptance(appdir, profile, fps, keep, hardware_encoder, export_to=None, des
         assert len(lengths) == 1, (file, lengths)
         report[file] = {"probe": data, "levels": levels, "samples_per_track": lengths.pop()}
 
+    display = json.loads((work / "output-presentation.json").read_text())
+    assert len(display) == 10, display
+    for file in ("ten.mp4", "ten.mkv"):
+        data = json.loads(run([probe, "-v", "error", "-select_streams", "a", "-show_streams",
+                               "-show_packets", "-of", "json", work / file], capture_output=True).stdout)
+        assert len(data["streams"]) == len(display), file
+        comparison = []
+        for i, (stream, row) in enumerate(zip(data["streams"], display)):
+            tags = {key.lower(): value for key, value in stream.get("tags", {}).items()}
+            name = tags.get("title", tags.get("handler_name"))
+            language = {"ger": "deu", "fre": "fra"}.get(tags.get("language"),
+                                                               tags.get("language", "und"))
+            channels = 1 if i == 9 else 2
+            target = 96_000 if i == 9 else 128_000
+            assert name and row["name"].endswith(name), (file, i, name, row)
+            assert stream["codec_name"] == "aac" and "AAC" in row["settings"], (file, i, row)
+            assert language in row["settings"].split(" · "), (file, i, language, row)
+            assert stream["channels"] == channels, (file, i, stream)
+            assert ("Mono" if channels == 1 else "Stereo") in row["settings"], (file, i, row)
+            assert bool(stream["disposition"]["default"]) == ("Default audio track" in row["settings"]), (file, i, row)
+            assert f"{target // 1000}k" in row["settings"], (file, i, row)
+            packets = [packet for packet in data["packets"] if packet["stream_index"] == stream["index"]]
+            duration = sum(float(packet.get("duration_time", 0)) for packet in packets)
+            measured = sum(int(packet["size"]) * 8 for packet in packets) / duration
+            # AAC uses a target bitrate. This short synthetic fixture does not
+            # have a guaranteed exact average after encoding and muxing.
+            assert .55 * target < measured < 1.4 * target, (file, i, measured, target)
+            comparison.append({"display": row, "codec": stream["codec_name"], "channels": channels,
+                               "language": language, "target_bps": target, "measured_bps": measured})
+        report[file] = comparison
+
     # All lossless full-timeline exports use the same video and original tone.
     assert decoded["single.mkv", 0] == decoded["five.mkv", 0]
     video_hashes = []
@@ -182,11 +221,15 @@ def main():
     parser.add_argument("--appdir", type=Path)
     parser.add_argument("--keep-for-review", action="store_true")
     parser.add_argument("--desktop", action="store_true")
+    parser.add_argument("--screenshots", action="store_true", help="Capture the rendered audio UI for review")
     parser.add_argument("--hardware-encoder", help="Test an available MLT encoder (e.g. h264_nvenc)")
     args = parser.parse_args()
+    if args.screenshots and not args.keep_for_review:
+        parser.error("--screenshots requires --keep-for-review")
     for profile, fps in (("atsc_1080p_25", Fraction(25)), ("atsc_1080p_2997", Fraction(30000, 1001))):
         acceptance(args.appdir.resolve() if args.appdir else None, profile, fps,
-                   args.keep_for_review, args.hardware_encoder, desktop=args.desktop)
+                   args.keep_for_review, args.hardware_encoder, desktop=args.desktop,
+                   screenshots=args.screenshots)
 
 
 if __name__ == "__main__":

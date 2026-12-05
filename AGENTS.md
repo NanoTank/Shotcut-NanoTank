@@ -26,6 +26,30 @@
 - Never modify the productive Shotcut installation or its settings. Keep build
   outputs and test application data isolated and out of Git.
 
+## Verbindliche Git- und Snapshot-Strategie
+
+- Größere Entwicklungsphasen in sinnvoll abgegrenzte, eigenständig prüfbare
+  Teilphasen unterteilen.
+- Nach jeder abgeschlossenen und erfolgreich geprüften Phase oder Teilphase
+  eigenständig einen Git-Commit mit aussagekräftiger Commit-Nachricht erstellen.
+  Den Commit unmittelbar auf den zugehörigen Remote-Entwicklungsbranch pushen.
+  Dafür ist keine zusätzliche Bestätigung von NanoTank erforderlich.
+- Vor Beginn einer neuen Phase sicherstellen, dass der vorherige
+  Entwicklungsstand vollständig committet und gepusht wurde. Den Push anhand
+  der Remote-Ref verifizieren.
+- Fremde oder aufgabenfremde Änderungen vor der Aufnahme prüfen. Generierte
+  Testvideos, Build-Artefakte, Cache-Dateien, Zugangsdaten und temporäre Dateien
+  gehören nicht in Git.
+- Vor jedem Commit und Push die wirksame Identität mit `git var GIT_AUTHOR_IDENT`
+  und `git var GIT_COMMITTER_IDENT` prüfen. Beide Rollen müssen exakt NanoTank
+  und `2279938+NanoTank@users.noreply.github.com` ergeben. Bei Abweichung
+  abbrechen. Vor dem Push die zu übertragenden Inhalte, Metadaten und Refs auf
+  private Angaben prüfen.
+- Keine automatischen Merges nach `main`, keine automatischen Releases und
+  keine Force-Pushes.
+- Fehlgeschlagene Tests und Push-Vorgänge ausdrücklich melden. In jedem
+  Abschlussbericht Branch, Commit-Hash, Testergebnisse und Push-Status angeben.
+
 ## Central test artifact policy
 
 - New tests use `extensions/tests/workspace.py` and `test-work/<component>/`.

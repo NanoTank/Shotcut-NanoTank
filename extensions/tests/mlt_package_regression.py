@@ -12,7 +12,7 @@ from workspace import Workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'extensions/build'))
-from mlt_overlay import inputs, sha
+from mlt_overlay import check_manifest, sha
 
 
 def main():
@@ -28,8 +28,7 @@ def main():
     bundle = appdir/'usr/bin'
     manifest = json.loads((bundle/'nanotank-build.json').read_text())
     overlay = manifest['mlt_overlay']
-    assert overlay['inputs']==inputs()
-    assert sha(bundle/'lib/mlt-7/libmltcore.so')==overlay['module_sha256']
+    check_manifest(overlay, bundle / 'lib/mlt-7')
     if a.expected_binary:
         assert sha(bundle/'bin/shotcut')==sha(a.expected_binary)
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',

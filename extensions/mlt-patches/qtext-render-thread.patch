@@ -1,0 +1,117 @@
+--- a/src/modules/qt/filter_qtext.cpp
++++ b/src/modules/qt/filter_qtext.cpp
+@@ -20,6 +20,7 @@
+ #include "common.h"
+ #include <framework/mlt.h>
+ #include <framework/mlt_log.h>
++#include <QCache>
+ #include <QFile>
+ #include <QPainter>
+ #include <QPainterPath>
+@@ -391,60 +392,56 @@
+-static void close_qtextdoc(void *p)
+-{
+-    delete static_cast<QTextDocument *>(p);
+-}
++struct RichTextKey
++{
++    QString source;
++    bool isFile;
++    double width;
++    double height;
++
++    friend bool operator==(const RichTextKey &a, const RichTextKey &b)
++    {
++        return a.source == b.source && a.isFile == b.isFile && a.width == b.width
++               && a.height == b.height;
++    }
++
++    friend size_t qHash(const RichTextKey &key, size_t seed = 0)
++    {
++        return qHashMulti(seed, key.source, key.isFile, key.width, key.height);
++    }
++};
+-
++
+ static QTextDocument *get_rich_text(mlt_properties properties, double width, double height)
+ {
+-    QTextDocument *doc = (QTextDocument *) mlt_properties_get_data(properties,
+-                                                                   "QTextDocument",
+-                                                                   NULL);
+-    auto html = QString::fromUtf8(mlt_properties_get(properties, "html"));
+-    auto prevHtml = QString::fromUtf8(mlt_properties_get(properties, "_html"));
+-    auto resource = QString::fromUtf8(mlt_properties_get(properties, "resource"));
+-    auto prevResource = QString::fromUtf8(mlt_properties_get(properties, "_resource"));
+-    auto prevWidth = mlt_properties_get_double(properties, "_width");
+-    auto prevHeight = mlt_properties_get_double(properties, "_height");
+-    bool changed = !doc || qAbs(width - prevWidth) > 1 || qAbs(height - prevHeight) > 1;
+-
+-    if (!resource.isEmpty() && (changed || resource != prevResource)) {
++    // An MLT filter can outlive a consumer thread. Its QTextDocument must not:
++    // the layout retains font engines backed by that thread's FreeType faces.
++    // Keep layouts on their creating thread and bound the number kept there.
++    thread_local QCache<RichTextKey, QTextDocument> documents(32);
++    const auto resource = QString::fromUtf8(mlt_properties_get(properties, "resource"));
++    const bool isFile = !resource.isEmpty();
++    const RichTextKey key{isFile ? resource : QString::fromUtf8(mlt_properties_get(properties, "html")),
++                          isFile,
++                          width,
++                          height};
++    if (auto doc = documents.object(key))
++        return doc;
++
++    auto html = key.source;
++    if (isFile) {
+         QFile file(resource);
+-        if (file.open(QFile::ReadOnly)) {
+-            QByteArray data = file.readAll();
+-            doc = new QTextDocument;
+-            doc->setPageSize(QSizeF(width, height));
++        if (!file.open(QFile::ReadOnly))
++            return nullptr;
++        const auto data = file.readAll();
+ #if QT_VERSION < QT_VERSION_CHECK(6, 4, 0)
+-            QTextCodec *codec = QTextCodec::codecForHtml(data);
+-            doc->setHtml(codec->toUnicode(data));
++        QTextCodec *codec = QTextCodec::codecForHtml(data);
++        html = codec->toUnicode(data);
+ #else
+-            QStringDecoder decoder = QStringDecoder::decoderForHtml(data);
+-            doc->setHtml(decoder(data));
++        QStringDecoder decoder = QStringDecoder::decoderForHtml(data);
++        html = decoder(data);
+ #endif
+-            mlt_properties_set_data(properties,
+-                                    "QTextDocument",
+-                                    doc,
+-                                    0,
+-                                    (mlt_destructor) close_qtextdoc,
+-                                    NULL);
+-            mlt_properties_set(properties, "_resource", resource.toUtf8().constData());
+-            mlt_properties_set_double(properties, "_width", width);
+-            mlt_properties_set_double(properties, "_height", height);
+-        }
+-    } else if (!html.isEmpty() && (changed || html != prevHtml)) {
+-        //		fprintf(stderr, "%s\n", html.toUtf8().constData());
+-        doc = new QTextDocument;
+-        doc->setPageSize(QSizeF(width, height));
+-        doc->setHtml(html);
+-        mlt_properties_set_data(properties,
+-                                "QTextDocument",
+-                                doc,
+-                                0,
+-                                (mlt_destructor) close_qtextdoc,
+-                                NULL);
+-        mlt_properties_set(properties, "_html", html.toUtf8().constData());
+-        mlt_properties_set_double(properties, "_width", width);
+-        mlt_properties_set_double(properties, "_height", height);
+-    }
+-
++    }
++
++    auto doc = new QTextDocument;
++    doc->setPageSize(QSizeF(width, height));
++    doc->setHtml(html);
++    documents.insert(key, doc);
+     return doc;
+ }

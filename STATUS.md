@@ -1,3 +1,26 @@
+# Adaptive Frame Cadence · Phase 2
+
+Copyright (C) 2026 NanoTank.
+
+Eigenständiger CPU-Analysator mit mehrskaliger Luminanzanalyse, SSIM,
+punktuellem Optical Flow, Schutz von Schnitten und Stillständen sowie
+einem rationalen, interpolationsunabhängigen Reparaturplan. Der
+Detektorstand `3aab998b` auf `feature/adaptive-cadence-phase2` ist
+auf `origin` verifiziert. Die verbindliche Phase-1-Baseline ist
+`992d2a2b798688f35c28d333b61cf5fc65528610`.
+
+36 Vergleichsmessungen mit Phase 1, mpdecimate und Phase 2, einschließlich
+zwölf unabhängiger Kodierungen. Das Phase-1-Korpus erreicht bei FFV1,
+hochwertigem und niedrigbitratigem H.264 einen Recall von 95,94 %, 93,64 %
+und 92,58 %. In den unabhängigen Medien liegt die Precision bei 97,10 %,
+der Recall sämtlicher künstlicher Kopien bei 88,16 %. Die
+Qualifikation bewahrt alle intakten Kontrollclips. 1.680 geplante Slots
+erhalten die native Zeitachse und überspannen keinen annotierten Schnitt.
+
+[Messmatrix, Worker-Befunde, Architektur und Interpolationsschnittstelle](extensions/docs/ADAPTIVE-CADENCE-PHASE-2.md)
+
+---
+
 # Adaptive Frame Cadence · Phase 1
 
 Copyright (C) 2026 NanoTank.

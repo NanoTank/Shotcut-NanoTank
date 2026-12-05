@@ -135,6 +135,39 @@ def time_accuracy(plan, truth, info, desired):
                 auto_replacements=len(desired))
 
 
+def clock_contract():
+    """Exercise shifted VFR, cut/hold vetoes, and inconclusive qualification."""
+    sys.path.insert(0,str(ANALYZER.parent))
+    from detect import ARTIFICIAL, CUT, ORIGINAL
+    from plan import make_plan
+
+    pts = [Fraction(11)+Fraction(i*40+(i%3)*3,1000) for i in range(24)]
+    spans = [b-a for a,b in zip(pts,pts[1:])] + [Fraction(19,1000)]
+    audio = [dict(index=1,time_base="1/48000",start_pts=528000)]
+
+    def plan(repeats, supported=True, durations=spans):
+        labels = {i: ARTIFICIAL for i in repeats}
+        labels[14] = CUT
+        classes = [dict(label=labels.get(i,ORIGINAL),confidence=.99) for i in range(len(pts))]
+        return make_plan(pts,durations,Fraction(1,1000),supported,audio,Fraction(1,25),
+                         classes,[],[(9,11)],[])
+
+    approved = plan((2,6,10,13,17))
+    timeline = approved["timeline"]
+    require(timeline["format"]=="vfr" and not approved["optional_original_cfr"] and
+            [Fraction(slot["target_pts"]) for slot in approved["slots"]]==pts and
+            Fraction(timeline["end_pts"])==pts[-1]+spans[-1] and timeline["audio"]==audio,
+            "Shifted VFR timeline or audio anchor changed")
+    require(approved["qualification"]["interpolation_slots"]==[2,6,17],
+            "Cut or hold veto failed")
+    for rejected in (plan((2,7,8,10,13,17)),plan((2,17)),plan((2,6,17),supported=False),
+                     plan((2,6,17),durations=spans[:-1]+[None])):
+        require(rejected["qualification"]["status"]=="review" and not rejected["interpolation"],
+                "Unsafe or undersupported plan was qualified")
+    return dict(native_start="11", approved_slots=[2,6,17], hold_and_cut_vetoes=[10,13])
+
+
+
 def evaluate(plan, truth, info):
     artificial, natural, cuts, ambiguous, omissions, jumps, step_excursions = labels(truth)
     source_pts = [Fraction(f["pts"], truth["clock"]) for f in truth["frames"]]
@@ -145,6 +178,12 @@ def evaluate(plan, truth, info):
     require(all(0 <= event["confidence"] <= 1 for event in plan["events"]),
             "Events require numeric confidence")
     replacement = {i for i,s in enumerate(plan["slots"]) if s["action"]=="interpolate"}
+    require(replacement == set(plan["qualification"]["interpolation_slots"]) and
+            set(plan["retained_original_indices"]) == set(range(len(info[1])))-replacement,
+            "Slots, qualification and retained sources disagree")
+    require(all(i in replacement or slot["source"]==i for i,slot in enumerate(plan["slots"])),
+            "A keep slot changed its source frame")
+    protected = {i for h in plan["protected_holds"] for i in range(h["first"],h["last"]+1)}
     crossings = []
     for request in plan["interpolation"]:
         left,right,target = request["left"],request["right"],Fraction(request["target_pts"])
@@ -154,16 +193,21 @@ def evaluate(plan, truth, info):
         require(a<target<b and Fraction(request["alpha"]) == (target-a)/(b-a),
                 "Nonphysical interpolation interval")
         require(not any(left<c<=right for c in reported_cuts), "Interpolation crosses detected cut")
+        require(protected.isdisjoint(range(left,right+1)), "Interpolation touches a protected hold")
         if any(left<c<=right for c in cuts):
             crossings.append((left,right))
+    visible = artificial-ambiguous
+    visible_hits = len(found & visible)
+    false_count = len(found-artificial)
     output = dict(
         score=detection(found, artificial, natural, cuts),
         ablations={k:detection(v, artificial, natural, cuts) for k,v in plan["ablations"].items()},
         targets=dict(total=len(artificial), visible=len(artificial-ambiguous),
                      ambiguous=len(ambiguous), ambiguous_indices=sorted(ambiguous),
                      found_ambiguous=len(found & ambiguous),
-                     visible_recall=len(found & (artificial-ambiguous))/len(artificial-ambiguous)
-                     if artificial-ambiguous else None,
+                     visible_recall=visible_hits/len(visible) if visible else None,
+                     visible_precision=visible_hits/(visible_hits+false_count)
+                     if visible_hits+false_count else None,
                      intentional_indistinguishable=sorted(f["index"] for f in truth["frames"]
                                                            if f.get("intentional_isolated_repeat"))),
         ambiguous_output=dict(count=len(uncertain), artificial=len(uncertain & artificial),
@@ -186,7 +230,8 @@ def baselines(work, baseline, source, info, root, truth):
     run(work, [sys.executable, "-B", str(baseline), str(source), str(output)], timing=watch)
     with (output/"frames.csv").open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
-    require(len(rows) == len(info[1]), "Baseline frame count changed")
+    base = Fraction(info[0]["time_base"])
+    require([int(row["pts"])*base for row in rows] == info[1], "Baseline presentation PTS changed")
     found = {int(row["frame"]) for row in rows if row["classification"] in ("visual","predicted")}
     phase1 = dict(score=detection(found, artificial, natural,cuts), performance=resources(watch))
     for file in output.glob("*.json"):
@@ -220,7 +265,7 @@ def main():
     args = parser.parse_args()
     work = Workspace("adaptive-cadence", "phase2")
     baseline = pinned_prototype(work,sys.executable)[0] if not args.without_comparisons else None
-    result = dict(schema=1, phase1_baseline=PHASE1_BASELINE,
+    result = dict(schema=1, phase1_baseline=PHASE1_BASELINE, clock_contract=clock_contract(),
                   ffmpeg=run(work,["ffmpeg","-version"]).decode().splitlines()[0], cases={})
     for case, variant, source, oracle, checksum in selection(work,args.corpus.resolve(),args.suite):
         if (args.case and case not in args.case) or (args.variant and variant not in args.variant):

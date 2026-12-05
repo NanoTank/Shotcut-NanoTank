@@ -13,7 +13,10 @@ verlangt eine individuelle Bildbestätigung pro freigegebenem Slot.
 18 bestätigte Modelle, 1.502 geprüfte Freigaben, keine falschen
 Freigaben und keine Aufträge über annotierte Szenengrenzen. Der
 strengere Plan bewahrt unregelmäßige oder unklare Fälle unverändert.
-Der Analysemodus ist für die Abnahme an realen Clips bereit.
+Der Analysemodus ist für die Abnahme an realen Clips bereit. Analyse,
+persistenter quellengebundener Plan und ausdrückliche Slot-Auswahl
+sind separate Nur-Lese-Schritte für die Videodatei. Pläne und
+Freigabedatensätze werden als versionierte JSON-Artefakte geprüft.
 Der gepushte Renderer-Zwischenstand `59a18746` bleibt zurückgestellt.
 
 [Vergleich, Hypothesen-Ledger und CLI-Bedienung](extensions/docs/ADAPTIVE-CADENCE-PHASE-3.md)

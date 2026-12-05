@@ -76,6 +76,7 @@ def markdown(report):
 
 def main():
     from repair_plan import create, inspect_slot, validate_plan
+    from approval import approve, validate_approval
 
     parser=argparse.ArgumentParser(description=__doc__)
     modes=parser.add_subparsers(dest="mode",required=True)
@@ -95,9 +96,22 @@ def main():
     item=modes.add_parser("inspect",help="Show the evidence and disposition for a frame")
     item.add_argument("--plan",type=Path,required=True)
     item.add_argument("--slot",type=int,required=True)
+    consent=modes.add_parser("approve",help="Save an explicit selection for future repair")
+    consent.add_argument("source",type=Path)
+    consent.add_argument("--plan",type=Path,required=True)
+    consent.add_argument("--output",type=Path,required=True)
+    choice=consent.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--slot",type=int,action="append",help="Select a proposed frame index")
+    choice.add_argument("--all-proposed",action="store_true",help="Explicitly select all proposed slots")
+    choice.add_argument("--none",action="store_true",help="Save a disabled selection")
+    examine=modes.add_parser("validate-approval",help="Recheck an approval, its plan and its source")
+    examine.add_argument("source",type=Path)
+    examine.add_argument("--plan",type=Path,required=True)
+    examine.add_argument("--approval",type=Path,required=True)
     argv=sys.argv[1:]
     # Retain the report-only spelling used before the dedicated planning step.
-    if argv and not argv[0].startswith("-") and argv[0] not in ("analyze","plan","validate","inspect"):
+    if argv and not argv[0].startswith("-") and argv[0] not in (
+            "analyze","plan","validate","inspect","approve","validate-approval"):
         argv=["analyze",*argv]
     args=parser.parse_args(argv)
     try:
@@ -119,8 +133,17 @@ def main():
         elif args.mode=="validate":
             document=validate_plan(args.source.resolve(),args.plan,analyze)
             print(f"Source and detected evidence verified: {len(document['proposed_indices'])} proposed slots")
-        else:
+        elif args.mode=="inspect":
             print(json.dumps(inspect_slot(args.plan,args.slot),ensure_ascii=False,indent=2))
+        elif args.mode=="approve":
+            require_new([args.output])
+            choice="disabled" if args.none else "all_proposed" if args.all_proposed else "slots"
+            document=approve(args.source.resolve(),args.plan,choice,args.slot or (),analyze)
+            write(args.output,document)
+            print(f"Explicit selection recorded: {len(document['slots'])} native slots; media unchanged")
+        else:
+            document=validate_approval(args.source.resolve(),args.plan,args.approval,analyze)
+            print(f"Source, plan and selection verified: {len(document['slots'])} native slots")
     except (ValueError,RuntimeError,OSError,KeyError,TypeError,subprocess.CalledProcessError) as exc:
         # Keep local paths out of reports and terminal diagnostics.
         message=str(exc)

@@ -128,6 +128,39 @@ mit tatsächlichen PTS und Hypothesenprüfungen. Der Befehl führt keine
 Medienprüfung durch. Der Analyse- und Planpfad lädt RIFE nicht. Der
 historische Renderer-Einstieg ist in diesem Stand gesperrt.
 
+### Separate Benutzerfreigabe
+
+Die technische Qualifikation eines Slots bleibt ein Vorschlag. Eine
+ausdrückliche Auswahl erzeugt ein eigenes Artefakt vom Typ
+`nanotank.cadence.repair-approval` Version 1. Die Auswahl ist an den
+Quellhash, das Plansiegel, den Ausgabezeitvertrag und die PTS der
+ausgewählten Frames gebunden.
+
+```bash
+python3 -B "$tool" approve /pfad/clip.mp4 --plan /tmp/cadence-native-plan.json \
+  --slot 42 --output /tmp/cadence-approval.json
+python3 -B "$tool" validate-approval /pfad/clip.mp4 \
+  --plan /tmp/cadence-native-plan.json --approval /tmp/cadence-approval.json
+```
+
+Der Frameindex im Beispiel muss aus den vorgeschlagenen Slots des
+eigenen Plans stammen. `--slot` ist wiederholbar. `--all-proposed`
+wählt ausdrücklich alle verbleibenden Vorschläge. `--none` speichert
+eine deaktivierte Auswahl in einer neuen Datei. Ein späterer Auftrag
+wählt genau das gewünschte Freigabeartefakt. Vorherige Dateien bleiben
+zur Nachvollziehbarkeit und erneuten Auswahl bestehen. Vorschau und
+spätere manuelle Auswahl können den unveränderten Plan samt exakten
+Ankerindizes verwenden.
+
+Die Freigabe und ihre Validierung führen erneut die Quellen- und
+Planprüfung durch. Sie schreiben ausschließlich Metadaten.
+Die Integritätssiegel sind Inhaltsprüfsummen und dienen keiner
+Identitätsbeglaubigung. Ein späterer Renderer muss Quelle, Plan und
+gewähltes Freigabeartefakt prüfen und darf ausschließlich die darin
+ausgewählten Slots verarbeiten. Die aktuelle CLI bietet dafür noch
+keinen Renderbefehl. Die ursprüngliche Zeitachse und der Schutz der
+Quelldatei gehören zum gespeicherten Vertrag.
+
 Den Medienvergleich führt
 `python3 -B extensions/tests/adaptive_cadence_hypotheses.py` aus.
 `--suite phase1|holdout|focused` grenzt die Auswahl ein. Das Werkzeug
@@ -296,3 +329,39 @@ unveränderten VFR-Plan. Der erste JSON-Rundlauf scheiterte an der
 Sortierung numerischer Ledger-Schlüssel. Nach Normalisierung auf
 JSON-Schlüssel bestand der Vertragstest. Lokaler Nachweis
 `test-work/reports/d6596308cff54458b0f306eeff0f372f/contract.json`.
+
+
+### Regression nach der Trennung der Planungsstufen
+
+Die 56 Medienvergleiche wurden mit dem getrennten Analyse- und Planformat
+erneut ausgeführt. Bestätigte Modelle, projektierte Schlussaudits,
+Phase-2-Befunde, Freigabeindizes und Abbruchentscheidungen waren in allen
+Fällen identisch mit der vorherigen Matrix. Die Vergleichsläufe stehen
+unter `test-work/reports/`.
+
+| Korpus | Regeneration des Plans aus der separaten Analyse |
+| --- | --- |
+| T01–T08 | `cf61ce05d4a744d2b7c4707940dad781/00-results.json` |
+| H01–H04 | `faf2064b1c564a40a6e9aa4a4507bdd9/00-results.json` |
+| P01–P10 | `f877a322386949d4b8fd5e52e9043c98/00-results.json` |
+
+Die Medianwerte des getrennten Analysebefehls einschließlich nativer
+Metadaten und JSON-Siegel betragen 3,39 s, 1,44 s und 1,11 s. Die
+separate Quellenprüfung bei Planung oder Freigabe enthält eine
+erneute Nur-Lese-Analyse. Die vorherige Wall-Time-Tabelle bezieht sich
+auf den davor verifizierten CLI-Stand.
+
+Das persistente Planformat wurde in `708c6a1590b67b7510829dff5d6d1c3eaa578de4`
+gesichert und auf `origin/feature/adaptive-cadence-phase3` verifiziert.
+Der erste Commitversuch wurde durch die Leerzeilenprüfung abgebrochen.
+Der korrigierte Stand bestand den CLI-Vertragstest und den folgenden
+Push.
+
+Der Freigabevertragstest prüft die ausdrückliche Auswahl einzelner
+Slots, die erforderliche Auswahloption, die Bindung an Quelle und
+Plan, Deaktivierung und erneute Auswahl. Er prüft sämtliche
+verbleibenden Slots eines Plans mit Ausschlüssen, die Ablehnung eines
+intakten Frames und eines neu versiegelten manipulierten Datensatzes.
+Der Quellhash und die vorherigen Plan- und Freigabedateien blieben
+unverändert. Lokaler Nachweis
+`test-work/reports/023513acd2144997baea7b754b4d2e49/contract.json`.

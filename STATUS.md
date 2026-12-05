@@ -1,3 +1,22 @@
+# Audio-Ausgabespuren · Testpaket zur manuellen Abnahme
+
+Copyright (C) 2026 NanoTank.
+
+`feature/audio-export-ui-redesign` enthält die kompakte Spurliste mit
+Aktivierungscheckbox, den modalen Spur-Editor und die klappbare
+Ausgabeübersicht. Das lokale Abnahmepaket
+`out/Shotcut-NanoTank-be5df469-x86_64.AppImage` wurde aus dem sauberen
+Commit `be5df469461ac59b5096df5d0530fc54d51b94db` gebaut. Die SHA-256 ist
+`60a6d22a2cd8a7969b2cbf8c78a6e4616bd501ef2143f732c055d6125e74c77a`.
+
+Die GUI-Prüfung mit 1, 2, 5 und 10 Spuren, der FFprobe-Abgleich der
+MP4- und MKV-Ausgaben bei beiden Bildraten sowie CTest 11/11 bestanden.
+Tests, Screenshots und Paketnachweise stehen im
+[Abschlussbericht](extensions/docs/AUDIO-EXPORT-UI.md).
+Die Übernahme nach `main` setzt die manuelle Abnahme voraus.
+
+---
+
 # Stabilisierte Baseline für SpeedZoom und Blende über Farbe
 
 Copyright (C) 2026 NanoTank.

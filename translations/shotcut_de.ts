@@ -25250,6 +25250,10 @@ Click to select, drag to change position</source>
         <translation>Automatisch passend zur Kanalanzahl</translation>
     </message>
     <message>
+        <source>Automatic (%1)</source>
+        <translation>Automatisch (%1)</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
     </message>

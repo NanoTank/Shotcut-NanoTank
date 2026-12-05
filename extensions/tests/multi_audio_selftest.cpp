@@ -464,14 +464,18 @@ void multiAudioSelfTest(MainWindow *window)
                 auto codec = row->findChild<QComboBox *>("audioOutputCodec");
                 auto bitrate = row->findChild<QLineEdit *>("audioOutputBitrate");
                 auto channels = row->findChild<QSpinBox *>("audioOutputChannels");
+                auto channelLayout = row->findChild<QLineEdit *>("audioOutputLayout");
                 require(codec->currentText().contains("AAC") && bitrate->isReadOnly()
-                            && bitrate->text().contains("128k") && channels->text().contains("Global"),
-                        "modal displays the inherited effective codec, bitrate and channels");
+                            && bitrate->text().contains("128k") && channels->text().contains("Global")
+                            && channelLayout->placeholderText().contains("stereo"),
+                        "modal displays the inherited codec, bitrate, channels and layout");
                 if (i == 9) {
                     codec->setCurrentIndex(codec->findData("aac"));
                     row->findChild<QCheckBox *>("audioOutputBitrateOverride")->click();
                     bitrate->setText("96k");
                     channels->setValue(1);
+                    require(channelLayout->placeholderText().contains("mono"),
+                            "channel count override displays the resulting automatic layout");
                 }
                 row->findChild<QCheckBox *>("audioOutputSource0")->click();
                 applyTrack(row);

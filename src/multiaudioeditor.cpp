@@ -214,8 +214,6 @@ public:
         form->addRow(text("Channels"), m_channels);
         m_channelLayout = new QLineEdit(output.layout, encoderFields);
         m_channelLayout->setObjectName("audioOutputLayout");
-        const auto inheritedLayout = !defaults.layout.isEmpty() ? defaults.layout
-            : QString::fromUtf8(mlt_audio_channel_layout_name(mlt_audio_channel_layout_default(defaults.channels)));
         form->addRow(text("Channel layout"), m_channelLayout);
         content->addWidget(encoding);
 
@@ -268,7 +266,7 @@ public:
         apply->setDefault(true);
         m_name->setFocus();
 
-        const auto updateEncoding = [this, encoderFields, sourceInfo, inheritedLayout] {
+        const auto updateEncoding = [this, encoderFields, sourceInfo] {
             const bool copying = m_globalCopy || m_copyRequested;
             encoderFields->setVisible(!copying);
             const Track *source = nullptr;
@@ -296,8 +294,19 @@ public:
                     : inherited.codec;
                 m_bitrate->setText(globalValue(rateLabel(inherited, m_defaults, effective)));
             }
-            m_channelLayout->setPlaceholderText(m_channels->value() == 0 && !inheritedLayout.isEmpty()
-                ? globalValue(inheritedLayout) : text("Automatic for channel count"));
+            const auto overridesChannels = m_channels->value() > 0;
+            const auto channels = overridesChannels ? m_channels->value() : m_defaults.channels;
+            auto channelLayout = overridesChannels ? mlt_channel_auto
+                : mlt_audio_channel_layout_id(qUtf8Printable(m_defaults.layout));
+            // MLT's avformat consumer resolves automatic and incompatible layouts
+            // against the effective channel count of the individual render.
+            if (channelLayout == mlt_channel_auto || channelLayout == mlt_channel_independent
+                || mlt_audio_channel_layout_channels(channelLayout) != channels)
+                channelLayout = mlt_audio_channel_layout_default(channels);
+            const auto effectiveLayout = QString::fromUtf8(mlt_audio_channel_layout_name(channelLayout));
+            m_channelLayout->setPlaceholderText(channels <= 0 ? text("Automatic for channel count")
+                : overridesChannels ? text("Automatic (%1)").arg(effectiveLayout)
+                                    : globalValue(effectiveLayout));
         };
         connect(encode, &QRadioButton::clicked, this, [this, updateEncoding] {
             m_copyRequested = false;
@@ -407,6 +416,7 @@ public:
         m_enabled->setObjectName("audioOutputEnabled");
         layout->addWidget(m_enabled, 0, 0, Qt::AlignTop);
         m_name = wrappedLabel(this);
+        m_name->setAttribute(Qt::WA_TransparentForMouseEvents);
         auto bold = m_name->font();
         bold.setBold(true);
         m_name->setFont(bold);
@@ -416,6 +426,7 @@ public:
         m_edit->setObjectName("audioOutputEdit");
         layout->addWidget(m_edit, 0, 2);
         m_status = wrappedLabel(this);
+        m_status->setAttribute(Qt::WA_TransparentForMouseEvents);
         m_status->setObjectName("audioOutputSummaryValues");
         layout->addWidget(m_status, 1, 1, 1, 2);
         connect(m_edit, &QPushButton::clicked, this, [this] { m_editor.editOutput(m_index); });
@@ -447,9 +458,12 @@ public:
 protected:
     void mousePressEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton)
+        if (event->button() == Qt::LeftButton) {
             m_editor.selectRow(m_index);
-        QFrame::mousePressEvent(event);
+            event->accept();
+        } else {
+            QFrame::mousePressEvent(event);
+        }
     }
 
     void mouseDoubleClickEvent(QMouseEvent *event) override

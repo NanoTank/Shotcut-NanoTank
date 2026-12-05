@@ -1,4 +1,4 @@
-# Audio-Ausgabespuren · Abnahmestand
+# Audio-Ausgabespuren · Visuelle Abnahme und stabile Baseline
 
 Copyright (C) 2026 NanoTank.
 
@@ -83,8 +83,14 @@ QV4_FORCE_INTERPRETER=1 python3 extensions/tests/multi_audio.py --appdir <entpac
 | Stabiler Ausgangsstand | `dc114f6146ec395010c53ac62e3ffdda9b2e31fd` |
 | Geprüfter Hauptumbau | `e710e1e7f25b7a5fcfcfa99211f1914baf8481a8` |
 | Paketcommit | `be5df469461ac59b5096df5d0530fc54d51b94db` |
-| Push | Beide Entwicklungscommits auf `origin/feature/audio-export-ui-redesign` verifiziert |
-| Test-AppImage | `/tmp/Shotcut-NanoTank-be5df469-x86_64.AppImage` |
+| Push | Entwicklungsbranch und Fast-Forward auf `origin/main` verifiziert |
+| Stabile Integrationsbaseline | `e6ded8fad0ce7815e7e86cdfd7e7460f46881685` |
+| Abgenommenes AppImage | `out/Shotcut-NanoTank-be5df469-x86_64.AppImage` im Hauptcheckout |
 | SHA-256 | `60a6d22a2cd8a7969b2cbf8c78a6e4616bd501ef2143f732c055d6125e74c77a` |
 
-Die manuelle Abnahme durch NanoTank steht aus.
+NanoTank hat das AppImage `be5df469` visuell abgenommen und eine erheblich
+bessere Bedienbarkeit bestätigt. Bei der Abschlussprüfung stimmten
+AppImage-Prüfsumme, Binärdatei und Quellstand überein. Der erneut
+ausgeführte MLT-Pakettest bestätigte die Frameauswahl an der SpeedRamp-
+Grenze, 643 Ausgabeframes und bitgleiches PCM für beide Pitch-Modi.
+Die Übernahme nach `main` erfolgte auf ausdrückliche Freigabe.

@@ -258,18 +258,8 @@ def main():
             write_json(args.plan,plan)
             print(f"Native plan: {len(plan['interpolation'])} approved slots")
         else:
-            report = args.report or args.output.with_name(args.output.name+".repair.json")
-            require(not args.output.exists() and not report.exists(), "Output or report already exists")
-            plan = selected_plan(args.source,args.plan)
-
-            def create(color,work):
-                require(args.rife_bin and args.model, "Provide the local RIFE v4 binary and model")
-                return Rife(args.rife_bin,args.model,args.gpu,color,work)
-
-            result = repair(args.source,args.output,report,plan,args.start,args.duration,create)
-            print(f"Verified {result['verification']['frames']} native frames; "
-                  f"{len(result['repaired'])} repaired, {len(result['skipped'])} skipped, "
-                  f"{len(result['quality_rejected'])} rejected by quality checks")
+            raise ValueError("Renderer checkpoint is paused. Use analyze_cadence.py for the "
+                             "read-only workflow until cadence review is complete.")
     except (ValueError,RuntimeError,OSError) as error:
         parser.exit(2,f"Repair refused: {error}\n")
 

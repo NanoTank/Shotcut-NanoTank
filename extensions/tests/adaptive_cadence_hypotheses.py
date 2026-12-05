@@ -11,10 +11,12 @@ import sys
 from workspace import ROOT, Workspace
 
 sys.path[:0]=[str(ROOT/"extensions/tests/cadence_phase1"),str(ROOT/"extensions/tests/cadence_phase2"),
-              str(ROOT/"extensions/tests/cadence_hypotheses")]
+              str(ROOT/"extensions/tests/cadence_hypotheses"),
+              str(ROOT/"extensions/prototypes/adaptive-cadence-phase3")]
 from holdout import make as make_holdouts
 from fixtures import build as make_fixtures
 from media import require, resources, run, sha256, write_json
+from repair_plan import build as build_plan
 
 BASELINE = ROOT/"extensions/prototypes/adaptive-cadence-phase2/analyze.py"
 CLI = ROOT/"extensions/prototypes/adaptive-cadence-phase3/analyze_cadence.py"
@@ -158,13 +160,15 @@ def main():
         planfile=directory/"native-plan.json"
         basetime,newtime=directory/"phase2.time",directory/"phase3.time"
         run(work,[sys.executable,"-B",str(BASELINE),str(source),str(basefile)],timing=basetime)
-        run(work,[sys.executable,"-B",str(CLI),str(source),"--report",str(newfile),
-                  "--plan",str(planfile),"--max-refinements",str(args.max_refinements)],timing=newtime)
-        before,after,plan=(json.loads(p.read_text()) for p in (basefile,newfile,planfile))
-        require(before["source_sha256"]==after["source_sha256"]==sha256(source)==checksum,
+        run(work,[sys.executable,"-B",str(CLI),"analyze",str(source),"--report",str(newfile),
+                  "--max-refinements",str(args.max_refinements)],timing=newtime)
+        before,after=(json.loads(p.read_text()) for p in (basefile,newfile))
+        plan=build_plan(after)
+        write_json(planfile,plan)
+        require(before["source_sha256"]==after["source"]["sha256"]==sha256(source)==checksum,
                 "Read-only analyzer changed or used a different input file")
         # Ground truth is loaded only after both analyzers have finished.
-        result=evaluate(before,after,plan,json.loads(truth.read_text()),args.max_refinements)
+        result=evaluate(before,after,plan["native_plan"],json.loads(truth.read_text()),args.max_refinements)
         result["performance"]={"phase2":resources(basetime),"phase3":resources(newtime)}
         result["processing"]=after["processing"]
         report["cases"][label]=result

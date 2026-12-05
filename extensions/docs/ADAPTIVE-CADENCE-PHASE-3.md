@@ -81,26 +81,52 @@ wendet auf dieselben dekodierten Beobachtungen ein separates Verfahren an.
    Phase-2-Qualifikation für Anker und Stillstände. Szenengrenzen und
    eindeutig unterschiedliche Originalbilder sind ausgeschlossen.
    Phase-2-Befunde ohne bestätigte Hypothese bleiben Diagnose. Der
-   Analysepfad liest Medien und erzeugt ausschließlich Berichte und
-   gegebenenfalls einen Plan für vorhandene native Slots.
+   Analysepfad liest Medien und erzeugt ausschließlich Berichte. Ein eigener
+   Planungsschritt erstellt Vorschläge für vorhandene native Slots.
 
-## CLI für reale Clips
+## CLI für reale Clips und persistente Pläne
 
 Vorausgesetzt wird dieselbe lokale Python-Umgebung mit OpenCV, NumPy,
 FFmpeg und ffprobe wie für Phase 2.
 
 ```bash
-python3 -B extensions/prototypes/adaptive-cadence-phase3/analyze_cadence.py \
-  /pfad/clip.mp4 --report /tmp/cadence-analysis.json \
-  --plan /tmp/cadence-native-plan.json --max-refinements 3
+tool=extensions/prototypes/adaptive-cadence-phase3/analyze_cadence.py
+python3 -B "$tool" analyze /pfad/clip.mp4 --report /tmp/cadence-analysis.json
+python3 -B "$tool" plan /pfad/clip.mp4 \
+  --analysis /tmp/cadence-analysis.json --output /tmp/cadence-native-plan.json
+python3 -B "$tool" validate /pfad/clip.mp4 --plan /tmp/cadence-native-plan.json
+python3 -B "$tool" inspect --plan /tmp/cadence-native-plan.json --slot 42
 ```
 
-Der Befehl erzeugt zusätzlich `cadence-analysis.md`. `--markdown`
-legt den Pfad explizit fest. Die JSON-Datei enthält Beobachtungen,
-Ableitungsfenster, Projektionen, einzelne Widersprüche samt PTS, die
-Diagnose der nächsten Hypothese und den unveränderten Quellhash. Der
-optionale native Plan hält Framezahl, Quell-PTS und Dauern fest. Der
-Analysepfad hat keine RIFE- oder Rendererabhängigkeit.
+`analyze` schreibt nur Analyse-JSON und einen Markdown-Bericht.
+`--markdown` setzt den Textberichtspfad und `--max-refinements` die maximale
+Zahl späterer Hypothesenverfeinerungen. Der separate Befehl `plan`
+überprüft die Analyse mit einem erneuten Nur-Lese-Lauf. Er schreibt
+einen Plan mit fehlender Benutzerfreigabe. Mit `--exclude INDEX` lassen
+sich technisch vorgeschlagene Slots bei der Planung deaktivieren.
+Frameindizes sind nullbasiert.
+
+Das Format `nanotank.cadence.repair-plan` Version 1 enthält einen
+SHA-256-basierten Medienbezeichner, Dateigröße, Stream und native
+Darstellungseigenschaften, genaue rationale PTS, Displayintervalle und
+dekodierte Frame-Dauern. Es enthält die Algorithmusversion und
+deren Quellfingerabdruck, Parameter, sämtliche Versuche, Bildverifikation,
+Abweichungen und lokale Modelle. Pro Slot sind seine Disposition, der
+Ausschlussgrund und gegebenenfalls die Interpolationsanker dokumentiert.
+Ein ausgeschlossener Vorschlag bleibt als frühere Entscheidung sichtbar.
+Der Ausgabezeitvertrag enthält verpflichtende native Framezahl, Zeitpunkte,
+Dauern, Clipgrenzen, Rateklasse, Audiouhr und Schutz der Originalbilder.
+Dateinamen und lokale Pfade werden für die Identifikation nicht benötigt.
+
+Der kanonische SHA-256-Siegelwert erkennt Dateiveränderungen. `validate`
+bindet den Plan zusätzlich an die tatsächlichen Quellbytes, reproduziert
+die Analyse und vergleicht den vollständig neu aufgebauten Plan.
+Eine neue Prüfsumme über einen manipulierten Plan genügt damit nicht.
+Ein byteidentischer Clip an einem anderen Pfad bleibt verwendbar.
+`inspect` prüft das Artefaktsiegel und zeigt einzelne Entscheidungen
+mit tatsächlichen PTS und Hypothesenprüfungen. Der Befehl führt keine
+Medienprüfung durch. Der Analyse- und Planpfad lädt RIFE nicht. Der
+historische Renderer-Einstieg ist in diesem Stand gesperrt.
 
 Den Medienvergleich führt
 `python3 -B extensions/tests/adaptive_cadence_hypotheses.py` aus.
@@ -258,3 +284,15 @@ wurden auf dem SSH-Origin gepusht und anhand ihrer Remote-Ref verifiziert.
 | Widerspruchsanalyse und Verfeinerung | `5e347534eb7d984b160acde7361e490597a150b4` |
 | Unabhängige Validierung | `06212a1c` |
 | Entscheidungsprotokoll und CLI | `c0ae8c57f4219141a9f962a503a474093d6a7f9d` |
+
+### Prüfung des persistenten Planformats
+
+Der CLI-Vertragstest mit T02 und T04 prüft die Trennung von Analyse und
+Planung, Wiederladen, byteidentische Quellen an neuem Pfad, falsche Quellen,
+Slot-Inspektion, Ausschlüsse, Dateikollisionen sowie Manipulation von
+Analyse und Plan mit neu berechnetem Siegel. Er prüft außerdem das
+Sicherheitsverhalten des zurückgestellten Renderer-Einstiegs und den
+unveränderten VFR-Plan. Der erste JSON-Rundlauf scheiterte an der
+Sortierung numerischer Ledger-Schlüssel. Nach Normalisierung auf
+JSON-Schlüssel bestand der Vertragstest. Lokaler Nachweis
+`test-work/reports/d6596308cff54458b0f306eeff0f372f/contract.json`.

@@ -39,7 +39,7 @@ class Observation:
             return CONFIRMED, "native_match_with_motion_on_both_sides"
         distinct = self.local_ratio is not None and self.local_ratio>.68
         if distinct and self.phase2_label in ("intact_original","suspected_motion_gap"):
-            if not self.native_match and self.motion_context>.38 and self.coarse_energy>.45:
+            if not self.native_match and self.motion_context>.38 and (self.coarse_energy or 0.)>.45:
                 return CONTRADICTED, "distinct_moving_original"
         if not self.native_match and moving>.20 and self.motion_context>.42:
             compact = (self.local_ratio is not None and self.local_ratio<.27

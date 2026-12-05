@@ -1,11 +1,11 @@
 # Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 """Explain held-out contradictions and propose a justified next model."""
+from bisect import bisect_left
 from collections import Counter
-from fractions import Fraction
 
 from derive import derive, fit_stats
 from evidence import CONFIRMED, CONTRADICTED
-from hypothesis import Hypothesis, Model
+from hypothesis import Hypothesis
 
 
 def in_models(hypothesis,index):
@@ -72,6 +72,11 @@ def feedback(records,hypothesis):
         explanations.append("localized_conflicts_or_phase_shift")
     if len(shifted)>=2 and sum(abs(x)==1 for x in shifted)>=2:
         explanations.append("one_frame_residuals_suggest_fraction_or_gap_pattern")
+        earlier=sum(x==-1 for x in shifted)
+        later=sum(x==1 for x in shifted)
+        if max(earlier,later)*3>=2*len(shifted):
+            explanations.append("prefer_earlier_fit_projection" if earlier>later
+                                else "prefer_later_fit_projection")
     for group in records:
         expected = sorted(r["index"] for r in group["predicted"] if r["status"]==CONFIRMED)
         occupied = {r["index"]:r for r in group["predicted"]}
@@ -138,6 +143,21 @@ def refine(items,windows,nominal,initial,previous,signals,seen):
 
     predicted = previous.hypothesis.predictions(items)
     candidates = []
+    direction = (-1 if "prefer_earlier_fit_projection" in signals
+                 else 1 if "prefer_later_fit_projection" in signals else 0)
+
+    def agreement(alternative):
+        if not direction:
+            return 0
+        ordered=sorted(alternative)
+        offsets=[]
+        for i in predicted:
+            j=bisect_left(ordered,i)
+            nearby=[ordered[k]-i for k in (j-1,j) if 0<=k<len(ordered) and abs(ordered[k]-i)<=2]
+            if nearby:
+                offsets.append(min(nearby,key=abs))
+        return direction*sum(offsets)/max(1,len(offsets))
+
     for candidate in pool:
         alternative = candidate.hypothesis.predictions(items)
         # Rephrasing the same set of predictions adds no evidence.
@@ -145,7 +165,8 @@ def refine(items,windows,nominal,initial,previous,signals,seen):
             continue
         if candidate.fit_f1<max(.49,previous.fit_f1-.18) or not signals:
             continue
-        candidates.append(candidate)
+        candidates.append((candidate,agreement(alternative)))
     if not candidates:
         return None
-    return min(candidates,key=lambda r:(priority(r),-r.preference,-r.fit_confirmed,r.fit_conflicts))
+    return min(candidates,key=lambda item:(priority(item[0]),-item[1],-item[0].preference,
+                                           -item[0].fit_confirmed,item[0].fit_conflicts))[0]

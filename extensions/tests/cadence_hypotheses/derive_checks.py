@@ -17,6 +17,7 @@ def check():
         (set(regular),"integer"),
         ({round(2+k*F(31,7)) for k in range(110) if 2+k*F(31,7)<n},"fractional"),
         ({i for i in range(n) if (i-3)%16 in (0,4,11)},"pattern"),
+        ({round(3+k*F(211,35)) for k in range(90) if 3+k*F(211,35)<n},"fractional"),
     ]
     for expected,family in examples:
         items=tuple(point(i,i in expected) for i in range(n))

@@ -52,6 +52,61 @@ def integer_models(gaps,anchors,start,stop):
                         reason="dominant_frame_gap" if support else "observed_gap_multiples")
 
 
+def phase_estimates(anchors,period):
+    residues = Counter(Fraction(i)%period for i in anchors)
+    bounds = sorted({(x+d)%period for x in residues for d in (-Fraction(1,2),Fraction(1,2))})
+    circular = [*bounds,bounds[0]+period]
+    phases = [((a+b)/2)%period for a,b in zip(circular,circular[1:])]
+
+    def support(phase):
+        return sum(n for t,n in residues.items() if
+                   min((phase-t)%period,(t-phase)%period)<Fraction(1,2))
+
+    return sorted(phases,key=lambda phase:(-support(phase),phase.denominator,phase))[:5]
+
+
+def drift_models(gaps,anchors,start,stop):
+    common = Counter(g for run in gaps for g in run if 2<=g<=150)
+    for p,support in common.most_common(3):
+        if support<4 or len({i%p for i in anchors})<2:
+            continue
+        # Follow phase increments between neighboring derivation anchors.
+        # Each rounded frame bounds the latent lattice by half a frame.
+        # Intersect the slope constraints across separated observed anchors;
+        # this resolves a slow drift absent from any single fit window.
+        ordinal = [0]
+        for x,y in zip(anchors,anchors[1:]):
+            ordinal.append(ordinal[-1]+round(Fraction(y-x,p)))
+        # Bound quadratic work on long clips without changing the observation ledger.
+        stride = max(1,len(anchors)//48)
+        sampled = list(zip(anchors[::stride],ordinal[::stride]))
+        bounds = [(Fraction(y-x-1,j-i),Fraction(y-x+1,j-i))
+                  for n,(x,i) in enumerate(sampled) for y,j in sampled[n+1:] if j-i>=4]
+        slopes = Counter()
+        for trim in (0, len(bounds)//20):
+            if bounds:
+                lo = sorted((a for a,_ in bounds),reverse=True)[trim]
+                hi = sorted(b for _,b in bounds)[trim]
+                if lo<hi:
+                    for part in (1,2,3):
+                        rate=(lo*(4-part)+hi*part)/4
+                        if rate.denominator>1 and abs(rate-p)<=Fraction(1,8):
+                            slopes[rate]+=len(anchors)
+        for a in anchors[:6]:
+            for b in anchors[-6:]:
+                count = round(Fraction(b-a,p))
+                for k in (count-1,count,count+1):
+                    if k>=12:
+                        for correction in (-1,0,1):
+                            rate = Fraction(b-a+correction,k).limit_denominator(240)
+                            if rate.denominator>1 and abs(rate-p)<=Fraction(1,8):
+                                slopes[rate]+=1
+        for period,_ in slopes.most_common(10):
+            for phase in phase_estimates(anchors,period):
+                yield Model("fractional",start,stop,phase,period,
+                            reason="gradual_phase_drift_across_separated_derivation_windows")
+
+
 def fractional_models(gaps,anchors,start,stop):
     counts = Counter(g for run in gaps for g in run if 2<=g<=150)
     neighboring = [(k,counts[k]+counts[k+1]) for k,_ in counts.most_common(6) if counts[k+1]]
@@ -80,14 +135,7 @@ def fractional_models(gaps,anchors,start,stop):
     for p,_ in periods.most_common(12):
         if p.denominator==1:
             continue
-        residues = Counter(Fraction(i)%p for i in anchors)
-        bounds = sorted({(x+d)%p for x in residues for d in (-Fraction(1,2),Fraction(1,2))})
-        circular = [*bounds,bounds[0]+p]
-        phases = [((a+b)/2)%p for a,b in zip(circular,circular[1:])]
-        def support(phase):
-            return sum(n for t,n in residues.items() if min((phase-t)%p,(t-phase)%p)<Fraction(1,2))
-        phases.sort(key=lambda phase:(-support(phase),phase.denominator,phase))
-        for phase in phases[:5]:
+        for phase in phase_estimates(anchors,p):
             yield Model("fractional",start,stop,phase,p,reason="adjacent_gap_lengths_with_cumulative_drift")
 
 
@@ -164,7 +212,7 @@ def derive(items,windows,nominal,start=0,stop=None):
     positives=set(anchors)
     negatives={i for i in domain if items[i].verdict()[0]==CONTRADICTED}
     models=(*integer_models(gaps,anchors,start,stop),*fractional_models(gaps,anchors,start,stop),
-            *motif_models(gaps,anchors,start,stop),*time_models(items,groups,anchors,start,stop,nominal))
+            *drift_models(gaps,anchors,start,stop),*motif_models(gaps,anchors,start,stop),*time_models(items,groups,anchors,start,stop,nominal))
     choices = [fit_stats(Hypothesis((m,),m.reason),items,domain,positives,negatives) for m in set(models)]
     choices = [r for r in choices if r.fit_confirmed>=4 and r.fit_f1>=.47]
     choices.sort(key=lambda r:(-r.preference,-r.fit_confirmed,r.fit_conflicts,

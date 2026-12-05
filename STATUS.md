@@ -1,3 +1,24 @@
+# Adaptive Frame Cadence · Phase 1
+
+Copyright (C) 2026 NanoTank.
+
+Lokaler 1080p-Prüfstand auf `feature/adaptive-cadence-phase1`. T01–T08 in
+FFV1/PCM und zwei H.264/AAC-Bitraten, unabhängige 120-, 25-, 24-, 23,976-,
+29,97-fps- und VFR-Referenzen sowie Ground Truth aus FFmpegs Bildauswahl.
+Vollständiger Messlauf für alle 24 Eingaben. Der adaptive Prototyp findet
+387 von 566 künstlichen Kopien verlustfrei und 235 bei niedriger Bitrate.
+`mpdecimate` erkennt verlustfreie Kopien vollständig, markiert aber
+natürliche Haltephasen mit und behebt nach CFR-Rekonstruktion die
+Bewegungssprünge praktisch nicht. Der automatische FrameRepair-Worker
+qualifiziert keine der acht verlustfreien Eingaben. Phase 2 setzt auf lokale
+PTS-Evidenz, einen überprüfbaren Reparaturplan und zeitbasierte Interpolation.
+
+Generator und Auswertung sind außerhalb des Produktpfads. Der lokale
+Datensatz liegt unter `build/adaptive-cadence-fixtures/`.
+[Messmatrix, Reproduktion und Phase-2-Architektur](extensions/docs/ADAPTIVE-CADENCE-PHASE-1.md)
+
+---
+
 # Performance und Stabilität · Freigabe zur Übernahme nach main
 
 Copyright (C) 2026 NanoTank.

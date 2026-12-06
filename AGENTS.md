@@ -37,6 +37,10 @@
 - Manual-review runs remain until explicit approval. Failed runs retain diagnosis;
   cancelled runs stop owned descendants before cleanup. Respect active locks and
   exclusive file leases. Never delete shared caches/builds while tests run.
+- After the last use of a reproducible build or test environment, remove it
+  under the global cleanup rule. Document allocated bytes before and after each
+  phase, actual space reclaimed, and the reason for any larger artifact still
+  required. Retain the compact evidence for diagnosed failures.
 - User media and intentionally persistent RIFE results belong outside `test-work/`
   and must never be adopted for automatic cleanup. Never delete tracked sources,
   templates, regression references or documentation. Legacy directories require a

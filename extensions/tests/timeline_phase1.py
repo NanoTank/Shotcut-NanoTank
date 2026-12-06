@@ -8,7 +8,10 @@ from collections import Counter
 from dataclasses import asdict
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 
 import timeline_diagnostics as diagnostics
@@ -21,20 +24,49 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def summarize_model(events):
+def summarize_counts(events, key):
     changes = {}
     for event in events:
-        if "model" in event:
+        if key in event:
             row = changes.setdefault(event["operation"], Counter())
-            row.update(event["model"])
+            row.update(event[key])
     return {name: dict(counts) for name, counts in changes.items()}
 
 
-def run_case(workspace, args, case, run):
-    directory = workspace.path / f"{case.name}-{run}"
-    directory.mkdir()
+def label_history(events):
+    edit = None
+    for event in events:
+        if "target" in event:
+            edit = event["target"]
+        operation = event.get("operation")
+        if edit and operation in ("undo", "redo"):
+            yield {**event, "operation": f"{operation}_after_{edit}"}
+
+
+def measure_media_decode(workspace, bundle, media):
+    results = {}
+    for name in media:
+        timings = []
+        for _ in range(3):
+            probe = workspace.run(
+                [str((bundle / "ffmpeg").resolve()), "-nostdin", "-nostats", "-benchmark",
+                 "-threads", "4", "-i", str(workspace.path / "media" / name),
+                 "-map", "0:0", "-f", "null", "-"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=60, check=True,
+            )
+            reading = re.search(r"bench: utime=([\d.]+)s stime=([\d.]+)s rtime=([\d.]+)s", probe.stderr)
+            if not reading:
+                raise ValueError(f"missing FFmpeg decode benchmark for {name}")
+            user, system, elapsed = map(float, reading.groups())
+            timings.append({"elapsed_ms": elapsed * 1000, "cpu_ms": (user + system) * 1000})
+        results[name] = {key: diagnostics.stats([sample[key] for sample in timings])
+                         for key in timings[0]}
+    return results
+
+
+def observe_case(workspace, directory, media, args, case, run):
     project = directory / "fixture.mlt"
-    write_project(case, project, "../media")
+    write_project(case, project, os.path.relpath(media, directory))
     validate_project(case, project)
     (directory / "warm.mlt").write_bytes(project.read_bytes())
     env = diagnostics.isolated_env(directory, args.platform, args.bundle,
@@ -42,6 +74,14 @@ def run_case(workspace, args, case, run):
     if case.proxy:
         with (directory / "app/shotcut.ini").open("a") as settings:
             settings.write("\n[proxy]\nenabled=true\n")
+    if args.open_only:
+        env["NANOTANK_TIMELINE_OPEN_ONLY"] = "1"
+    if args.detach_view:
+        env["NANOTANK_TIMELINE_DETACH_VIEW"] = "1"
+    if args.codec_probe:
+        env["LD_PRELOAD"] = str(args.codec_probe.resolve())
+    if args.sample_gpu:
+        env["NANOTANK_TIMELINE_GPU"] = "1"
     env.update(NANOTANK_TIMELINE_DIAGNOSTICS=str(directory), NANOTANK_TIMELINE_PHASE1="1",
                NANOTANK_TIMELINE_CLIPS=str(case.clips),
                NANOTANK_TIMELINE_TRACKS=str(case.audio_tracks + case.video_tracks),
@@ -56,26 +96,47 @@ def run_case(workspace, args, case, run):
                   env=env, timeout=args.timeout + 15)
     trace = directory / "events.jsonl"
     events = [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
+    events.extend(list(label_history(events)))
     if trace.exists():
         trace.rename(directory / "events.log")
     process_file = directory / "process.json"
     process = json.loads(process_file.read_text()) if process_file.exists() else {}
     process.pop("pid", None)
+    gpu_file = directory / "gpu-samples.json"
+    gpu = json.loads(gpu_file.read_text()) if gpu_file.exists() else {}
     passed = process.get("returncode") == 0 and any(event.get("passed") for event in events)
     result = {
         "case": asdict(case),
         "run": run,
+        "workspace_id": workspace.id,
         "passed": passed,
         "process": process,
+        "gpu": {key: diagnostics.stats([row[column] for row in gpu["samples"]])
+                for column, key in enumerate(gpu.get("fields", []))
+                if column and gpu["samples"]},
+        "gpu_error": gpu.get("error"),
         "qt": next((event["qt"] for event in events if "qt" in event), None),
         "graph": next((event for event in events if event.get("operation") == "loaded_graph"), None),
         "memory": [event for event in events if event.get("operation") == "edit_memory"],
         "operations": diagnostics.summarize(events),
-        "model_signals": summarize_model(events),
+        "model_signals": summarize_counts(events, "model"),
+        "layout_probe": summarize_counts(events, "layout_probe"),
         "last_started": next((event["begin"] for event in reversed(events) if "begin" in event), None),
         "error": next((event["error"] for event in events if "error" in event), None),
     }
     return result, events
+
+
+def run_case(media, args, case, run):
+    workspace = Workspace("timeline", f"{case.name}-{run}",
+                          report_files=("events.log", "process.json", "process-samples.json", "gpu-samples.json"))
+    try:
+        result, events = observe_case(workspace, workspace.path, media, args, case, run)
+        if result["passed"]:
+            workspace.success()
+        return result, events
+    finally:
+        workspace.finish()
 
 
 def main():
@@ -86,6 +147,7 @@ def main():
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "xcb", "wayland"))
     parser.add_argument("--size", type=int, nargs=2, default=(1280, 900), metavar=("WIDTH", "HEIGHT"))
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--first-run", type=int, default=1, help="first run number for resuming a matrix")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--stress", type=int, default=0, help="number of additional paused edit/undo cycles")
     parser.add_argument("--dwell-ms", type=int, default=40,
@@ -93,11 +155,20 @@ def main():
     parser.add_argument("--warmup-ms", type=int, default=750, help="settling delay after the first open")
     parser.add_argument("--timeout", type=int, default=240, help="watchdog seconds per application instance")
     parser.add_argument("--seed", type=int, default=20261206)
+    parser.add_argument("--open-only", action="store_true", help="measure just first and warm project opening")
+    parser.add_argument("--detach-view", action="store_true",
+                        help="detach Timeline QML in an open-only diagnostic")
+    parser.add_argument("--codec-probe", type=Path, help="optional libavcodec allocation probe (.so)")
+    parser.add_argument("--sample-gpu", action="store_true", help="sample whole-device NVIDIA GPU and VRAM use")
+    parser.add_argument("--decode-probe", action="store_true",
+                        help="also measure software stream decoding with the bundled FFmpeg")
     args = parser.parse_args()
-    if min(args.runs, args.repeats, args.dwell_ms, args.warmup_ms, args.timeout, *args.size) < 1:
+    if min(args.runs, args.first_run, args.repeats, args.dwell_ms, args.warmup_ms, args.timeout, *args.size) < 1:
         parser.error("run counts, delays, timeout and window dimensions must be positive")
     if args.stress < 0:
         parser.error("--stress cannot be negative")
+    if args.detach_view and not args.open_only:
+        parser.error("--detach-view requires --open-only")
     if not args.executable.is_file() or not (args.bundle / "lib/mlt-7").is_dir():
         parser.error("an instrumented executable and complete portable runtime are required")
     cases = [MATRIX[name] for name in dict.fromkeys(args.cases)]
@@ -112,6 +183,10 @@ def main():
             "seed": args.seed,
             "dwell_ms": args.dwell_ms,
             "warmup_ms": args.warmup_ms,
+            "open_only": args.open_only,
+            "detach_view": args.detach_view,
+            "codec_probe_sha256": digest(args.codec_probe) if args.codec_probe else None,
+            "sample_gpu": args.sample_gpu,
             "media": media_bank(workspace, cases),
         }
         (workspace.path / "measurement.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -119,20 +194,25 @@ def main():
         by_case = {case.name: [] for case in cases}
         failures = 0
         with reports.open("w") as log:
-            for run in range(1, args.runs + 1):
+            for run in range(args.first_run, args.first_run + args.runs):
                 # Reverse alternating passes to reduce systematic order bias.
                 for case in cases if run % 2 else reversed(cases):
-                    result, events = run_case(workspace, args, case, run)
+                    result, events = run_case(workspace.path / "media", args, case, run)
                     print(json.dumps(result), file=log, flush=True)
+                    completed = run - args.first_run + 1
                     if result["passed"]:
                         by_case[case.name].extend(events)
                     failures += not result["passed"]
-                    print(f"{case.name} {run}/{args.runs}: "
+                    print(f"{case.name} {completed}/{args.runs}: "
                           f"{'pass' if result['passed'] else 'FAIL'}", flush=True)
         summary = {name: {"operations": diagnostics.summarize(events),
-                          "model_signals": summarize_model(events)}
+                          "model_signals": summarize_counts(events, "model"),
+                          "layout_probe": summarize_counts(events, "layout_probe")}
                    for name, events in by_case.items()}
         (workspace.path / "summary.json").write_text(json.dumps(summary, separators=(",", ":")) + "\n")
+        if args.decode_probe:
+            decode = measure_media_decode(workspace, args.bundle, metadata["media"])
+            (workspace.path / "decode.json").write_text(json.dumps(decode, indent=2) + "\n")
         if not failures:
             workspace.success()
         return bool(failures)

@@ -283,6 +283,13 @@ void countDelegates(QQuickItem *item, const QRectF &viewport, int &total, int &v
         countDelegates(child, viewport, total, visible);
 }
 
+QVariantMap layoutCounters(QQuickWidget *view)
+{
+    const auto *root = view->rootObject();
+    return root ? root->property("phase1LayoutProbe").value<QJSValue>().toVariant().toMap()
+                : QVariantMap();
+}
+
 void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &work)
 {
     const auto write = [&](const QJsonObject &record) {
@@ -307,12 +314,18 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     auto *model = dock->model();
     auto *undo = window->undoStack();
     const bool phase1 = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_PHASE1");
+    const bool openOnly = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_OPEN_ONLY");
+    const bool detachView = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_DETACH_VIEW");
     const int testWidth = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_WIDTH");
     const int testHeight = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_HEIGHT");
     window->resize(testWidth > 0 ? testWidth : 1280, testHeight > 0 ? testHeight : 900);
     dock->show();
     require(QMetaObject::invokeMethod(dock, "load", Qt::DirectConnection, Q_ARG(bool, false)),
             "load Timeline");
+    auto *view = dock->findChild<QQuickWidget *>();
+    require(view != nullptr, "Timeline widget before project open");
+    if (detachView)
+        view->setSource(QUrl());
     const int dwell = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_DWELL");
     int checkpoint = 0;
     QElapsedTimer operationClock;
@@ -324,9 +337,7 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     TimelinePaintObserver paint;
     if (phase1) {
         paint.operation = &operationClock;
-        auto *quick = dock->findChild<QQuickWidget *>();
-        require(quick != nullptr, "Timeline widget before project open");
-        quick->installEventFilter(&paint);
+        view->installEventFilter(&paint);
         const auto update = [&](const char *key, int count) {
             if (!operationClock.isValid())
                 return;
@@ -365,6 +376,7 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     });
     const auto measure = [&](const QString &name, const auto &operation) {
         write({{"begin", name}, {"checkpoint", checkpoint}});
+        const auto layoutBefore = phase1 ? layoutCounters(view) : QVariantMap();
         lastTick = clock.elapsed();
         maxGap = 0;
         commitTime = -1;
@@ -393,6 +405,13 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
                 sample.insert("first_paint_ms", paint.firstPaint / 1e6);
         }
         operationClock.invalidate();
+        if (!layoutBefore.isEmpty()) {
+            QJsonObject counts;
+            const auto layoutAfter = layoutCounters(view);
+            for (auto it = layoutBefore.constBegin(); it != layoutBefore.constEnd(); ++it)
+                counts.insert(it.key(), layoutAfter.value(it.key()).toInt() - it.value().toInt());
+            sample.insert("layout_probe", counts);
+        }
         write(sample);
         trace.flush();
     };
@@ -491,15 +510,15 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         return;
     }
 
-    auto *view = dock->findChild<QQuickWidget *>();
-    require(view && view->rootObject(), "timeline QML");
-    auto *flickable = view->rootObject()->findChild<QQuickItem *>("timelineTracksFlickable");
-    require(flickable, "timeline scroll view");
+    auto *root = view->rootObject();
+    auto *flickable = root ? root->findChild<QQuickItem *>("timelineTracksFlickable") : nullptr;
+    require(detachView ? !root : flickable != nullptr, "timeline view state");
     if (phase1) {
         int delegates = 0;
         int visible = 0;
-        countDelegates(view->rootObject(), flickable->mapRectToScene(flickable->boundingRect()),
-                       delegates, visible);
+        if (flickable)
+            countDelegates(root, flickable->mapRectToScene(flickable->boundingRect()),
+                           delegates, visible);
         auto snapshot = resourceSnapshot(model);
         snapshot.insert("operation", "loaded_graph");
         snapshot.insert("delegates", delegates);
@@ -509,6 +528,13 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         snapshot.insert("zoom", model->scaleFactor());
         snapshot.insert("fps", MLT.profile().fps());
         write(snapshot);
+    }
+    if (openOnly) {
+        open("open_again", work + "/warm.mlt");
+        require(model->rowCount() == expectedTracks && (!detachView || !view->rootObject()),
+                "reopen model or view differs");
+        write({{"passed", true}});
+        return;
     }
     const bool verify = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY");
     const auto verifyLayout = [&] {
@@ -869,16 +895,21 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         }
         measure("save", [&] { require(window->saveXML(work + "/saved.mlt"), "save XML"); });
     }
-    for (int index = 0; index < stress; ++index)
-        if (phase1 && index % 25 == 0) {
-            auto snapshot = resourceSnapshot(model);
-            snapshot.insert("operation", "edit_memory");
-            snapshot.insert("cycle", index);
-            write(snapshot);
-            edit(edits.at(random.bounded(edits.size())), index % 3 == 0);
-        } else {
-            edit(edits.at(random.bounded(edits.size())), index % 3 == 0);
-        }
+    const auto editMemory = [&](int cycle) {
+        auto snapshot = resourceSnapshot(model);
+        snapshot.insert("operation", "edit_memory");
+        snapshot.insert("cycle", cycle);
+        write(snapshot);
+    };
+    for (int index = 0; index < stress; ++index) {
+        if (phase1 && index % 25 == 0)
+            editMemory(index);
+        edit(edits.at(random.bounded(edits.size())), index % 3 == 0);
+    }
+    if (phase1 && stress > 0) {
+        pump(500);
+        editMemory(stress);
+    }
 
     require(undo->isClean(), "fixture dirty after undo");
     window->setWindowModified(false);

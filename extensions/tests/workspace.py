@@ -170,7 +170,7 @@ class Registry:
 
 
 class Workspace:
-    def __init__(self, component, label, *, manual=False, project=ROOT, signals=True):
+    def __init__(self, component, label, *, manual=False, project=ROOT, signals=True, report_files=None):
         if not SLUG.fullmatch(component) or not SLUG.fullmatch(label) or component=='reports':
             raise ValueError('Component and label must be simple slugs')
         self.registry=Registry(project)
@@ -190,6 +190,7 @@ class Workspace:
         self.lease=(self.registry.registry/(self.id+'.lock')).open('a+')
         fcntl.flock(self.lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
         self.closed=False;self.cancelled=False;self.handlers={}
+        self.report_files = frozenset(report_files) if report_files is not None else None
         if signals:
             for sig in (signal.SIGTERM,signal.SIGINT):
                 self.handlers[sig]=signal.getsignal(sig)
@@ -246,10 +247,14 @@ class Workspace:
                 path=Path(parent)/name
                 if path.suffix not in ('.json','.log','.txt','.xml','.mlt','.framemd5','.audio-sha256'):
                     continue
+                relative = path.relative_to(self.path)
+                if self.data['state'] == 'passed' and self.report_files is not None:
+                    if relative.as_posix() not in self.report_files:
+                        continue
                 if path.is_symlink() or not path.is_file():continue
                 size=path.stat().st_size
                 if size>1024*1024 or size>budget:continue
-                target=self.report_path/path.relative_to(self.path)
+                target=self.report_path/relative
                 target.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(path,target);budget-=size
         atomic_json(self.report_path/'workspace-summary.json',self.data)

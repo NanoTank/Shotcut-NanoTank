@@ -289,10 +289,15 @@ def monitor(command, directory):
     """Run a single watchdog child and sample Linux process totals."""
     log = directory / "application.log"
     samples = []
+    gpu_samples = []
+    gpu_error = None
     start = time.monotonic()
+    initial_load = os.getloadavg()
     deadline = start + int(os.environ["NANOTANK_TIMELINE_TIMEOUT"])
     timed_out = False
     phase1 = bool(os.environ.get("NANOTANK_TIMELINE_PHASE1"))
+    sample_gpu = bool(os.environ.get("NANOTANK_TIMELINE_GPU"))
+    next_gpu_sample = start
     with log.open("wb") as output:
         child = subprocess.Popen(command, cwd=directory, stdout=output, stderr=subprocess.STDOUT)
         try:
@@ -301,6 +306,21 @@ def monitor(command, directory):
                     samples.append((time.monotonic() - start, *process_sample(child.pid)))
                 except (FileNotFoundError, ProcessLookupError, IndexError):
                     pass
+                now = time.monotonic()
+                if sample_gpu and now >= next_gpu_sample:
+                    try:
+                        query = subprocess.run(
+                            ["nvidia-smi", "--id=0",
+                             "--query-gpu=utilization.gpu,utilization.decoder,memory.used",
+                             "--format=csv,noheader,nounits"],
+                            capture_output=True, text=True, check=True, timeout=2,
+                        )
+                        values = [int(value.strip()) for value in query.stdout.split(",")]
+                        gpu_samples.append([round(now - start, 2), *values])
+                        next_gpu_sample = now + 1
+                    except (OSError, ValueError, subprocess.SubprocessError) as error:
+                        gpu_error = type(error).__name__
+                        sample_gpu = False
                 if time.monotonic() >= deadline:
                     timed_out = True
                     child.send_signal(signal.SIGABRT if os.environ.get("NANOTANK_TIMELINE_ABORT")
@@ -334,13 +354,21 @@ def monitor(command, directory):
         "peak_rss_mib": max((row[2] / (1024 * 1024) for row in samples), default=None),
         "peak_threads": max((row[3] for row in samples), default=None),
     }
-    (directory / "process.json").write_text(json.dumps(report, indent=2) + "\n")
     if phase1:
+        report["system_load_start"] = initial_load
+        report["system_load_end"] = os.getloadavg()
         rows = [[round(elapsed, 2), ticks, round(rss / (1024 * 1024), 2), threads]
                 for elapsed, ticks, rss, threads in samples]
         (directory / "process-samples.json").write_text(json.dumps({
             "fields": ["elapsed_s", "cpu_ticks", "rss_mib", "threads"],
             "ticks_per_second": os.sysconf("SC_CLK_TCK"), "samples": rows,
+        }) + "\n")
+    (directory / "process.json").write_text(json.dumps(report, indent=2) + "\n")
+    if gpu_samples or gpu_error:
+        (directory / "gpu-samples.json").write_text(json.dumps({
+            "scope": "whole GPU, index 0",
+            "fields": ["elapsed_s", "gpu_percent", "decoder_percent", "used_vram_mib"],
+            "samples": gpu_samples, "error": gpu_error,
         }) + "\n")
     return bool(child.returncode)
 
@@ -372,7 +400,8 @@ def isolated_env(directory, platform, bundle=None, sanitizer_lib=None, thumbnail
     settings = ("[player]\nprofile=\noldVideoOutput=true\npreviewHardwareDecoder=false\n"
                 f"[timeline]\nthumbnails={str(thumbnails).lower()}\nwaveforms={str(waveforms).lower()}\n")
     (appdata / "shotcut.ini").write_text(settings)
-    env = os.environ.copy()
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("NANOTANK_TIMELINE_")}
     env.update(SHOTCUT_NANOTANK_APPDATA=str(appdata), SHOTCUT_WATCHDOG="1",
                XDG_CONFIG_HOME=str(appdata / "config"), XDG_DATA_HOME=str(appdata / "data"),
                XDG_CACHE_HOME=str(appdata / "cache"), XDG_STATE_HOME=str(appdata / "state"),
@@ -403,17 +432,12 @@ def launch_env(args, directory, clips, tracks, wait):
                NANOTANK_TIMELINE_DWELL=str(args.dwell_ms),
                NANOTANK_TIMELINE_LONG=str(args.long_cuts),
                NANOTANK_TIMELINE_TIMEOUT=str(args.timeout))
-    env.pop("NANOTANK_TIMELINE_ABORT", None)
-    env.pop("NANOTANK_TIMELINE_VERIFY", None)
-    env.pop("NANOTANK_TIMELINE_REALISTIC", None)
     if args.realistic:
         env["NANOTANK_TIMELINE_REALISTIC"] = "1"
     if args.verify_timeline:
         env["NANOTANK_TIMELINE_VERIFY"] = "1"
     if args.core_on_timeout:
         env["NANOTANK_TIMELINE_ABORT"] = "1"
-    env.pop("NANOTANK_TIMELINE_SNAPSHOT", None)
-    env.pop("NANOTANK_TIMELINE_SAVE_CHECKPOINTS", None)
     if args.fresh_checkpoints:
         env["NANOTANK_TIMELINE_SAVE_CHECKPOINTS"] = "1"
     if args.codec_probe:

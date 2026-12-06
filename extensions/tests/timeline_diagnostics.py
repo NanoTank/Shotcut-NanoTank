@@ -388,16 +388,19 @@ def summarize(events):
             key: stats([record[key] for record in selected if key in record])
             for key in ("dispatch_ms", "observed_ms", "gui_gap_ms", "commit_ms", "presentation_ms",
                         "first_paint_ms", "first_model_ms", "last_model_ms", "first_frame_ms",
-                        "displayed_fps", "missing_positions", "consumer_drops")
+                        "displayed_fps", "missing_positions", "consumer_drops",
+                        "first_scene_frame_ms", "paint_serviced_ms", "layout_ms", "gesture_ms")
             if any(key in record for record in selected)
         }
     return result
 
 
-def isolated_env(directory, platform, bundle=None, sanitizer_lib=None, thumbnails=True, waveforms=True):
+def isolated_env(directory, platform, bundle=None, sanitizer_lib=None, thumbnails=True, waveforms=True,
+                 regular_graphics=False):
     appdata = directory / "app"
     (appdata / "runtime").mkdir(parents=True, mode=0o700)
-    settings = ("[player]\nprofile=\noldVideoOutput=true\npreviewHardwareDecoder=false\n"
+    old_output = str(not regular_graphics).lower()
+    settings = (f"[player]\nprofile=\noldVideoOutput={old_output}\npreviewHardwareDecoder=false\n"
                 f"[timeline]\nthumbnails={str(thumbnails).lower()}\nwaveforms={str(waveforms).lower()}\n")
     (appdata / "shotcut.ini").write_text(settings)
     env = {key: value for key, value in os.environ.items()
@@ -406,6 +409,10 @@ def isolated_env(directory, platform, bundle=None, sanitizer_lib=None, thumbnail
                XDG_CONFIG_HOME=str(appdata / "config"), XDG_DATA_HOME=str(appdata / "data"),
                XDG_CACHE_HOME=str(appdata / "cache"), XDG_STATE_HOME=str(appdata / "state"),
                QT_QPA_PLATFORM=platform, SDL_AUDIODRIVER="dummy")
+    if regular_graphics:
+        env.pop("QT_QUICK_BACKEND", None)
+        env.pop("QSG_RHI_BACKEND", None)
+        env["QSG_INFO"] = "1"
     if bundle:
         bundle = bundle.resolve()
         libraries = [str(bundle / "lib")]
@@ -440,6 +447,8 @@ def launch_env(args, directory, clips, tracks, wait):
         env["NANOTANK_TIMELINE_ABORT"] = "1"
     if args.fresh_checkpoints:
         env["NANOTANK_TIMELINE_SAVE_CHECKPOINTS"] = "1"
+    if args.long_cuts:
+        env["NANOTANK_TIMELINE_PHASE1"] = "1"
     if args.codec_probe:
         env["LD_PRELOAD"] = str(args.codec_probe.resolve())
     return env

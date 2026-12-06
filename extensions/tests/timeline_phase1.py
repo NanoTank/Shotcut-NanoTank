@@ -70,7 +70,8 @@ def observe_case(workspace, directory, media, args, case, run):
     validate_project(case, project)
     (directory / "warm.mlt").write_bytes(project.read_bytes())
     env = diagnostics.isolated_env(directory, args.platform, args.bundle,
-                                   thumbnails=case.thumbnails, waveforms=case.waveforms)
+                                   thumbnails=case.thumbnails, waveforms=case.waveforms,
+                                   regular_graphics=args.regular_graphics)
     if case.proxy:
         with (directory / "app/shotcut.ini").open("a") as settings:
             settings.write("\n[proxy]\nenabled=true\n")
@@ -84,6 +85,10 @@ def observe_case(workspace, directory, media, args, case, run):
         env["NANOTANK_TIMELINE_GPU"] = "1"
     if args.audio_drags:
         env["NANOTANK_TIMELINE_AUDIO_DRAGS"] = "1"
+    if args.edit_reference:
+        env["NANOTANK_TIMELINE_EDIT_REFERENCE"] = "1"
+    if args.verify:
+        env["NANOTANK_TIMELINE_VERIFY"] = "1"
     env.update(NANOTANK_TIMELINE_DIAGNOSTICS=str(directory), NANOTANK_TIMELINE_PHASE1="1",
                NANOTANK_TIMELINE_CLIPS=str(case.clips),
                NANOTANK_TIMELINE_TRACKS=str(case.audio_tracks + case.video_tracks),
@@ -167,6 +172,12 @@ def main():
                         help="also measure software stream decoding with the bundled FFmpeg")
     parser.add_argument("--audio-drags", action="store_true",
                         help="exercise QML mouse drags and compare release coordinates and clip positions")
+    parser.add_argument("--edit-reference", action="store_true",
+                        help="measure editing and Timeline painting with playback paused")
+    parser.add_argument("--regular-graphics", action="store_true",
+                        help="use the default graphics backend and video output in an isolated display")
+    parser.add_argument("--verify", action="store_true",
+                        help="assert delegate geometry and full track restoration outside timed intervals")
     args = parser.parse_args()
     if min(args.runs, args.first_run, args.repeats, args.dwell_ms, args.warmup_ms, args.timeout, *args.size) < 1:
         parser.error("run counts, delays, timeout and window dimensions must be positive")
@@ -174,6 +185,8 @@ def main():
         parser.error("--stress cannot be negative")
     if args.detach_view and not args.open_only:
         parser.error("--detach-view requires --open-only")
+    if args.regular_graphics and args.platform == "offscreen":
+        parser.error("--regular-graphics requires an isolated Wayland or X11 display")
     if args.audio_drags and (args.open_only or any(MATRIX[name].clips < 50 for name in args.cases)):
         parser.error("--audio-drags needs projects with at least 50 cuts and a Timeline view")
     if not args.executable.is_file() or not (args.bundle / "lib/mlt-7").is_dir():
@@ -195,6 +208,9 @@ def main():
             "codec_probe_sha256": digest(args.codec_probe) if args.codec_probe else None,
             "sample_gpu": args.sample_gpu,
             "audio_drags": args.audio_drags,
+            "edit_reference": args.edit_reference,
+            "regular_graphics": args.regular_graphics,
+            "verify": args.verify,
             "media": media_bank(workspace, cases),
         }
         (workspace.path / "measurement.json").write_text(json.dumps(metadata, indent=2) + "\n")

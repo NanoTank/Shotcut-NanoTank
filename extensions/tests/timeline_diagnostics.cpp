@@ -17,6 +17,7 @@
 #include <QEvent>
 #include <QEventLoop>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -25,7 +26,10 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <QQuickWindow>
+#include <QQmlContext>
 #include <QQmlEngine>
+#include <QSGRendererInterface>
 #include <QPushButton>
 #include <QPromise>
 #include <QRandomGenerator>
@@ -42,6 +46,21 @@
 #include <unistd.h>
 
 namespace {
+class TimelineProbeClock : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TimelineProbeClock(const QElapsedTimer &clock)
+        : m_clock(clock)
+    {}
+
+    Q_INVOKABLE double milliseconds() const { return m_clock.nsecsElapsed() / 1e6; }
+
+private:
+    const QElapsedTimer &m_clock;
+};
+
 void require(bool valid, const char *description)
 {
     if (!valid)
@@ -265,12 +284,20 @@ class TimelinePaintObserver : public QObject
 public:
     QElapsedTimer *operation = nullptr;
     qint64 firstPaint = -1;
+    qint64 paintServiced = -1;
+    unsigned interval = 0;
 
 protected:
     bool eventFilter(QObject *, QEvent *event) override
     {
-        if (event->type() == QEvent::Paint && operation && operation->isValid() && firstPaint < 0)
+        if (event->type() == QEvent::Paint && operation && operation->isValid() && firstPaint < 0) {
             firstPaint = operation->nsecsElapsed();
+            const auto recorded = interval;
+            QTimer::singleShot(0, this, [this, recorded] {
+                if (recorded == interval && operation->isValid())
+                    paintServiced = operation->nsecsElapsed();
+            });
+        }
         return false;
     }
 };
@@ -394,6 +421,15 @@ void audioDragProbe(MainWindow *window, QQuickWidget *view, QQuickItem *flickabl
             require(viewport.contains(press), "audio drag origin outside viewport");
             const int history = undo->index();
             QElapsedTimer elapsed;
+            QElapsedTimer heartbeat;
+            QTimer tick;
+            tick.setTimerType(Qt::PreciseTimer);
+            qint64 worstGap = 0;
+            heartbeat.start();
+            QObject::connect(&tick, &QTimer::timeout, &tick, [&] {
+                worstGap = std::max(worstGap, heartbeat.restart());
+            });
+            tick.start(10);
             elapsed.start();
             mouse(QEvent::MouseButtonPress, press, Qt::LeftButton, Qt::LeftButton);
             pump(8);
@@ -414,10 +450,15 @@ void audioDragProbe(MainWindow *window, QQuickWidget *view, QQuickItem *flickabl
             const int offeredTrack = item->property("trackIndex").toInt();
             const double gestureMs = elapsed.nsecsElapsed() / 1e6;
             qint64 commitTime = -1;
+            qint64 sceneTime = -1;
             QObject connectionOwner;
             const auto commitConnection = QObject::connect(undo, &QUndoStack::indexChanged, &connectionOwner, [&](int) {
                 if (commitTime < 0)
                     commitTime = elapsed.nsecsElapsed();
+            });
+            QObject::connect(view->quickWindow(), &QQuickWindow::afterRendering, &connectionOwner, [&] {
+                if (commitTime >= 0 && sceneTime < 0)
+                    sceneTime = elapsed.nsecsElapsed();
             });
             elapsed.restart();
             mouse(QEvent::MouseButtonRelease, release, Qt::LeftButton, Qt::NoButton);
@@ -427,7 +468,7 @@ void audioDragProbe(MainWindow *window, QQuickWidget *view, QQuickItem *flickabl
             int reachedTrack = -1, reachedRow = -1;
             const auto moved = model->findClipByUuid(identity, reachedTrack, reachedRow);
             const int reached = moved ? moved->start : -1;
-            write({{"operation", "audio_drag"}, {"gesture", gesture.name}, {"repeat", repeat + 1},
+            QJsonObject sample{{"operation", "audio_drag"}, {"gesture", gesture.name}, {"repeat", repeat + 1},
                    {"zoom", gesture.zoom}, {"scroll_x", scrolled}, {"snap", gesture.snap},
                    {"ripple", gesture.ripple}, {"slow", gesture.slow}, {"from_track", from},
                    {"wanted_track", to}, {"offered_track", offeredTrack}, {"reached_track", reachedTrack},
@@ -435,7 +476,14 @@ void audioDragProbe(MainWindow *window, QQuickWidget *view, QQuickItem *flickabl
                    {"reached_frame", reached}, {"track_end_before", trackEnd},
                    {"end_jump", moved && reached != desired && reached + moved->frame_count >= trackEnd
                                     && desired + source->frame_count < trackEnd},
-                   {"gesture_ms", gestureMs}, {"commit_ms", commitTime < 0 ? -1.0 : commitTime / 1e6}});
+                   {"gesture_ms", gestureMs}, {"gui_gap_ms", double(worstGap)},
+                   {"commit_ms", commitTime < 0 ? -1.0 : commitTime / 1e6}};
+            if (sceneTime >= 0)
+                sample.insert("first_scene_frame_ms", sceneTime / 1e6);
+            write(sample);
+            tick.stop();
+            require(reachedTrack == to && reached == desired && offeredTrack == to && offered == desired,
+                    "drag moved clip away from the requested track or frame");
             QObject::disconnect(commitConnection);
             require(undo->index() == history || undo->index() == history + 1,
                     "audio drag created unexpected command count");
@@ -483,6 +531,9 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             "load Timeline");
     auto *view = dock->findChild<QQuickWidget *>();
     require(view != nullptr, "Timeline widget before project open");
+    TimelineProbeClock layoutClock(clock);
+    if (phase1)
+        view->rootContext()->setContextProperty("timelineProbeClock", &layoutClock);
     if (detachView)
         view->setSource(QUrl());
     const int dwell = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_DWELL");
@@ -493,10 +544,16 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     QJsonObject modelUpdates;
     qint64 firstModelChange = -1;
     qint64 lastModelChange = -1;
+    qint64 firstSceneFrame = -1;
+    bool dispatched = false;
     TimelinePaintObserver paint;
     if (phase1) {
         paint.operation = &operationClock;
         view->installEventFilter(&paint);
+        QObject::connect(view->quickWindow(), &QQuickWindow::afterRendering, &lifetime, [&] {
+            if (operationClock.isValid() && dispatched && firstSceneFrame < 0)
+                firstSceneFrame = operationClock.nsecsElapsed();
+        });
         const auto update = [&](const char *key, int count) {
             if (!operationClock.isValid())
                 return;
@@ -530,8 +587,10 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         });
     }
     QObject::connect(undo, &QUndoStack::indexChanged, &lifetime, [&](int) {
-        if (operationClock.isValid() && commitTime < 0)
+        if (operationClock.isValid() && commitTime < 0) {
             commitTime = operationClock.nsecsElapsed();
+            firstSceneFrame = -1;
+        }
     });
     const auto measure = [&](const QString &name, const auto &operation) {
         write({{"begin", name}, {"checkpoint", checkpoint}});
@@ -541,10 +600,15 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         commitTime = -1;
         modelUpdates = {};
         firstModelChange = lastModelChange = -1;
+        firstSceneFrame = -1;
+        dispatched = false;
+        ++paint.interval;
         paint.firstPaint = -1;
+        paint.paintServiced = -1;
         operationClock.start();
         operation();
         const auto dispatch = operationClock.nsecsElapsed();
+        dispatched = true;
         pump(dwell);
         QJsonObject sample{{"operation", name},
                {"checkpoint", checkpoint},
@@ -562,13 +626,22 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             }
             if (paint.firstPaint >= 0)
                 sample.insert("first_paint_ms", paint.firstPaint / 1e6);
+            if (paint.paintServiced >= 0)
+                sample.insert("paint_serviced_ms", paint.paintServiced / 1e6);
+            if (firstSceneFrame >= 0)
+                sample.insert("first_scene_frame_ms", firstSceneFrame / 1e6);
         }
         operationClock.invalidate();
         if (!layoutBefore.isEmpty()) {
             QJsonObject counts;
             const auto layoutAfter = layoutCounters(view);
-            for (auto it = layoutBefore.constBegin(); it != layoutBefore.constEnd(); ++it)
-                counts.insert(it.key(), layoutAfter.value(it.key()).toInt() - it.value().toInt());
+            for (auto it = layoutBefore.constBegin(); it != layoutBefore.constEnd(); ++it) {
+                const auto delta = layoutAfter.value(it.key()).toDouble() - it.value().toDouble();
+                if (it.key() == "elapsedMs")
+                    sample.insert("layout_ms", delta);
+                else
+                    counts.insert(it.key(), delta);
+            }
             sample.insert("layout_probe", counts);
         }
         write(sample);
@@ -686,6 +759,8 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         snapshot.insert("height", window->height());
         snapshot.insert("zoom", model->scaleFactor());
         snapshot.insert("fps", MLT.profile().fps());
+        snapshot.insert("graphics_api", int(view->quickWindow()->rendererInterface()->graphicsApi()));
+        snapshot.insert("qt_platform", QGuiApplication::platformName());
         write(snapshot);
     }
     if (openOnly) {
@@ -863,7 +938,7 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         const int history = undo->index();
         const int target = start + duration + 2;
         const bool moving = kind.startsWith("move_");
-        const bool verifyUndo = verify && (kind == "ripple_delete" || moving);
+        const bool verifyUndo = verify;
         const auto before = verifyUndo ? trackSignature(model, track) : QVariantList();
         write({{"target", kind}, {"track", track}, {"row", row}, {"start", start}, {"frame", target}});
         measure(kind, [&] {
@@ -1000,6 +1075,9 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         pump(dwell);
         require(attached->rowCount() == baseline && undo->isClean(), "filter history restoration");
     };
+    const bool editReference = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_EDIT_REFERENCE");
+    if (editReference)
+        require(MLT.isPaused(), "paused edit benchmark");
     for (int repetition = 0; repetition < repeats; ++repetition) {
         for (const auto &kind : edits)
             edit(kind, true);
@@ -1019,7 +1097,9 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             }
         }
         const int target = 5 + repetition % 8;
-        if (phase1) {
+        if (editReference) {
+            continue;
+        } else if (phase1) {
             waitForFrame("seek", target, [&] { dock->setPosition(target); });
             waitForFrame("frame_next", target + 1, [&] { window->player()->nextFrame(); });
             waitForFrame("frame_previous", target, [&] { window->player()->previousFrame(); });
@@ -1106,3 +1186,5 @@ void timelineDiagnostics(MainWindow *window)
         }
     });
 }
+
+#include "timeline_diagnostics.moc"

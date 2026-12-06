@@ -30,6 +30,8 @@ class Case:
     zoom: float = 4.0
     thumbnails: bool = True
     waveforms: bool = True
+    sources_per_type: int = 1
+    media_seconds: int = 12
 
 
 REFERENCE = Case("c100")
@@ -47,6 +49,8 @@ MATRIX = {
         replace(REFERENCE, name="uhd-no-previews", resolution=2160, thumbnails=False, waveforms=False),
         replace(REFERENCE, name="c500-wide-zoom", clips=500, zoom=1.0),
         replace(REFERENCE, name="uhd-c500", clips=500, resolution=2160),
+        replace(REFERENCE, name="mixed-edit", clips=300, video_tracks=3, audio_tracks=3,
+                filters=True, transitions=True, sources_per_type=3, media_seconds=60),
     )
 }
 
@@ -57,28 +61,48 @@ def media_name(height, fps):
     return f"moving-{height}-{fps.replace('/', '_')}.mp4"
 
 
+def video_source(height, fps, seconds, source):
+    base = media_name(height, fps)
+    if seconds == 12 and source == 0:
+        return base
+    return f"{Path(base).stem}-{seconds}s-{source}.mp4"
+
+
+def audio_source(seconds, source):
+    return "tone.wav" if seconds == 12 and source == 0 else f"tone-{seconds}s-{source}.wav"
+
+
 def media_bank(workspace, cases):
     """Encode once per source profile, independent of cuts and track counts."""
     directory = workspace.path / "media"
     directory.mkdir()
-    profiles = {(case.resolution, case.fps) for case in cases}
-    profiles.update((540, case.fps) for case in cases if case.proxy)
+    profiles = {(case.resolution, case.fps, case.media_seconds, source)
+                for case in cases for source in range(case.sources_per_type)}
+    profiles.update((540, case.fps, case.media_seconds, source)
+                    for case in cases if case.proxy for source in range(case.sources_per_type))
+    audio_profiles = {(case.media_seconds, source)
+                      for case in cases for source in range(case.sources_per_type)}
+    video_by_name = {video_source(*profile): profile for profile in profiles}
+    audio_by_name = {audio_source(*profile): profile for profile in audio_profiles}
     ffmpeg = ["nice", "-n", "10", "ffmpeg", "-nostdin", "-v", "error", "-filter_threads", "2"]
-    audio = directory / "tone.wav"
     with (workspace.path / "media.log").open("wb") as log:
-        workspace.run([*ffmpeg, "-f", "lavfi", "-i", "sine=frequency=659:sample_rate=48000",
-                       "-t", "12", "-c:a", "pcm_s16le", str(audio)],
-                      stdout=log, stderr=subprocess.STDOUT, timeout=60, check=True)
-        for height, fps in sorted(profiles):
-            width, _ = DIMENSIONS[height]
-            frames = round(12 * Fraction(fps))
+        for name, (seconds, source) in sorted(audio_by_name.items()):
             workspace.run([*ffmpeg, "-f", "lavfi", "-i",
-                           f"testsrc2=size=480x270:rate={fps},scale={width}:{height}:flags=bilinear",
+                           f"sine=frequency={659 + source * 73}:sample_rate=48000",
+                           "-t", str(seconds), "-c:a", "pcm_s16le", str(directory / name)],
+                          stdout=log, stderr=subprocess.STDOUT, timeout=60, check=True)
+        for name, (height, fps, seconds, source) in sorted(video_by_name.items()):
+            width, _ = DIMENSIONS[height]
+            frames = round(seconds * Fraction(fps))
+            pattern = f"testsrc2=size=480x270:rate={fps}"
+            if source:
+                pattern += f",hue=h={source * 47}"
+            workspace.run([*ffmpeg, "-f", "lavfi", "-i", f"{pattern},scale={width}:{height}:flags=bilinear",
                            "-frames:v", str(frames), "-an", "-c:v", "libx264", "-threads", "4",
                            "-preset", "veryfast", "-g", str(round(Fraction(fps))), "-bf", "2",
                            "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709",
                            "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart",
-                           str(directory / media_name(height, fps))],
+                           str(directory / name)],
                           stdout=log, stderr=subprocess.STDOUT, timeout=180, check=True)
     metadata = {}
     for path in sorted(directory.iterdir()):
@@ -89,15 +113,15 @@ def media_bank(workspace, cases):
         if len(streams) != 1:
             raise ValueError(f"{path.name} must contain exactly one stream")
         stream = streams[0]
-        if path == audio:
+        if path.name in audio_by_name:
             if (stream["codec_name"], stream["sample_rate"], float(stream["duration"])) != (
-                    "pcm_s16le", "48000", 12.0):
+                    "pcm_s16le", "48000", audio_by_name[path.name][0]):
                 raise ValueError("unexpected WAV profile")
         else:
-            height, fps = next((h, f) for h, f in profiles if path.name == media_name(h, f))
+            height, fps, seconds, _ = video_by_name[path.name]
             if (stream["codec_name"], stream["width"], stream["height"], stream["avg_frame_rate"],
                     int(stream["nb_frames"])) != ("h264", *DIMENSIONS[height], fps,
-                                                   round(12 * Fraction(fps))):
+                                                   round(seconds * Fraction(fps))):
                 raise ValueError(f"unexpected video profile for {path.name}")
         with path.open("rb") as source:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
@@ -108,8 +132,9 @@ def media_bank(workspace, cases):
 def write_project(case, path, media_relative="media"):
     width, height = DIMENSIONS[case.resolution]
     rate = Fraction(case.fps)
-    source_length = round(12 * rate)
-    duration, slot = int(rate), round(2.12 * rate)
+    source_length = round(case.media_seconds * rate)
+    duration = int(rate) * (3 if case.sources_per_type > 1 else 1)
+    slot = 2 * duration + round(2.12 * rate) - 2 * int(rate)
     tracks = case.audio_tracks + case.video_tracks
     length = ((case.clips + tracks - 1) // tracks) * slot
     root = ET.Element("mlt", {"LC_NUMERIC": "C", "title": "Shotcut", "producer": "main_bin"})
@@ -127,8 +152,10 @@ def write_project(case, path, media_relative="media"):
     offsets = [(i * 43) % (source_length - duration) for i in range(case.clips)]
     for i in range(case.clips):
         audio = i % tracks < case.audio_tracks
-        resource = f"{media_relative}/tone.wav" if audio else (
-            f"{media_relative}/{media_name(case.resolution, case.fps)}")
+        source = (i // tracks + i % tracks) % case.sources_per_type
+        name = audio_source(case.media_seconds, source) if audio else video_source(
+            case.resolution, case.fps, case.media_seconds, source)
+        resource = f"{media_relative}/{name}"
         chain = ET.SubElement(root, "chain", id=f"chain_clip{i}", out=str(source_length - 1))
         properties(chain, resource=resource, mlt_service="avformat", length=source_length,
                    eof="pause", audio_index=0 if audio else -1, video_index=-1 if audio else 0)
@@ -136,7 +163,7 @@ def write_project(case, path, media_relative="media"):
             edit_filters(chain, i, audio)
         if case.proxy and not audio:
             chain.find("property[@name='resource']").text = (
-                f"{media_relative}/{media_name(540, case.fps)}")
+                f"{media_relative}/{video_source(540, case.fps, case.media_seconds, source)}")
             properties(chain, shotcut__proxy=1, shotcut__resource=resource)
 
     mixes = {}

@@ -27,14 +27,24 @@ def main():
     root = insert(root, "    id: root\n", """    id: root
     property var phase1LayoutProbe: ({
         passes: 0, lookups: 0, durationReads: 0, positionWrites: 0,
-        startBinding: 0, durationBinding: 0
+        startBinding: 0, durationBinding: 0, elapsedMs: 0
     })
 """)
-    track = insert(track, "        const n = repeater.count;\n        let first = layoutReady",
-                   """        const probe = root.phase1LayoutProbe;
+    track = insert(track, "    function applyClipLayout() {",
+                   """    function applyClipLayout() {
+        const probe = root.phase1LayoutProbe;
         ++probe.passes;
-        const n = repeater.count;
-        let first = layoutReady""")
+        const started = typeof timelineProbeClock === "undefined"
+            ? Date.now() : timelineProbeClock.milliseconds();
+        try {""")
+    track = insert(track, "        layoutReady = true;\n    }",
+                   """        layoutReady = true;
+        } finally {
+            const ended = typeof timelineProbeClock === "undefined"
+                ? Date.now() : timelineProbeClock.milliseconds();
+            probe.elapsedMs += ended - started;
+        }
+    }""")
     track = insert(track, "            const previous = repeater.itemAt(first - 1);",
                    "            ++probe.lookups;\n            const previous = repeater.itemAt(first - 1);")
     track = insert(track, "        for (let i = first; i < n; i++) {\n            const clip = repeater.itemAt(i);",

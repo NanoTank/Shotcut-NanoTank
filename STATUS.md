@@ -11,6 +11,13 @@ Audioclip-Drags erreichten ihre Sollposition. Der sporadische Sprung
 in der produktiven KDE-Sitzung und ein bestehender Split-Undo-Fehler
 mit gemeinsamem MLT-Parent bleiben offen.
 
+Das lokale Abnahmepaket
+`out/Shotcut-NanoTank-22d606ce-x86_64.AppImage` wurde aus
+`22d606cebbd3d850e6b535a85aa90d8d499d7977` gebaut. CTest bestand
+11/11 und die sieben Paketprüfungen bestanden. Die SHA-256 lautet
+`524262c14fdc8aa5f9f340d08b2311bfdad3ea6c13300b20fea5d7fad2c6bca7`.
+Die manuelle Abnahme steht aus.
+
 [Vergleichsmessungen, Regressionen und Abnahme](extensions/docs/TIMELINE-PERFORMANCE-PHASE-2.md)
 
 ---

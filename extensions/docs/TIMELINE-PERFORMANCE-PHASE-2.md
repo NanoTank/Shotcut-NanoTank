@@ -590,12 +590,100 @@ nice -n 12 ionice -c 3 python3 -B extensions/tests/timeline_wayland.py \
   --cases c100 transitions --audio-drags --runs 1 --repeats 1 --timeout 120
 ```
 
+### Abnahmepaket
+
+| Merkmal | Wert |
+| --- | --- |
+| Datei | `out/Shotcut-NanoTank-22d606ce-x86_64.AppImage` |
+| Paketcommit | `22d606cebbd3d850e6b535a85aa90d8d499d7977` |
+| SHA-256 | `524262c14fdc8aa5f9f340d08b2311bfdad3ea6c13300b20fea5d7fad2c6bca7` |
+
+Der gepinnte AppImage-SDK-Build bestand CTest 11/11. Zum Bau
+wurde der vorhandene Phase-2-Buildbaum mit denselben
+Konfigurations-, Installations- und Prüfoptionen wie
+`extensions/build/sdk-build.sh` weiterverwendet.
+`extensions/build/package-appimage.py` verpackte den sauberen
+Quellstand. Prüfsumme, eingebettetes Manifest, Übereinstimmung
+der enthaltenen Shotcut-Binärdatei mit dem SDK-Installationsstand,
+MLT-Overlay und Timeline-QML wurden geprüft.
+
+| Prüfung am Paket | Lauf-ID |
+| --- | --- |
+| MLT-Overlay, Start, 643 Ausgabeframes, Quellframes 204/205 und PCM-Abgleich in beiden Pitch-Modi | `1f8a9abbd4c74d868a8639a342379905` |
+| Timeline-Zustände in `c100`, `transitions` und `mixed-edit` | `002103cf0bd240be9d6845fb70232995` |
+| SpeedRamp mit beiden Bildraten | `dad0d411e4144fa4a85bf3ec33d93b4d` |
+| SpeedZoom und Blende über Farbe einschließlich Warteschlangenexport | `a51e8705315c43efa72635017e43d793` |
+| Foto-Blitz mit Oberflächenprüfung und Export nach Wiederöffnen | `b8468f61985a4876958167fed69f6cac` |
+| Kapitelmarker mit beiden Bildraten | `635beb9545764476a28d14f837149d41`, `b0b857df1d6e47f2a738884fa3f9aa71` |
+| Mehrspur-Audioexport mit beiden Bildraten | `dc7a94c7329149c0a621a1bd5e1df0fd`, `11113c43edb4467888748d944ea27369` |
+
+Der Paketprüflauf `590975a35f1c42d4be862ed2d1c3c222`
+enthält die sieben Einzelprüfungen. Nach der MLT-Paketprüfung
+verwendeten die folgenden Prüfungen dieselbe entpackte Paketstruktur.
+Der Mehrspur-Audioexport lief mit `QV4_FORCE_INTERPRETER=1`.
+
+```bash
+image="$PWD/out/Shotcut-NanoTank-22d606ce-x86_64.AppImage"
+python3 -B extensions/build/prepare-appimage.py --download
+python3 -B extensions/tests/mlt_package_regression.py --image "$image"
+
+scratch=$(mktemp -d)
+(cd "$scratch" && "$image" --appimage-extract >/dev/null)
+appdir="$scratch/squashfs-root"
+python3 -B extensions/tests/timeline_phase1.py \
+  --executable "$appdir/usr/bin/bin/shotcut" --bundle "$appdir/usr/bin" \
+  --cases c100 transitions mixed-edit --verify --runs 1 --repeats 1 --timeout 120
+python3 -B extensions/tests/forward_speed.py --appdir "$appdir"
+python3 -B extensions/tests/application.py --appdir "$appdir"
+python3 -B extensions/tests/camera_flash.py --appdir "$appdir" --application
+python3 -B extensions/tests/chapter_markers.py --appdir "$appdir"
+QV4_FORCE_INTERPRETER=1 python3 -B extensions/tests/multi_audio.py --appdir "$appdir"
+rm -rf -- "$scratch"
+```
+
 Die manuellen Tests am produktiven KDE-Desktop stehen aus. Zur
 Abnahme eignen sich eine längere pausierte 2160p-Bearbeitung,
 Video- und Audio-Drags bei mehreren Zoomstufen, Schnitte und
 eine Folge von Undo- und Redo-Schritten. Ein auftretender
 Audio-Sprung benötigt Sollframe, Istframe, Spur, Zoom, Scrollposition,
 Snap- und Ripple-Zustand sowie die Schritte vor dem Drop.
+
+Für die manuelle Abnahme mit separaten Anwendungsdaten aus dem
+Projektverzeichnis starten.
+
+```bash
+review_data=$(mktemp -d)
+SHOTCUT_NANOTANK_APPDATA="$review_data" ./out/Shotcut-NanoTank-22d606ce-x86_64.AppImage
+```
+
+### Speicherbilanz zum Abschluss
+
+| Größe | Belegte Bytes |
+| --- | ---: |
+| Projekt unmittelbar vor der abschließenden Bereinigung | 6.843.248.640 |
+| Projekt nach der Bereinigung einschließlich Auditnachweisen | 3.140.706.304 |
+| Rückgang der Projektbelegung | 3.702.542.336 |
+| Freigegebene Blöcke regulärer Dateien nach Inode- und Hardlink-Abgleich | 3.690.332.160 |
+
+Der Einzeldateiplan prüfte 25.268 Pfade der Phase-2-Build-,
+Diagnose-, Installations- und SDK-Stufen. Die Entfernung
+erfolgte nach Abgleich der Git-Zugehörigkeit, Besitzer,
+Linkziele und exklusiven Dateileases. Bei 14 diagnostizierten
+fehlgeschlagenen Testläufen entfernte die Test-Registry die
+reproduzierbaren Arbeitsdaten. Die kompakten Belege einschließlich
+der beiden Split-Undo-Repros stehen weiter in `test-work/reports/`.
+Ein älterer virtueller KWin-Lauf über rund 1,3 MB blieb erhalten,
+weil sein Registry-Eintrag noch als aktiv geführt wird.
+
+Die drei Paketdateien in `out/` umfassen das neue Test-AppImage
+mit 266.066.424 Byte, die Prüfsumme und sein revisionsbezogenes
+Manifest. Das abgenommene Phase-1-Paket und das separat zur
+Abnahme bereitstehende Export-UX-Paket sind weiter vorhanden.
+Der Phase-1-Hash wurde erneut geprüft. Historische Prüfcheckouts
+enthalten Git-Daten und Quellstände. Ältere Testablagen enthalten
+Diagnosebelege und separat geschützte manuelle Prüfläufe.
+Die Bereinigungsnachweise liegen lokal unter
+`test-work/reports/timeline-phase2-cleanup/`.
 
 ### Git-Snapshots
 
@@ -604,3 +692,4 @@ Snap- und Ripple-Zustand sowie die Schritte vor dem Drop.
 | 2.1 Referenz | `7e3d133bc4b8dc045e1bb657608176a61f0509bf` | `feature/timeline-performance` |
 | 2.2 Layout | `89420837616346075f8c2ed82038e7f6f18dda48` | `feature/timeline-performance` |
 | 2.3 Clip und Undo | `92d3c473be58af7655321cac77c03504f72ef50f` | `feature/timeline-performance` |
+| 2.4 Regressionen und Paketquellstand | `22d606cebbd3d850e6b535a85aa90d8d499d7977` | `feature/timeline-performance` |

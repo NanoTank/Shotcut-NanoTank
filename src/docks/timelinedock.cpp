@@ -2220,17 +2220,19 @@ const QList<QPoint> TimelineDock::uuidsToSelection(QVector<QUuid> uuids) const
         if (track) {
             Mlt::Playlist playlist(*track);
             for (int clipIndex = 0; clipIndex < playlist.count() && uuids.size() > 0; clipIndex++) {
-                Mlt::ClipInfo *info;
-                if ((info = playlist.clip_info(clipIndex))) {
-                    for (int i = 0; i < uuids.size(); i++) {
-                        if (MLT.uuid(*info->producer) == uuids[i]
-                            || MLT.uuid(*info->cut) == uuids[i]) {
-                            points << QPoint(clipIndex, trackIndex);
-                            uuids.removeAt(i);
-                            break;
-                        }
+                const auto entry = mlt_playlist_get_clip(playlist.get_playlist(), clipIndex);
+                if (!entry)
+                    continue;
+                Mlt::Producer cut(entry);
+                Mlt::Producer parent(cut.get_parent());
+                const auto parentId = MLT.uuid(parent);
+                const auto cutId = MLT.uuid(cut);
+                for (int i = 0; i < uuids.size(); i++) {
+                    if (parentId == uuids[i] || cutId == uuids[i]) {
+                        points << QPoint(clipIndex, trackIndex);
+                        uuids.removeAt(i);
+                        break;
                     }
-                    delete info;
                 }
             }
         }

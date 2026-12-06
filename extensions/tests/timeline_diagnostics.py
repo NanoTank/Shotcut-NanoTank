@@ -389,7 +389,9 @@ def summarize(events):
             for key in ("dispatch_ms", "observed_ms", "gui_gap_ms", "commit_ms", "presentation_ms",
                         "first_paint_ms", "first_model_ms", "last_model_ms", "first_frame_ms",
                         "displayed_fps", "missing_positions", "consumer_drops",
-                        "first_scene_frame_ms", "paint_serviced_ms", "layout_ms", "gesture_ms")
+                        "first_scene_frame_ms", "paint_serviced_ms", "layout_ms", "gesture_ms",
+                        "mlt_clip_info_calls", "mlt_clip_info_ms", "mlt_clip_calls", "mlt_clip_ms",
+                        "mlt_xml_calls", "mlt_xml_ms", "mlt_xml_read_calls", "mlt_xml_read_ms")
             if any(key in record for record in selected)
         }
     return result
@@ -443,6 +445,8 @@ def launch_env(args, directory, clips, tracks, wait):
         env["NANOTANK_TIMELINE_REALISTIC"] = "1"
     if args.verify_timeline:
         env["NANOTANK_TIMELINE_VERIFY"] = "1"
+        if args.sources == ["shared-parent"]:
+            env["NANOTANK_TIMELINE_VERIFY_SHARED_MOVES"] = "1"
     if args.core_on_timeout:
         env["NANOTANK_TIMELINE_ABORT"] = "1"
     if args.fresh_checkpoints:

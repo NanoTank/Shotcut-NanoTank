@@ -1665,11 +1665,10 @@ int MultitrackModel::overwriteClip(int trackIndex, Mlt::Producer &clip, int posi
     return result;
 }
 
-QString MultitrackModel::overwrite(
+void MultitrackModel::overwrite(
     int trackIndex, Mlt::Producer &clip, int position, bool seek, bool notify)
 {
     createIfNeeded();
-    Mlt::Playlist result(MLT.profile());
     int i = m_trackList.at(trackIndex).mlt_index;
     QScopedPointer<Mlt::Producer> track(m_tractor->track(i));
     if (track) {
@@ -1698,21 +1697,6 @@ QString MultitrackModel::overwrite(
             endInsertRows();
             targetIndex = playlist.count() - 1;
         } else {
-            int lastIndex = playlist.get_clip_index_at(position + clip.get_playtime());
-            //            LOG_DEBUG() << __FUNCTION__ << "overwriting with duration" << clip.get_playtime()
-            //                << "from" << targetIndex << "to" << lastIndex;
-
-            // Add affected clips to result playlist.
-            int i = targetIndex;
-            if (position == playlist.clip_start(targetIndex))
-                --i;
-            for (; i <= lastIndex; i++) {
-                Mlt::Producer *producer = playlist.get_clip(i);
-                if (producer)
-                    result.append(*producer);
-                delete producer;
-            }
-
             if (position > playlist.clip_start(targetIndex)) {
                 //                LOG_DEBUG() << "split starting item" <<  targetIndex;
                 splitClip(trackIndex, targetIndex, position);
@@ -1759,7 +1743,6 @@ QString MultitrackModel::overwrite(
             emit seeked(playlist.clip_start(targetIndex) + playlist.clip_length(targetIndex), seek);
         }
     }
-    return MLT.XML(&result);
 }
 
 int MultitrackModel::insertClip(
@@ -2012,7 +1995,8 @@ void MultitrackModel::consolidateBlanks(int trackIndex)
     \brief Splits the clip at (\a trackIndex, \a clipIndex) at time \a position (frames from timeline start).
 */
 
-void MultitrackModel::splitClip(int trackIndex, int clipIndex, int position)
+void MultitrackModel::splitClip(
+    int trackIndex, int clipIndex, int position, const QString &producerXml)
 {
     if (trackIndex < 0 || trackIndex >= rowCount()) {
         LOG_ERROR() << "Invalid track index" << trackIndex;
@@ -2029,7 +2013,7 @@ void MultitrackModel::splitClip(int trackIndex, int clipIndex, int position)
         int out = info->frame_out;
         int filterIn = MLT.filterIn(playlist, clipIndex);
         int filterOut = MLT.filterOut(playlist, clipIndex);
-        int duration = position - playlist.clip_start(clipIndex);
+        int duration = position - info->start;
         int delta = info->frame_count - duration;
 
         if (playlist.is_blank(clipIndex)) {
@@ -2039,9 +2023,8 @@ void MultitrackModel::splitClip(int trackIndex, int clipIndex, int position)
         } else {
             // XML copy omits _shotcut:uuid (internal, not serialized). Mint one
             // so the new half is a distinct clip for undo/filter lookup.
-            Mlt::Producer producer(MLT.profile(),
-                                   "xml-string",
-                                   MLT.XML(info->producer).toUtf8().constData());
+            const auto xml = producerXml.isEmpty() ? MLT.XML(info->producer) : producerXml;
+            Mlt::Producer producer(MLT.profile(), "xml-string", xml.toUtf8().constData());
             MLT.setUuid(producer, QUuid::createUuid());
 #ifdef SHOTCUT_OWN_EXTENSIONS
             CameraFlash::splitAnchors(*info->producer, producer, in + duration);
@@ -3890,9 +3873,14 @@ std::unique_ptr<Mlt::ClipInfo> MultitrackModel::findClipByUuid(const QUuid &uuid
         if (track) {
             Mlt::Playlist playlist(*track);
             for (clipIndex = 0; clipIndex < playlist.count(); clipIndex++) {
-                std::unique_ptr<Mlt::ClipInfo> info(playlist.clip_info(clipIndex));
-                if (info && (MLT.uuid(*info->producer) == uuid || MLT.uuid(*info->cut) == uuid))
-                    return info;
+                const auto entry = mlt_playlist_get_clip(playlist.get_playlist(), clipIndex);
+                if (!entry)
+                    continue;
+                // Only the matching cut needs position and range information.
+                Mlt::Producer cut(entry);
+                Mlt::Producer parent(cut.get_parent());
+                if (MLT.uuid(parent) == uuid || MLT.uuid(cut) == uuid)
+                    return std::unique_ptr<Mlt::ClipInfo>(playlist.clip_info(clipIndex));
             }
         }
     }

@@ -21,6 +21,13 @@ zwischen den Kontrollpunkten bei.
 
 Der Messaufbau verwendet den gepinnten Qt-6.10.3-SDK-Container und
 die aus dem Phase-1-Abnahmepaket extrahierten MLT-/FFmpeg-Bibliotheken.
+MLT basiert auf `0926a754`, FFmpeg auf `c867e135`. Der
+Messrechner lief mit Ubuntu 26.04.1 LTS, Kernel 7.0.0-44, einem
+Ryzen 9 7950X mit 16 Kernen und 32 Threads sowie 64 GB RAM.
+Die Zielumgebung verwendet KDE Plasma, RTX 4070 und einen
+3440 × 1440-Bildschirm mit 180 Hz. Die automatisierten Tests
+verwenden eine eigene 1280 × 900-Oberfläche und eigene Appdaten.
+Tests und Builds laufen mit reduzierter CPU- und I/O-Priorität.
 Das Paket hat die SHA-256
 `60a6d22a2cd8a7969b2cbf8c78a6e4616bd501ef2143f732c055d6125e74c77a`.
 Der Diagnosecode ist über `SHOTCUT_EXTENSIONS_TESTS` an den Testbuild
@@ -255,3 +262,215 @@ Die Projektbelegung sank dabei von 6.650.372.096 auf 6.263.218.176
 Byte. Die beiden Kopien belegten zusammen 387.502.080 Byte. Die
 ausstehenden Vergleichstests verwenden die beiden gestagten
 QML-Varianten und denselben Bibliothekssatz weiter.
+
+## 2.3 · Clip-Operationen und Undo
+
+Ein optionaler Linux-Preload erfasst die Dauer und Anzahl der
+Clipinfo- und Cut-Abfragen sowie das Schreiben und Einlesen von
+MLT-XML auf dem GUI-Thread. Bei Editierkommandos endet das
+Messfenster mit dem ersten `QUndoStack::indexChanged` der Operation.
+Das erfasst bei einem Move auch den verzögerten Commit nach
+Rückgabe von `TimelineDock::moveClip`. Die Zeiten können
+sich bei verschachtelten Aufrufen überlappen. Das Profiling
+läuft getrennt von den regulären Latenzvergleichen.
+
+Das Referenzprofil nach der Layoutänderung
+(`45b89d25787e4e1cb04ee8d61dd3b0a4`) zeigte in `c500`
+folgende Mediane über jeweils drei Operationen. In dieser Messung
+stieg die Systemlast. Die Aufrufzahlen dienen zum Zuordnen der
+Arbeit innerhalb des Commits.
+
+| Operation | Clipinfo-Aufrufe | Clipinfo ms | XML schreiben Aufrufe / ms | XML einlesen Aufrufe / ms |
+| --- | ---: | ---: | ---: | ---: |
+| Split | 1339 | 1,306 | 3 / 9,127 | 1 / 0,983 |
+| Video-Move | 1263 | 1,765 | 2 / 9,854 | 0 / 0 |
+| Audio-Move | 2223 | 4,094 | 2 / 11,359 | 0 / 0 |
+| Lift | 1338 | 1,821 | 2 / 10,269 | 0 / 0 |
+| Ripple-Löschen | 1330 | 1,683 | 2 / 8,418 | 0 / 0 |
+| Undo nach Split | 8 | 0,013 | 0 / 0 | 1 / 1,408 |
+
+Der MLT-Aufruf für vollständige Clipinformationen summiert die
+Dauern aller vorherigen Einträge. Eine ID-Suche über eine ganze
+Spur hatte dadurch eine quadratische Komponente. Bei der Auswahl
+und ID-Suche werden nun Cut und Parent direkt geprüft. Nur der
+Treffer einer ID-Suche benötigt die zusätzlichen Positionsdaten.
+Im Undo-Diff entfallen Wrapper für Clipinformationen, die
+lineare Suche nach den verbliebenen IDs und das Öffnen einer
+Playlist für bereits korrekt einsortierte Einträge. Die
+gespeicherten Quellbereiche stammen weiterhin aus dem MLT-Clipinfo-Datensatz.
+
+Das Überschreiben erstellte für jeden Aufruf eine temporäre
+Ergebnis-Playlist und serialisierte diese in einen Rückgabewert.
+Die Aufrufer verwerfen diesen Rückgabewert. Die Undo-Kommandos
+verwenden ihre eigenen Snapshots und Positionsdaten. Das
+Überschreiben führt jetzt nur die Editieroperation aus. Beim
+einzelnen Split kann der Undo-Snapshot desselben Producers als
+XML-Quelle für die neue Hälfte dienen. Die Wiederverwendung
+prüft die konkrete Spur und Zeile. Mehrfachsplits können
+gemeinsam genutzte Producer während des Kommandos verändern
+und erstellen den Producer daher weiterhin aus seinem aktuellen
+Zustand. Track-Snapshots und Wiederherstellung bleiben erhalten.
+
+Der gepaarte Profillauf `72b796703082422b809aafc9836b85f4` mit
+dem neuen Layout in beiden Varianten bestätigt die Arbeitseinsparung.
+In `c500` sank der Median der vollständigen Clipinfo-Abfragen vom
+Audio-Move von 2223 auf 1067, vom Video-Move von 1263 auf 1061
+und vom Undo nach Video-Move von 181 auf 56. Die Anzahl der
+XML-Serialisierungen sank je Move von zwei auf eine. Beim Undo
+des Video-Moves entfiel die einzige Serialisierung. Ein Split
+und sein Redo benötigen zwei statt drei Schreibvorgänge.
+
+| c500, profiliert | Clipinfo ms vorher → nachher | Commit ms vorher → nachher |
+| --- | ---: | ---: |
+| Split | 0,783 → 0,719 | 23,18 → 18,48 |
+| Video-Move | 0,889 → 0,504 | 55,10 → 45,89 |
+| Audio-Move | 2,535 → 0,537 | 27,36 → 19,52 |
+| Lift | 1,442 → 0,657 | 17,64 → 15,71 |
+| Ripple-Löschen | 1,435 → 1,432 | 20,28 → 15,63 |
+| Undo nach Video-Move | 0,221 → 0,042 | 65,06 → 35,77 |
+
+Der Profillauf besteht aus drei Wiederholungen pro Projekt
+und Variante. Die späteren Latenzvergleiche ohne Preload
+dienen zur Bewertung der Zielwerte.
+
+```bash
+base=build/timeline-phase2
+mlt_source=.local-sdk/sources/mlt-0926a754fcb85b0a1a61a89c56e2a03ff3ea8270
+cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -pthread \
+  -I"$mlt_source/src" -I.local-sdk/mlt-config/src/framework \
+  extensions/tests/timeline_mlt_probe.c -ldl -o "$base/mlt-probe.so"
+nice -n 12 ionice -c 3 python3 -B extensions/tests/timeline_phase1.py \
+  --executable "$base/operation-candidate/bin/shotcut" \
+  --baseline-executable "$base/operation-reference/bin/shotcut" \
+  --bundle "$base/accepted/usr/bin" --cases c100 c500 \
+  --mlt-probe "$base/mlt-probe.so" --edit-reference --runs 1 --repeats 3 --timeout 120
+```
+
+In den historischen Prüfcheckouts wurden die beiden
+abgelösten AppImages von `f5487205` und `71adf028` samt
+Sidecars sowie ein temporärer Installationsbaum entfernt.
+Paketmanifeste, Prüfsummen, Commit-Erreichbarkeit, Git-Zugehörigkeit
+und Dateileases wurden vor der Entfernung geprüft. Das Projekt
+belegte 6.506.549.248 Byte davor und 5.729.910.784 Byte danach.
+Die entfernten regulären Dateien belegten 775.815.168 Byte.
+
+### Gepaarte Editiermatrix
+
+Alle 36 Prozesse im Lauf `6c78e013a8d942f1a62d539f088ec370`
+bestanden. Die Varianten verwendeten dieselben Medien, Bibliotheken
+und Zielframes. Die Varianten- und Fallreihenfolge wechselte nach
+dem ersten Durchgang. Dadurch liegen je Fall acht Stichproben
+pro Editieroperation und 48 pro Undo und Redo vor. Die
+1-Minuten-Systemlast bei Prozessstart lag zwischen 8,34 und 18,23.
+Die Rechnernutzung im Hintergrund und einzelne Funktionsprüfungen
+mit niedrigerer Priorität variierten während des Laufs.
+
+Die Werte sind **Median / P95 / Maximum in ms**. Die Pfeile
+führen vom Phase-1-Produktcode zum Stand mit den Optimierungen
+aus 2.2 und 2.3. Bei acht Stichproben entspricht das empirische
+P95 dem Maximum.
+
+| Fall | Split | Video-Move | Audio-Move |
+| --- | ---: | ---: | ---: |
+| c10 | 3,86 / 11,02 / 11,02 → 3,53 / 10,33 / 10,33 | 5,58 / 9,69 / 9,69 → 4,42 / 8,97 / 8,97 | 5,14 / 11,75 / 11,75 → 4,99 / 9,76 / 9,76 |
+| c100 | 4,86 / 9,33 / 9,33 → 6,89 / 9,91 / 9,91 | 10,43 / 18,77 / 18,77 → 10,51 / 15,03 / 15,03 | 10,47 / 13,38 / 13,38 → 10,39 / 20,30 / 20,30 |
+| c500 | 27,38 / 37,72 / 37,72 → 20,94 / 27,89 / 27,89 | 63,71 / 86,20 / 86,20 → 69,28 / 94,46 / 94,46 | 31,92 / 132,33 / 132,33 → 32,74 / 120,53 / 120,53 |
+| c500-wide-zoom | 25,09 / 40,76 / 40,76 → 30,65 / 58,09 / 58,09 | 72,04 / 120,85 / 120,85 → 67,28 / 114,90 / 114,90 | 50,30 / 116,62 / 116,62 → 54,02 / 102,49 / 102,49 |
+| uhd | 10,81 / 24,49 / 24,49 → 12,38 / 18,06 / 18,06 | 17,98 / 35,72 / 35,72 → 13,46 / 38,61 / 38,61 | 24,81 / 52,26 / 52,26 → 17,20 / 58,66 / 58,66 |
+| uhd-c500 | 54,25 / 73,29 / 73,29 → 38,98 / 53,97 / 53,97 | 133,97 / 187,92 / 187,92 → 111,24 / 147,50 / 147,50 | 74,96 / 173,18 / 173,18 → 59,04 / 114,58 / 114,58 |
+| filters | 6,77 / 11,28 / 11,28 → 5,19 / 10,69 / 10,69 | 12,18 / 18,92 / 18,92 → 9,60 / 14,87 / 14,87 | 17,10 / 25,54 / 25,54 → 12,02 / 20,59 / 20,59 |
+| transitions | 5,88 / 7,81 / 7,81 → 8,15 / 10,54 / 10,54 | 10,97 / 19,09 / 19,09 → 15,00 / 29,69 / 29,69 | 11,11 / 22,36 / 22,36 → 10,11 / 18,98 / 18,98 |
+| mixed-edit | 9,58 / 15,52 / 15,52 → 8,32 / 11,55 / 11,55 | 13,73 / 27,40 / 27,40 → 15,46 / 24,93 / 24,93 | 13,94 / 26,23 / 26,23 → 15,10 / 39,12 / 39,12 |
+
+| Fall | Lift | Ripple-Löschen | Undo | Redo |
+| --- | ---: | ---: | ---: | ---: |
+| c10 | 1,59 / 2,69 / 2,69 → 1,55 / 3,13 / 3,13 | 1,35 / 2,72 / 2,72 → 1,29 / 1,93 / 1,93 | 4,10 / 11,02 / 16,48 → 3,52 / 11,48 / 18,35 | 3,10 / 15,30 / 30,81 → 2,68 / 15,91 / 17,77 |
+| c100 | 5,85 / 9,65 / 9,65 → 6,78 / 10,38 / 10,38 | 4,89 / 10,20 / 10,20 → 5,08 / 7,93 / 7,93 | 6,66 / 15,13 / 25,01 → 8,06 / 16,54 / 22,03 | 4,69 / 15,74 / 17,68 → 5,64 / 17,05 / 21,06 |
+| c500 | 17,06 / 49,84 / 49,84 → 13,27 / 49,34 / 49,34 | 21,48 / 45,34 / 45,34 → 18,47 / 27,84 / 27,84 | 20,69 / 72,98 / 115,76 → 18,13 / 73,20 / 83,04 | 23,51 / 82,13 / 109,00 → 20,77 / 73,25 / 121,09 |
+| c500-wide-zoom | 20,08 / 52,02 / 52,02 → 19,07 / 37,16 / 37,16 | 20,96 / 39,46 / 39,46 → 20,14 / 38,80 / 38,80 | 28,69 / 108,36 / 138,58 → 21,14 / 97,22 / 110,54 | 27,60 / 106,04 / 139,40 → 23,29 / 107,75 / 124,98 |
+| uhd | 11,32 / 24,61 / 24,61 → 6,66 / 19,57 / 19,57 | 10,11 / 20,95 / 20,95 → 9,04 / 12,24 / 12,24 | 15,39 / 47,24 / 57,15 → 15,29 / 39,42 / 43,07 | 10,12 / 35,46 / 50,18 → 8,98 / 42,24 / 57,64 |
+| uhd-c500 | 33,88 / 96,71 / 96,71 → 35,87 / 70,44 / 70,44 | 47,65 / 84,66 / 84,66 → 35,41 / 83,20 / 83,20 | 38,69 / 130,15 / 139,03 → 29,07 / 108,25 / 179,36 | 46,48 / 143,95 / 183,70 → 37,05 / 105,27 / 146,22 |
+| filters | 6,68 / 8,32 / 8,32 → 4,99 / 10,62 / 10,62 | 5,91 / 7,99 / 7,99 → 4,23 / 15,64 / 15,64 | 7,22 / 23,31 / 35,05 → 7,57 / 19,31 / 22,87 | 6,65 / 23,24 / 37,65 → 6,79 / 21,81 / 24,45 |
+| transitions | 4,94 / 10,86 / 10,86 → 3,59 / 5,69 / 5,69 | 3,69 / 8,35 / 8,35 → 3,85 / 6,12 / 6,12 | 7,20 / 17,55 / 29,55 → 6,78 / 21,46 / 25,17 | 4,73 / 12,76 / 21,56 → 5,51 / 15,19 / 18,58 |
+| mixed-edit | 6,54 / 17,32 / 17,32 → 6,04 / 14,27 / 14,27 | 6,30 / 15,70 / 15,70 → 9,16 / 13,89 / 13,89 | 9,47 / 28,85 / 33,75 → 10,18 / 29,59 / 32,83 | 9,91 / 24,26 / 34,47 → 8,41 / 22,28 / 29,65 |
+
+Die `c500`-Splits committen im Median rund 24 % schneller,
+die `uhd-c500`-Splits rund 28 %. Bei `uhd-c500` sinken die
+Medianzeiten um 17 % beim Video-Move, um 21 % beim Audio-Move,
+um 25 % bei Undo und um 20 % bei Redo. Die Ziele von 40 % für
+Moves und Split und 30 % für Undo und Redo werden in dieser
+Matrix nicht erreicht. Bei `c500` steigen beide Move-Mediane,
+bei weitem Zoom der Split-Median und bei `transitions`
+der Split- und Video-Move-Median. `c10` zeigt keinen Anstieg
+der Commit-Mediane. Die wiederholten Werte und die reguläre
+Grafikmessung unten zeigen, wie stark die End-to-End-Zeiten
+zwischen Lastprofilen variieren.
+
+Die GUI-Timerlücken und das erste Qt-Quick-Render-Signal
+zeigen die Auswirkung auf die Anwendung im selben Messfenster.
+Werte sind jeweils Median / P95 / Maximum in Millisekunden.
+
+| Fall | Aktion | GUI-Timerlücke | Render-Rückmeldung |
+| --- | ---: | ---: | ---: |
+| c500 | Split | 28,00 / 40,00 / 40,00 → 21,00 / 29,00 / 29,00 | 38,50 / 57,20 / 57,20 → 31,71 / 38,67 / 38,67 |
+| c500 | Video-Move | 64,00 / 86,00 / 86,00 → 69,50 / 94,00 / 94,00 | 70,72 / 103,39 / 103,39 → 77,74 / 101,67 / 101,67 |
+| c500 | Audio-Move | 33,00 / 133,00 / 133,00 → 33,50 / 121,00 / 121,00 | 38,33 / 142,62 / 142,62 → 41,17 / 139,32 / 139,32 |
+| c500 | Undo | 35,50 / 75,00 / 118,00 → 34,00 / 77,00 / 84,00 | 32,11 / 93,51 / 127,60 → 32,21 / 84,65 / 92,59 |
+| c500 | Redo | 25,50 / 83,00 / 111,00 → 23,50 / 74,00 / 122,00 | 32,93 / 89,99 / 132,17 → 27,20 / 80,60 / 133,44 |
+| c500-wide-zoom | Split | 26,50 / 42,00 / 42,00 → 32,00 / 58,00 / 58,00 | 42,03 / 52,56 / 52,56 → 46,14 / 72,99 / 72,99 |
+| c500-wide-zoom | Video-Move | 72,00 / 122,00 / 122,00 → 67,50 / 115,00 / 115,00 | 81,34 / 135,73 / 135,73 → 77,24 / 123,51 / 123,51 |
+| c500-wide-zoom | Audio-Move | 50,50 / 117,00 / 117,00 → 54,50 / 104,00 / 104,00 | 65,89 / 129,71 / 129,71 → 61,84 / 112,52 / 112,52 |
+| c500-wide-zoom | Undo | 43,00 / 111,00 / 140,00 → 43,50 / 100,00 / 114,00 | 47,79 / 121,97 / 154,92 → 46,86 / 111,21 / 134,64 |
+| c500-wide-zoom | Redo | 29,00 / 107,00 / 140,00 → 28,00 / 109,00 / 141,00 | 36,52 / 116,30 / 155,66 → 35,42 / 125,98 / 141,74 |
+| uhd-c500 | Split | 55,50 / 75,00 / 75,00 → 39,50 / 55,00 / 55,00 | 69,15 / 94,85 / 94,85 → 49,73 / 72,96 / 72,96 |
+| uhd-c500 | Video-Move | 134,50 / 188,00 / 188,00 → 111,00 / 148,00 / 148,00 | 150,05 / 210,37 / 210,37 → 121,62 / 157,23 / 157,23 |
+| uhd-c500 | Audio-Move | 75,50 / 174,00 / 174,00 → 59,00 / 115,00 / 115,00 | 97,74 / 187,29 / 187,29 → 65,76 / 140,99 / 140,99 |
+| uhd-c500 | Undo | 59,50 / 133,00 / 140,00 → 47,50 / 111,00 / 180,00 | 61,98 / 148,21 / 160,54 → 54,20 / 124,46 / 187,75 |
+| uhd-c500 | Redo | 48,50 / 149,00 / 185,00 → 40,50 / 106,00 / 147,00 | 60,33 / 164,86 / 197,03 → 53,61 / 116,08 / 156,38 |
+
+Die CPU-Werte sind die Mediane der pro Prozess gemittelten
+Auslastung. 100 % entsprechen einem logischen Kern. RSS ist
+der größte Stichprobenwert der beiden Prozesse je Variante.
+
+| Fall | CPU % vorher → nachher | RSS MiB vorher → nachher |
+| --- | ---: | ---: |
+| c10 | 124,2 → 116,0 | 1233,6 → 1241,1 |
+| c100 | 177,3 → 188,1 | 1070,6 → 1044,8 |
+| c500 | 158,4 → 157,5 | 1328,4 → 1354,6 |
+| c500-wide-zoom | 249,4 → 250,8 | 1352,7 → 1392,2 |
+| uhd | 565,2 → 567,6 | 3077,3 → 3038,1 |
+| uhd-c500 | 407,6 → 398,7 | 2431,2 → 2435,0 |
+| filters | 193,5 → 195,7 | 1102,9 → 1099,2 |
+| transitions | 182,8 → 178,7 | 822,1 → 803,9 |
+| mixed-edit | 228,9 → 223,8 | 1650,8 → 1635,4 |
+
+Die Zahl der erfassten Layout-Zugriffe über acht `c500`-Splits
+fällt im Gesamtvergleich von 1844 auf 32. Die acht
+Layoutpässe und acht eingefügten Zeilen bleiben gleich.
+Bei Ripple-Löschungen sinken die Zugriffe von 2632 auf 1228
+in jeweils acht Pässen bei gleichbleibenden 16 entfernten Zeilen.
+Undo und Redo durchlaufen jeweils 48 Layoutpässe.
+Die Zugriffe sinken von 11616 auf 1488 bei Undo und
+von 14042 auf 1432 bei Redo. Der Layout-Median des Split
+sinkt von 0,396 auf 0,051 ms.
+
+Die Zustandsprüfung in `c100`, `transitions` und `mixed-edit`
+bestand einschließlich Ripple, Snap, spurübergreifender Moves,
+Undo, Redo und Wiederöffnen (`ffa070c176f94103812a61a122ab434a`).
+Ein früher Versuch verglich die MLT-Ladealiase `avformat` und
+`avformat-novalidate` als unterschiedliche Dienste. Die Prüfung
+normalisiert diese Aliase und vergleicht weiterhin Quelle,
+Position, Quellbereich, Spuren, Lücken und Markerzustand.
+
+Die gezielte Prüfung zweier Audiocuts mit gemeinsamem Parent
+bestand auf Referenz und Kandidat. Der anschließende Split-Undo
+eines Videocuts derselben Fixture ließ in beiden Builds dieselbe
+12-Frame-Verkürzung zurück. Die Signaturen stimmen nach Abgleich
+der Fixture-Pfade und MLT-Ladealiase überein
+(`738f3c02675242068e957ff92c923da5`, `5fa6578f385743b79d68f83aebaf6d66`).
+Dieser bestehende Undo-Fehler bleibt offen.
+
+Nach den gepaarten Profilen wurden die dafür erzeugten
+Referenzstufen entfernt. Die Projektbelegung lag davor bei
+6.451.830.784 Byte und danach bei 6.242.103.296 Byte.
+Die freigegebenen regulären Dateien belegten 205.778.944 Byte.

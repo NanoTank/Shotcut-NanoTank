@@ -81,6 +81,8 @@ def observe_case(workspace, directory, media, args, case, run):
         env["NANOTANK_TIMELINE_DETACH_VIEW"] = "1"
     if args.codec_probe:
         env["LD_PRELOAD"] = str(args.codec_probe.resolve())
+    if args.mlt_probe:
+        env["LD_PRELOAD"] = str(args.mlt_probe.resolve())
     if args.sample_gpu:
         env["NANOTANK_TIMELINE_GPU"] = "1"
     if args.audio_drags:
@@ -89,6 +91,8 @@ def observe_case(workspace, directory, media, args, case, run):
         env["NANOTANK_TIMELINE_EDIT_REFERENCE"] = "1"
     if args.verify:
         env["NANOTANK_TIMELINE_VERIFY"] = "1"
+        if case.name == "mixed-edit":
+            env["NANOTANK_TIMELINE_VERIFY_CROSS_TRACK"] = "1"
     env.update(NANOTANK_TIMELINE_DIAGNOSTICS=str(directory), NANOTANK_TIMELINE_PHASE1="1",
                NANOTANK_TIMELINE_CLIPS=str(case.clips),
                NANOTANK_TIMELINE_TRACKS=str(case.audio_tracks + case.video_tracks),
@@ -150,6 +154,8 @@ def run_case(media, args, case, run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--baseline-executable", type=lambda p: Path(p).resolve(),
+                        help="run both builds with the same media and reverse their order on alternating passes")
     parser.add_argument("--bundle", type=Path, required=True, help="directory with lib/ and share/mlt-7/")
     parser.add_argument("--cases", nargs="+", choices=MATRIX, default=list(MATRIX))
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "xcb", "wayland"))
@@ -166,7 +172,9 @@ def main():
     parser.add_argument("--open-only", action="store_true", help="measure just first and warm project opening")
     parser.add_argument("--detach-view", action="store_true",
                         help="detach Timeline QML in an open-only diagnostic")
-    parser.add_argument("--codec-probe", type=Path, help="optional libavcodec allocation probe (.so)")
+    preload = parser.add_mutually_exclusive_group()
+    preload.add_argument("--codec-probe", type=Path, help="optional libavcodec allocation probe (.so)")
+    preload.add_argument("--mlt-probe", type=Path, help="optional synchronous MLT call probe (.so)")
     parser.add_argument("--sample-gpu", action="store_true", help="sample whole-device NVIDIA GPU and VRAM use")
     parser.add_argument("--decode-probe", action="store_true",
                         help="also measure software stream decoding with the bundled FFmpeg")
@@ -189,15 +197,21 @@ def main():
         parser.error("--regular-graphics requires an isolated Wayland or X11 display")
     if args.audio_drags and (args.open_only or any(MATRIX[name].clips < 50 for name in args.cases)):
         parser.error("--audio-drags needs projects with at least 50 cuts and a Timeline view")
-    if not args.executable.is_file() or not (args.bundle / "lib/mlt-7").is_dir():
+    if (not args.executable.is_file()
+        or (args.baseline_executable and not args.baseline_executable.is_file())
+        or not (args.bundle / "lib/mlt-7").is_dir()):
         parser.error("an instrumented executable and complete portable runtime are required")
     cases = [MATRIX[name] for name in dict.fromkeys(args.cases)]
+    variants = [("candidate", args.executable)]
+    if args.baseline_executable:
+        variants.insert(0, ("baseline", args.baseline_executable))
     workspace = Workspace("timeline", "phase1-measurement")
     print(f"Timeline run {workspace.id}", flush=True)
     try:
         metadata = {
             "schema": 1,
             "executable_sha256": digest(args.executable),
+            "baseline_sha256": digest(args.baseline_executable) if args.baseline_executable else None,
             "platform": args.platform,
             "size": args.size,
             "seed": args.seed,
@@ -206,6 +220,7 @@ def main():
             "open_only": args.open_only,
             "detach_view": args.detach_view,
             "codec_probe_sha256": digest(args.codec_probe) if args.codec_probe else None,
+            "mlt_probe_sha256": digest(args.mlt_probe) if args.mlt_probe else None,
             "sample_gpu": args.sample_gpu,
             "audio_drags": args.audio_drags,
             "edit_reference": args.edit_reference,
@@ -215,24 +230,34 @@ def main():
         }
         (workspace.path / "measurement.json").write_text(json.dumps(metadata, indent=2) + "\n")
         reports = workspace.path / "cases.log"
-        by_case = {case.name: [] for case in cases}
+        by_variant = {variant: {case.name: [] for case in cases} for variant, _ in variants}
         failures = 0
         with reports.open("w") as log:
             for run in range(args.first_run, args.first_run + args.runs):
                 # Reverse alternating passes to reduce systematic order bias.
                 for case in cases if run % 2 else reversed(cases):
-                    result, events = run_case(workspace.path / "media", args, case, run)
-                    print(json.dumps(result), file=log, flush=True)
-                    completed = run - args.first_run + 1
-                    if result["passed"]:
-                        by_case[case.name].extend(events)
-                    failures += not result["passed"]
-                    print(f"{case.name} {completed}/{args.runs}: "
-                          f"{'pass' if result['passed'] else 'FAIL'}", flush=True)
-        summary = {name: {"operations": diagnostics.summarize(events),
-                          "model_signals": summarize_counts(events, "model"),
-                          "layout_probe": summarize_counts(events, "layout_probe")}
-                   for name, events in by_case.items()}
+                    for variant, binary in variants if run % 2 else reversed(variants):
+                        configuration = argparse.Namespace(**vars(args))
+                        configuration.executable = binary
+                        result, events = run_case(workspace.path / "media", configuration, case, run)
+                        print(json.dumps({"variant": variant, **result}), file=log, flush=True)
+                        completed = run - args.first_run + 1
+                        if result["passed"]:
+                            by_variant[variant][case.name].extend(events)
+                        failures += not result["passed"]
+                        print(f"{variant} {case.name} {completed}/{args.runs}: "
+                              f"{'pass' if result['passed'] else 'FAIL'}", flush=True)
+        summary = {
+            variant: {
+                name: {"operations": diagnostics.summarize(events),
+                       "model_signals": summarize_counts(events, "model"),
+                       "layout_probe": summarize_counts(events, "layout_probe")}
+                for name, events in by_case.items()
+            }
+            for variant, by_case in by_variant.items()
+        }
+        if not args.baseline_executable:
+            summary = summary["candidate"]
         (workspace.path / "summary.json").write_text(json.dumps(summary, separators=(",", ":")) + "\n")
         if args.decode_probe:
             decode = measure_media_decode(workspace, args.bundle, metadata["media"])

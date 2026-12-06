@@ -206,7 +206,7 @@ public slots:
     bool moveClip(
         int fromTrack, int toTrack, int clipIndex, int position, bool ripple, bool rippleAllTracks);
     int overwriteClip(int trackIndex, Mlt::Producer &clip, int position, bool seek = true);
-    QString overwrite(
+    void overwrite(
         int trackIndex, Mlt::Producer &clip, int position, bool seek = true, bool notify = true);
     int insertClip(int trackIndex,
                    Mlt::Producer &clip,
@@ -218,7 +218,7 @@ public slots:
     void removeClip(int trackIndex, int clipIndex, bool rippleAllTracks);
     void liftClip(int trackIndex, int clipIndex, bool consolidate = true);
     void consolidateBlanks(int trackIndex);
-    void splitClip(int trackIndex, int clipIndex, int position);
+    void splitClip(int trackIndex, int clipIndex, int position, const QString &producerXml = {});
     void joinClips(int trackIndex, int clipIndex);
     void changeGain(int trackIndex, int clipIndex, double gain);
     void fadeIn(int trackIndex, int clipIndex, int duration);

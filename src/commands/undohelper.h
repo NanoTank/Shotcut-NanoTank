@@ -72,6 +72,7 @@ public:
     // snapshot on undo, instead of parsing the whole track's snapshot to reach one clip. Call
     // before recordBeforeState() for each clip a command removes or rewrites in place.
     void storeXmlForClip(const QUuid &uid);
+    QString clipXmlAt(const QUuid &uid, int track, int row) const;
 
 private:
     void debugPrintState(const QString &title);

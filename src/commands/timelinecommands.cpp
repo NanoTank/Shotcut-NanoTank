@@ -1754,15 +1754,26 @@ void SplitCommand::redo()
     LOG_DEBUG() << "trackIndex" << m_trackIndex[0] << "clipIndex" << m_clipIndex[0] << "position"
                 << m_position;
     MAIN.filterController()->pauseUndoTracking();
+    QUuid singleProducer;
     for (int i = 0; i < m_trackIndex.size(); i++) {
         if (auto info = m_model.getClipInfo(m_trackIndex[i], m_clipIndex[i])) {
-            if (info->producer && info->producer->is_valid())
-                m_undoHelper.storeXmlForClip(MLT.ensureHasUuid(*info->producer));
+            if (info->producer && info->producer->is_valid()) {
+                const auto uuid = MLT.ensureHasUuid(*info->producer);
+                m_undoHelper.storeXmlForClip(uuid);
+                if (m_trackIndex.size() == 1)
+                    singleProducer = uuid;
+            }
         }
     }
     m_undoHelper.recordBeforeState(QSet<int>(m_trackIndex.begin(), m_trackIndex.end()));
+    // A previous split in a multi-clip edit can change a shared producer.
+    const auto producerXml = singleProducer.isNull()
+                                 ? QString()
+                                 : m_undoHelper.clipXmlAt(singleProducer,
+                                                          m_trackIndex.front(),
+                                                          m_clipIndex.front());
     for (int i = 0; i < m_trackIndex.size(); i++) {
-        m_model.splitClip(m_trackIndex[i], m_clipIndex[i], m_position);
+        m_model.splitClip(m_trackIndex[i], m_clipIndex[i], m_position, producerXml);
     }
     m_undoHelper.recordAfterState();
     MAIN.filterController()->resumeUndoTracking();

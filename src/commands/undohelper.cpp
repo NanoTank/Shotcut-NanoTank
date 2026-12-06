@@ -95,6 +95,14 @@ void UndoHelper::storeXmlForClip(const QUuid &uid)
     m_xmlClips.insert(uid);
 }
 
+QString UndoHelper::clipXmlAt(const QUuid &uid, int track, int row) const
+{
+    const auto info = m_state.constFind(uid);
+    if (info != m_state.cend() && info->oldTrackIndex == track && info->oldClipIndex == row)
+        return m_clipXml.value(uid);
+    return {};
+}
+
 void UndoHelper::recordBeforeState(const QSet<int> &trackScope)
 {
 #ifdef UNDOHELPER_DEBUG
@@ -136,15 +144,15 @@ void UndoHelper::recordBeforeState(const QSet<int> &trackScope)
                                              : MLT.ensureHasUuid(clip->parent());
                 m_insertedOrder << uid;
                 Info &info = m_state[uid];
-                Mlt::ClipInfo clipInfo;
-                playlist.clip_info(j, &clipInfo);
+                mlt_playlist_clip_info clipInfo;
+                mlt_playlist_get_clip_info(playlist.get_playlist(), &clipInfo, j);
                 info.frame_in = clipInfo.frame_in;
                 info.frame_out = clipInfo.frame_out;
                 info.oldTrackIndex = i;
                 info.oldClipIndex = j;
                 info.isBlank = playlist.is_blank(j);
-                if (clipInfo.cut && clipInfo.cut->property_exists(kShotcutGroupProperty))
-                    info.group = clipInfo.cut->get_int(kShotcutGroupProperty);
+                if (clip->property_exists(kShotcutGroupProperty))
+                    info.group = clip->get_int(kShotcutGroupProperty);
                 // Snapshot just this clip so undo can restore it without parsing the whole track.
                 if (!info.isBlank && m_xmlClips.contains(uid))
                     m_clipXml[uid] = MLT.XML(&clip->parent());
@@ -165,7 +173,7 @@ void UndoHelper::recordAfterState()
         return;
     }
 
-    QList<QUuid> clipsRemoved = m_state.keys();
+    QSet<QUuid> clipsRemoved(m_state.keyBegin(), m_state.keyEnd());
     m_clipsAdded.clear();
     // Only the tracks captured before the edit can have changed; scanning others would
     // misclassify their untouched clips as newly added.
@@ -184,11 +192,12 @@ void UndoHelper::recordAfterState()
                                          : MLT.ensureHasUuid(clip->parent());
 
             /* Clips not previously in m_state are new */
-            if (!m_state.contains(uid)) {
+            const auto previous = m_state.find(uid);
+            if (previous == m_state.end()) {
                 UNDOLOG << "New clip at" << i << j;
                 m_clipsAdded << uid;
             } else {
-                Info &info = m_state[uid];
+                Info &info = previous.value();
                 info.changes = NoChange;
                 info.newTrackIndex = i;
                 info.newClipIndex = j;
@@ -201,8 +210,8 @@ void UndoHelper::recordAfterState()
                     info.changes |= Moved;
                 }
 
-                Mlt::ClipInfo newInfo;
-                playlist.clip_info(j, &newInfo);
+                mlt_playlist_clip_info newInfo;
+                mlt_playlist_get_clip_info(playlist.get_playlist(), &newInfo, j);
                 /* Only in/out point changes are handled at this time. */
                 if (info.frame_in != newInfo.frame_in || info.frame_out != newInfo.frame_out) {
                     UNDOLOG << "In/out changed:" << uid;
@@ -211,7 +220,7 @@ void UndoHelper::recordAfterState()
                     info.out_delta = newInfo.frame_out - info.frame_out;
                 }
             }
-            clipsRemoved.removeOne(uid);
+            clipsRemoved.remove(uid);
         }
     }
 
@@ -306,7 +315,7 @@ void UndoHelper::undoChanges()
     foreach (QUuid uid, m_insertedOrder) {
         const Info &info = m_state[uid];
         const int currentIndex = nextIndex[info.oldTrackIndex]++;
-        if (info.changes == NoChange)
+        if (!(info.changes & (Removed | ClipInfoModified)))
             continue;
         int mltIndex = m_model.trackList()[info.oldTrackIndex].mlt_index;
         QScopedPointer<Mlt::Producer> trackProducer(m_model.tractor()->track(mltIndex));

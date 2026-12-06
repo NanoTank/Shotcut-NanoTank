@@ -42,6 +42,7 @@
 #include <cstdint>
 #include <dlfcn.h>
 #include <functional>
+#include <iterator>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -139,12 +140,18 @@ QVariantList trackSignature(MultitrackModel *model, int track)
             result.append(QVariant::fromValue(QVariantList{info->start, info->frame_count, true}));
             continue;
         }
+        auto service = QString::fromUtf8(info->producer->get("mlt_service"));
+        // MLT can reopen the same AVFormat producer with validation disabled.
+        if (service == QStringLiteral("avformat-novalidate"))
+            service = QStringLiteral("avformat");
         result.append(QVariant::fromValue(QVariantList{
             info->start, info->frame_in, info->frame_out, info->frame_count,
             info->cut->is_blank(), QString::fromUtf8(info->resource),
-            QString::fromUtf8(info->producer->get("mlt_service")), info->producer->filter_count(),
+            service, info->producer->filter_count(),
             info->producer->get_int("audio_index"), info->producer->get_int("video_index"),
-            info->cut->get_int(kShotcutGroupProperty)}));
+            info->cut->get_int(kShotcutGroupProperty),
+            QString::fromUtf8(info->producer->get("shotcut:clipAnchorId")),
+            QString::fromUtf8(info->producer->get("shotcut:clipAnchorAncestors"))}));
     }
     return result;
 }
@@ -160,10 +167,16 @@ int verifyClipLayout(QQuickItem *item,
         require(track >= 0 && row >= 0, "layout clip index");
         const auto index = model->makeIndex(track, row);
         require(index.isValid() && item->property("hasLaidOutStart").toBool(), "layout clip row");
-        require(item->property("clipStart").toInt() == index.data(MultitrackModel::StartRole).toInt()
-                    && item->property("clipDuration").toInt()
-                           == index.data(MultitrackModel::DurationRole).toInt(),
-                "layout clip frame coordinates");
+        const auto start = item->property("clipStart").toInt();
+        const auto duration = item->property("clipDuration").toInt();
+        const auto modelStart = index.data(MultitrackModel::StartRole).toInt();
+        const auto modelDuration = index.data(MultitrackModel::DurationRole).toInt();
+        if (start != modelStart || duration != modelDuration) {
+            throw std::runtime_error(
+                QStringLiteral("layout clip frame coordinates track %1 row %2 start %3/%4 duration %5/%6")
+                    .arg(track).arg(row).arg(start).arg(modelStart).arg(duration).arg(modelDuration)
+                    .toStdString());
+        }
         if (selection)
             require(item->property("selected").toBool() == selection->contains(QPoint(row, track)),
                     "timeline delegate selection");
@@ -586,9 +599,23 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             update("moved_rows", last - first + 1);
         });
     }
+    using MltProfile = void (*)(int, uint64_t *, uint64_t *);
+    const auto mltProfile = reinterpret_cast<MltProfile>(
+        dlsym(RTLD_DEFAULT, "nanotank_timeline_mlt_profile"));
+    const QString mltMetrics[] = {"clip_info", "clip", "xml", "xml_read"};
+    uint64_t mltCalls[std::size(mltMetrics)] = {};
+    uint64_t mltNanos[std::size(mltMetrics)] = {};
+    bool profilingMlt = false;
+    const auto stopMltProfile = [&] {
+        if (profilingMlt) {
+            mltProfile(0, mltCalls, mltNanos);
+            profilingMlt = false;
+        }
+    };
     QObject::connect(undo, &QUndoStack::indexChanged, &lifetime, [&](int) {
         if (operationClock.isValid() && commitTime < 0) {
             commitTime = operationClock.nsecsElapsed();
+            stopMltProfile();
             firstSceneFrame = -1;
         }
     });
@@ -605,11 +632,16 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         ++paint.interval;
         paint.firstPaint = -1;
         paint.paintServiced = -1;
+        if (mltProfile) {
+            mltProfile(1, nullptr, nullptr);
+            profilingMlt = true;
+        }
         operationClock.start();
         operation();
         const auto dispatch = operationClock.nsecsElapsed();
         dispatched = true;
         pump(dwell);
+        stopMltProfile();
         QJsonObject sample{{"operation", name},
                {"checkpoint", checkpoint},
                {"qt_pool_active", QThreadPool::globalInstance()->activeThreadCount()},
@@ -618,6 +650,12 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
                {"gui_gap_ms", double(maxGap)}};
         if (commitTime >= 0)
             sample.insert("commit_ms", commitTime / 1e6);
+        if (mltProfile) {
+            for (std::size_t i = 0; i < std::size(mltMetrics); ++i) {
+                sample.insert("mlt_" + mltMetrics[i] + "_calls", double(mltCalls[i]));
+                sample.insert("mlt_" + mltMetrics[i] + "_ms", mltNanos[i] / 1e6);
+            }
+        }
         if (phase1) {
             sample.insert("model", modelUpdates);
             if (firstModelChange >= 0) {
@@ -778,6 +816,9 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     }
     const bool verify = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY");
     const auto verifyLayout = [&] {
+        // A queued edit can spend the entire sampling window inside the commit.
+        // Let any posted layout runs finish before checking eventual geometry.
+        pump(dwell);
         require(verifyClipLayout(view->rootObject(), model) >= expectedClips,
                 "timeline delegates missing");
     };
@@ -796,6 +837,26 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             verifyClipLayout(view->rootObject(), model, &previous);
         }
         write(verifySnapSearch());
+        if (phase1 && !audioTracks.isEmpty()) {
+            const int track = audioTracks.first();
+            const auto before = trackSignature(model, track);
+            const auto last = model->getClipInfo(track, before.size() - 1);
+            require(last && !before.isEmpty(), "ripple move fixture");
+            const int history = undo->index();
+            const int target = last->start + last->frame_count + 5;
+            dock->setSelection({QPoint(0, track)}, track);
+            measure("verify_ripple_move_to_end", [&] {
+                require(dock->moveClip(track, track, 0, target, true), "ripple move to end rejected");
+            });
+            require(undo->index() == history + 1 && modelUpdates.value("moved_rows").toInt() > 0,
+                    "ripple move did not exercise a model row move");
+            verifyLayout();
+            undo->undo();
+            pump(dwell);
+            require(undo->index() == history && trackSignature(model, track) == before,
+                    "ripple move to end undo changed track");
+            verifyLayout();
+        }
         if (realistic)
             write(resourceSnapshot(model));
     }
@@ -957,6 +1018,8 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             }
         });
         require(undo->index() == history + 1, "edit did not commit exactly one undo command");
+        if (verify)
+            verifyLayout();
         if (moving) {
             const int moved = dock->clipIndexAtPosition(track, target);
             const auto result = model->index(moved, 0, parent);
@@ -978,6 +1041,8 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         if (exerciseHistory) {
             measure("redo", [&] { undo->redo(); });
             require(undo->index() == history + 1, "redo failed");
+            if (verify)
+                verifyLayout();
             undo->undo();
             pump(dwell);
             if (verifyUndo)
@@ -1160,6 +1225,95 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     window->setWindowModified(false);
     open("open_again", work + "/warm.mlt");
     require(model->rowCount() == expectedTracks, "reopen track count");
+#ifdef SHOTCUT_OWN_EXTENSIONS
+    if (verify && phase1) {
+        const int track = videoTracks.first();
+        const int row = dock->clipIndexAtPosition(track, transitions || realistic ? 26 : 0);
+        const auto clip = model->getClipInfo(track, row);
+        require(clip && clip->cut && !clip->cut->is_blank(), "saved fixture clip");
+        const int first = clip->start;
+        const int splitFrame = first + clip->frame_count / 2;
+        dock->setSelection({QPoint(row, track)}, track);
+
+        auto *markers = dock->markersModel();
+        Markers::Marker chapter;
+        chapter.text = QStringLiteral("Chapter");
+        chapter.color = Qt::blue;
+        chapter.start = splitFrame + 1;
+        chapter.end = chapter.start;
+        chapter.chapter = true;
+        chapter.clipBound = true;
+        markers->append(chapter);
+        Markers::Marker marker;
+        marker.text = QStringLiteral("Timeline marker");
+        marker.color = Qt::red;
+        marker.start = 2;
+        marker.end = 6;
+        markers->append(marker);
+        require(dock->split(track, row, splitFrame), "save round-trip split");
+        pump(dwell);
+        const auto left = model->getClipInfo(track, row);
+        const auto right = model->getClipInfo(track, row + 1);
+        require(left && right && left->start == first && right->start == splitFrame
+                    && left->frame_in == clip->frame_in && left->frame_out + 1 == right->frame_in
+                    && right->frame_out == clip->frame_out && left->producer->get_producer()
+                           != right->producer->get_producer(),
+                "split clip identity or range");
+        verifyLayout();
+        const auto markerState = [markers] {
+            QVariantList state;
+            for (const auto &entry : markers->getMarkers()) {
+                state.append(QVariant::fromValue(QVariantList{entry.text, entry.start, entry.end,
+                    entry.color, entry.chapter, entry.clipBound, entry.active, entry.clipId,
+                    entry.sourceStart, entry.sourceEnd}));
+            }
+            return state;
+        };
+        const auto modelState = [model] {
+            QVariantList state;
+            for (int i = 0; i < model->rowCount(); ++i)
+                state.append(QVariant::fromValue(trackSignature(model, i)));
+            return state;
+        };
+        const auto beforeMarkers = markerState();
+        const auto beforeTracks = modelState();
+        const auto anchoredMarkers = markers->getMarkers();
+        require(anchoredMarkers.size() == 2
+                    && std::any_of(anchoredMarkers.begin(), anchoredMarkers.end(), [](const auto &entry) {
+            return entry.chapter && entry.clipBound && entry.active && !entry.clipId.isEmpty();
+        }), "save round-trip chapter anchor");
+        const auto saved = work + "/verified-save.mlt";
+        require(window->saveXML(saved), "save verified edit");
+        window->setWindowModified(false);
+        open("open_verified_save", saved);
+        const auto afterTracks = modelState();
+        const auto afterMarkers = markerState();
+        require(afterTracks.size() == beforeTracks.size(), "edited track count changed on reopen");
+        for (int i = 0; i < beforeTracks.size(); ++i) {
+            const auto before = beforeTracks[i].toList();
+            const auto after = afterTracks[i].toList();
+            if (before == after)
+                continue;
+            write({{"track", i}, {"before_rows", before.size()}, {"after_rows", after.size()}});
+            for (int row = 0; row < qMin(before.size(), after.size()); ++row) {
+                if (before[row] != after[row]) {
+                    write({{"row", row}, {"before", QJsonValue::fromVariant(before[row])},
+                           {"after", QJsonValue::fromVariant(after[row])}});
+                    break;
+                }
+            }
+            require(false, "edited track changed on reopen");
+        }
+        if (afterMarkers != beforeMarkers) {
+            write({{"before_markers", QJsonArray::fromVariantList(beforeMarkers)},
+                   {"after_markers", QJsonArray::fromVariantList(afterMarkers)}});
+            require(false, "markers changed on reopen");
+        }
+        verifyLayout();
+        write({{"operation", "verify_save_reopen"}, {"markers", beforeMarkers.size()},
+               {"tracks", expectedTracks}});
+    }
+#endif
     write({{"passed", true}});
 }
 }

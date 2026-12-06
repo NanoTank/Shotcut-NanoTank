@@ -12,7 +12,7 @@ import subprocess
 from workspace import ROOT, Workspace
 
 
-def exercise(workspace, bundle, command, environment, profile, export, appimage, source_mode=False):
+def exercise(workspace, bundle, command, environment, profile, export, portable, source_mode=False):
     work = workspace.path / (("source-" if source_mode else "") + profile)
     work.mkdir()
     fixture = workspace.path / ("source60.mkv" if source_mode else "source.mkv")
@@ -27,7 +27,7 @@ def exercise(workspace, bundle, command, environment, profile, export, appimage,
                TMPDIR=str(work))
     if source_mode:
         env["NANOTANK_SOURCE_SPEED_TEST"] = "1"
-    if appimage:
+    if portable:
         # AppRun sets the bundle paths after it has called host coreutils.
         env.pop("LD_LIBRARY_PATH", None)
     with (work / "application.log").open("wb") as log:
@@ -108,7 +108,9 @@ def exercise(workspace, bundle, command, environment, profile, export, appimage,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--appimage", type=Path)
+    package = parser.add_mutually_exclusive_group()
+    package.add_argument("--appimage", type=Path)
+    package.add_argument("--appdir", type=Path, help="Reuse an already extracted AppImage")
     parser.add_argument("--desktop", action="store_true", help="Use the session's display")
     args = parser.parse_args()
     workspace = Workspace("speed-ramp", "forward-speed")
@@ -116,12 +118,15 @@ def main():
     env = dict(os.environ, SDL_AUDIODRIVER="dummy")
     if not args.desktop:
         env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
-    if args.appimage:
-        image = args.appimage.resolve()
+    appdir = args.appdir.resolve() if args.appdir else None
+    image = args.appimage.resolve() if args.appimage else None
+    if image:
         workspace.run([str(image), "--appimage-extract"], cwd=work,
                       stdout=subprocess.DEVNULL, check=True, timeout=90)
-        bundle = work / "squashfs-root/usr/bin"
-        launcher = work / "squashfs-root/AppRun"
+        appdir = work / "squashfs-root"
+    if appdir:
+        bundle = appdir / "usr/bin"
+        launcher = appdir / "AppRun"
         relative_qml = Path("qml/filters/speed")
         for name in ("ForwardSpeedEditor.qml", "SpeedUI.qml", "ui_forward.qml", "meta_forward.qml"):
             source = ROOT / "src" / relative_qml / name
@@ -130,7 +135,9 @@ def main():
 
         version_env = dict(env, SHOTCUT_NANOTANK_APPDATA=str(work / "version-data"),
                            QT_QPA_PLATFORM="offscreen", TMPDIR=str(work))
-        version = workspace.run([str(image), "--appimage-extract-and-run", "--version"],
+        version_env.pop("LD_LIBRARY_PATH", None)
+        version_command = [str(image), "--appimage-extract-and-run"] if image else [str(launcher)]
+        version = workspace.run([*version_command, "--version"],
                                 cwd=work, env=version_env, capture_output=True,
                                 check=True, timeout=90)
         (work / "version.log").write_bytes(version.stdout + version.stderr)
@@ -149,7 +156,7 @@ def main():
     repository.mkdir()
     for module in (bundle / "lib/mlt-7").iterdir():
         (repository / module.name).symlink_to(module)
-    if not args.appimage:
+    if not appdir:
         for module in (install / "lib/mlt-7").iterdir():
             target = repository / module.name
             if target.is_symlink():
@@ -169,19 +176,19 @@ def main():
                    "-color_range", "tv",
                    str(work / "source.mkv")], check=True, timeout=90)
     exercise(workspace, bundle, command, env, "atsc_1080p_25", export=True,
-             appimage=args.appimage)
+             portable=bool(appdir))
     exercise(workspace, bundle, command, env, "atsc_1080p_2997", export=False,
-             appimage=args.appimage)
+             portable=bool(appdir))
     workspace.run(["ffmpeg", "-v", "error", "-i", str(work / "source.mkv"), "-t", "60",
                    "-c:v", "copy", "-c:a", "pcm_s16le", str(work / "source60.mkv")], check=True, timeout=60)
     exercise(workspace, bundle, command, env, "atsc_1080p_25", export=True,
-             appimage=args.appimage, source_mode=True)
+             portable=bool(appdir), source_mode=True)
     exercise(workspace, bundle, command, env, "atsc_1080p_2997", export=False,
-             appimage=args.appimage, source_mode=True)
+             portable=bool(appdir), source_mode=True)
     report = {"25fps": "Qt, XML, preview, every video frame and PCM verified",
               "30000/1001fps": "Qt, XML, preview and 5s rounded to 150 frames",
               "source_time": "25fps 60s fixture and contiguous export, 30000/1001fps resize and XML",
-              "desktop": args.desktop, "appimage": bool(args.appimage)}
+              "desktop": args.desktop, "appimage": bool(args.appimage), "appdir": bool(args.appdir)}
     (work / "passed.json").write_text(json.dumps(report, indent=2) + "\n")
     workspace.success()
     print(report)

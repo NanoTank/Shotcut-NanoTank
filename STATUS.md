@@ -1,3 +1,20 @@
+# Timeline-Performance · Phase 2
+
+Copyright (C) 2026 NanoTank.
+
+Der Entwicklungsbranch `feature/timeline-performance` begrenzt
+Timeline-Layoutläufe auf betroffene Zeilen und spart Clip-Abfragen
+sowie XML-Serialisierungen beim Bearbeiten. Bei acht Splits in
+`c500` gingen die Layout-Zugriffe von 1.844 auf 32 zurück.
+Die Commit-Zielwerte wurden insgesamt verfehlt. Die 80 geprüften
+Audioclip-Drags erreichten ihre Sollposition. Der sporadische Sprung
+in der produktiven KDE-Sitzung und ein bestehender Split-Undo-Fehler
+mit gemeinsamem MLT-Parent bleiben offen.
+
+[Vergleichsmessungen, Regressionen und Abnahme](extensions/docs/TIMELINE-PERFORMANCE-PHASE-2.md)
+
+---
+
 # Timeline-Performance · Phase 1
 
 Copyright (C) 2026 NanoTank.

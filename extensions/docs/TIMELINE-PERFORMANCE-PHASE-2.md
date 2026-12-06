@@ -474,3 +474,133 @@ Nach den gepaarten Profilen wurden die dafür erzeugten
 Referenzstufen entfernt. Die Projektbelegung lag davor bei
 6.451.830.784 Byte und danach bei 6.242.103.296 Byte.
 Die freigegebenen regulären Dateien belegten 205.778.944 Byte.
+
+### Gepaarte Messung mit regulärer Videoausgabe
+
+Im isolierten virtuellen KWin bestanden alle acht Prozesse
+(`65e4de397dbf4ecc9bc7ea3331906f59`). Bei Prozessstart lag die
+1-Minuten-Systemlast zwischen 1,64 und 6,16. Je Fall und Programmstand
+liefen vier Editiersequenzen. Für Split und Move entspricht das
+empirische P95 bei vier Stichproben dem Maximum. Undo und Redo
+umfassen je 24 Stichproben. Die Werte sind **Median / P95 / Maximum in ms**.
+
+| Fall | Split | Video-Move | Audio-Move | Undo | Redo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c100 | 4,36 / 5,91 / 5,91 → 4,22 / 4,64 / 4,64 | 6,46 / 12,91 / 12,91 → 6,94 / 14,75 / 14,75 | 8,56 / 13,05 / 13,05 → 7,57 / 10,20 / 10,20 | 5,29 / 9,57 / 10,68 → 4,88 / 8,14 / 10,22 | 4,15 / 11,61 / 19,62 → 4,07 / 7,60 / 13,04 |
+| c500 | 17,57 / 29,67 / 29,67 → 15,86 / 31,06 / 31,06 | 47,77 / 71,42 / 71,42 → 54,55 / 66,69 / 66,69 | 26,18 / 49,18 / 49,18 → 18,74 / 80,09 / 80,09 | 19,61 / 44,23 / 64,38 → 17,62 / 50,54 / 70,44 | 19,28 / 54,35 / 64,43 → 20,57 / 43,97 / 48,32 |
+| c500-wide-zoom | 21,29 / 30,60 / 30,60 → 14,76 / 17,77 / 17,77 | 34,29 / 48,93 / 48,93 → 35,24 / 55,76 / 55,76 | 21,87 / 39,55 / 39,55 → 19,92 / 36,18 / 36,18 | 14,06 / 40,14 / 53,47 → 15,04 / 42,07 / 54,40 | 15,58 / 39,72 / 47,88 → 15,03 / 44,23 / 62,71 |
+| transitions | 4,65 / 9,61 / 9,61 → 4,21 / 7,65 / 7,65 | 9,32 / 13,20 / 13,20 → 10,83 / 19,97 / 19,97 | 5,85 / 11,52 / 11,52 → 7,80 / 13,01 / 13,01 | 4,18 / 9,26 / 12,30 → 4,66 / 11,25 / 22,04 | 3,55 / 8,36 / 10,33 → 4,12 / 12,44 / 16,97 |
+
+Der Split-Median bei weitem Zoom sank um 31 %. Beim Audio-Move
+in `c500` sank der Commit-Median um 28 % und die erste
+Render-Rückmeldung im Median von 34,34 auf 27,31 ms. Das
+langsamste der vier Render-Signale stieg von 60,47 auf 95,95 ms.
+Der Video-Move-Median stieg in allen vier Fällen. Die gepaarten
+Messungen zeigen geringere Layout-, Clipinfo- und XML-Arbeit
+bei weiterhin hohen und schwankenden Latenzen einzelner Bearbeitungen.
+Die Zielwerte für Commit und P95 sind insgesamt nicht erreicht.
+Die CPU-Mittelwerte in `c500` lagen bei 160,2 und 157,9 % eines
+logischen Kerns, der maximale RSS bei 1542,2 und 1522,4 MiB.
+Die GPU-Stichproben messen das gesamte Gerät. Eine Zuordnung
+der Auslastung oder des VRAM zu Shotcut ist daraus nicht möglich.
+
+```bash
+base=build/timeline-phase2
+nice -n 12 ionice -c 3 python3 -B extensions/tests/timeline_wayland.py \
+  --timeout 480 -- --executable "$base/operation-candidate/bin/shotcut" \
+  --baseline-executable "$base/reference-probe/bin/shotcut" \
+  --bundle "$base/accepted/usr/bin" --cases c100 c500 c500-wide-zoom transitions \
+  --edit-reference --regular-graphics --sample-gpu --runs 1 --repeats 4 --timeout 100
+```
+
+### Sitzung mit 160 aufeinanderfolgenden Schnitten
+
+Referenz und Kandidat bestanden nacheinander in jeweils 15,84 s
+(`d07f480abf584020b70b3b91ccd84e57`, `836091aeb6dd471980abac46c2268b3d`).
+Die 1-Minuten-Systemlast lag bei 5,59 und 5,09, die CPU-Mittelwerte
+bei 198,1 und 197,3 % eines logischen Kerns. Die Undo-Historie blieb
+während jedes Laufs im Prozess. Die Split-Zeiten beziehen sich auf
+die letzten zehn Schnitte vor dem jeweiligen Kontrollpunkt.
+
+| Zusätzliche Schnitte | Parent-Producer beider Builds | RSS MiB vorher → nachher | Split Median / P95 / Maximum ms vorher → nachher |
+| ---: | ---: | ---: | ---: |
+| 0 | 1 | 356,3 → 367,6 | – |
+| 40 | 41 | 1094,2 → 1074,6 | 33,09 / 36,23 / 36,23 → 28,83 / 34,62 / 34,62 |
+| 80 | 81 | 1144,2 → 1135,8 | 29,49 / 32,04 / 32,04 → 38,07 / 46,02 / 46,02 |
+| 120 | 121 | 1205,1 → 1239,1 | 35,85 / 39,61 / 39,61 → 34,21 / 36,29 / 36,29 |
+| 160 | 161 | 1287,2 → 1310,6 | 41,17 / 49,03 / 49,03 → 31,68 / 35,01 / 35,01 |
+
+Der niedrigere Split-Median am Ende der Sitzung ging mit weiterhin
+wachsender Anzahl von Parent-Producern und steigendem Speicherbedarf
+einher. Der einzelne gepaarte Lauf zeigt keinen stabilen Vorteil
+über alle Kontrollpunkte.
+
+## 2.4 · Regressionen und Abnahme
+
+| Automatisierte Prüfung | Ergebnis auf dem Stand mit Clip- und Undo-Optimierung |
+| --- | --- |
+| Split, Move, Trim, Lift, Ripple-Löschen, Undo und Redo | Delegate-Geometrie und Modellzustand in `c100`, `transitions` und `mixed-edit` bestätigt. |
+| Auswahl, Einrasten und Spurwechsel | Mehrfachauswahl im Modell und in den Delegates, Snap-Suche, spurübergreifende Video- und Audio-Moves sowie absichtlicher Ripple-Move ans Spur-Ende geprüft. |
+| Speichern und Wiederöffnen | Gesplitteter Clip, Quellbereiche, Spuren, Lücken und Marker einschließlich clipgebundenem Kapitelmarker verglichen. |
+| SpeedRamp | Vorschau, XML und dekodierter Export bei 25 fps sowie Qt- und XML-Prüfungen bei 30000/1001 fps bestanden (`c79a9d7c66b94953bf264aa00e0550af`). |
+| SpeedZoom | Timeline, Eigenschaften, Undo/Redo, Wiederöffnen und dekodierter Video-/Audioexport bestanden (`43db2a59f93a4f0aa4e756bebcfc657a`). |
+| Foto-Blitz | Vorschau, Clipanker, Verschieben, Ripple, Schnitt, Undo/Redo, Wiederöffnen und Export bestanden (`1d35d0122b2f41fbb656d274253d9276`). |
+| Kapitelmarker | Container- und Zeitstempelprüfung bei 25 und 30000/1001 fps bestanden (`f1ebabad95c44f8791e506fa9359dae6`, `60225a5d958e4c3cb9cf171ebcdd972a`). |
+| Mehrspur-Audioexport | Beide Bildraten mit dekodierten Spuren, Zuordnungen und Containerprüfung bestanden (`cc93c0e9bc8e4ad5a60846a4b31abfaf`, `28838f8b514c44bbb75dcb3678287f19`). |
+
+Der SpeedRamp-Test kann mit `--appdir` dieselbe entpackte
+Paketstruktur wie die anderen Erweiterungstests verwenden. Dieser
+Aufruf bestand auch im geprüften Kandidaten-AppDir
+(`79f1c5e52f454ca2a8ec2c78a103b219`).
+
+Der Foto-Blitz-Oberflächentest stürzte in einzelnen Läufen im
+MLT-AVFormat-Pfad ab. Der Absturz war auch mit dem unveränderten
+Layout reproduzierbar. Zwei zusätzliche Läufe mit der kompletten
+Optimierung bestanden die Oberflächenprüfung
+(`bf946d3067de4f068b5e4b70e3021019`, `34bcd74b07d3458d8762c8a5588b18b1`).
+Ein Schnelllauf mit zwei gemeinsam referenzierten Audiocuts
+erreichte beide Sollframes einschließlich Undo und Redo.
+Der separate Shared-Parent-Split-Undo-Fehler ist in 2.3 dokumentiert.
+
+Alle **80 Audioclip-Drags** der Regressionstestmatrix erreichten
+die erwartete Spur und den erwarteten Frame. 48 liefen Offscreen
+(`8d3631ff24ef452f98fa8f25de5917e1`), 32 im virtuellen
+KWin (`d4626924b9f84820b1e122b58b20c09e`). Der sporadische Sprung
+ans Timeline-Ende bleibt als Fehlerbericht offen. Die Geste
+enthält die vorgegebenen Bewegungsintervalle. Die Tabelle
+zeigt **Median / P95 / Maximum in ms**.
+
+| Fall und Grafikpfad | Gesamte Geste | Release bis Commit | Release bis Render-Signal | GUI-Timerlücke |
+| --- | ---: | ---: | ---: | ---: |
+| c100, Offscreen | 180,71 / 342,22 / 342,22 | 19,16 / 25,42 / 25,42 | 24,37 / 39,53 / 39,53 | 36 / 43 / 43 |
+| c500, Offscreen | 266,24 / 400,92 / 400,92 | 87,45 / 163,50 / 163,50 | 99,90 / 175,73 / 175,73 | 90 / 166 / 166 |
+| transitions, Offscreen | 180,92 / 337,35 / 337,35 | 17,52 / 35,22 / 35,22 | 21,08 / 45,72 / 45,72 | 37 / 44 / 44 |
+| c100, virtuelles KWin | 271,58 / 451,04 / 451,04 | 28,49 / 46,85 / 46,85 | 38,35 / 66,67 / 66,67 | 49,5 / 69 / 69 |
+| transitions, virtuelles KWin | 278,50 / 464,82 / 464,82 | 22,97 / 40,87 / 40,87 | 33,65 / 52,69 / 52,69 | 51,5 / 67 / 67 |
+
+```bash
+base=build/timeline-phase2
+probe="$base/operation-candidate/bin/shotcut"
+bundle="$base/accepted/usr/bin"
+nice -n 12 ionice -c 3 python3 -B extensions/tests/timeline_phase1.py \
+  --executable "$probe" --bundle "$bundle" --cases c100 c500 transitions \
+  --audio-drags --runs 1 --repeats 1 --timeout 120
+nice -n 12 ionice -c 3 python3 -B extensions/tests/timeline_wayland.py \
+  --timeout 240 -- --executable "$probe" --bundle "$bundle" \
+  --cases c100 transitions --audio-drags --runs 1 --repeats 1 --timeout 120
+```
+
+Die manuellen Tests am produktiven KDE-Desktop stehen aus. Zur
+Abnahme eignen sich eine längere pausierte 2160p-Bearbeitung,
+Video- und Audio-Drags bei mehreren Zoomstufen, Schnitte und
+eine Folge von Undo- und Redo-Schritten. Ein auftretender
+Audio-Sprung benötigt Sollframe, Istframe, Spur, Zoom, Scrollposition,
+Snap- und Ripple-Zustand sowie die Schritte vor dem Drop.
+
+### Git-Snapshots
+
+| Teilphase | Commit | Verifizierte Remote-Ref |
+| --- | --- | --- |
+| 2.1 Referenz | `7e3d133bc4b8dc045e1bb657608176a61f0509bf` | `feature/timeline-performance` |
+| 2.2 Layout | `89420837616346075f8c2ed82038e7f6f18dda48` | `feature/timeline-performance` |
+| 2.3 Clip und Undo | `92d3c473be58af7655321cac77c03504f72ef50f` | `feature/timeline-performance` |

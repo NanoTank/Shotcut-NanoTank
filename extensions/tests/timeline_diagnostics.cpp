@@ -7,6 +7,7 @@
 #include "mltcontroller.h"
 #include "player.h"
 #include "qmltypes/qmlutilities.h"
+#include "settings.h"
 #include "shotcut_mlt_properties.h"
 #include "videowidget.h"
 
@@ -20,6 +21,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSEngine>
+#include <QMouseEvent>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQmlEngine>
@@ -290,6 +293,162 @@ QVariantMap layoutCounters(QQuickWidget *view)
                 : QVariantMap();
 }
 
+QQuickItem *clipDelegate(QQuickItem *item, int track, int row)
+{
+    if (item->property("hasLaidOutStart").isValid()
+        && item->property("trackIndex").toInt() == track
+        && item->property("readonlyClipIndex").toInt() == row)
+        return item;
+    for (auto *child : item->childItems()) {
+        if (auto *found = clipDelegate(child, track, row))
+            return found;
+    }
+    return nullptr;
+}
+
+void audioDragProbe(MainWindow *window, QQuickWidget *view, QQuickItem *flickable,
+                    const QVector<int> &audioTracks, const std::function<void(QJsonObject)> &write)
+{
+    struct Gesture
+    {
+        const char *name;
+        double zoom;
+        bool crossTrack;
+        bool scroll;
+        bool snap;
+        bool ripple;
+        bool slow;
+    };
+    const Gesture gestures[]{
+        {"same_fast", 4, false, false, false, false, false},
+        {"same_snap", 4, false, false, true, false, true},
+        {"same_scroll_low", 1, false, true, false, false, true},
+        {"same_ripple", 12, false, true, false, true, false},
+        {"cross_fast", 4, true, false, false, false, false},
+        {"cross_snap_scroll", 4, true, true, true, false, true},
+        {"cross_ripple_scroll", 4, true, true, false, true, true},
+        {"cross_snap_ripple", 12, true, false, true, true, false},
+    };
+    require(audioTracks.size() >= 2, "audio drag needs two audio tracks");
+    auto *dock = window->timelineDock();
+    auto *model = dock->model();
+    auto *undo = window->undoStack();
+    window->resizeDocks({dock}, {390}, Qt::Vertical);
+    model->setTrackHeight(34);
+    Settings.setTimelineDragScrub(false);
+    Settings.setTimelineRippleAllTracks(false);
+    pump(140);
+
+    const auto mouse = [&](QEvent::Type type, QPointF point, Qt::MouseButton trigger,
+                           Qt::MouseButtons held) {
+        QMouseEvent event(type, point, view->mapToGlobal(point.toPoint()), trigger, held,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(view, &event);
+    };
+    const auto motion = [&](QPointF point, int delay) {
+        mouse(QEvent::MouseMove, point, Qt::NoButton, Qt::LeftButton);
+        pump(delay);
+    };
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        for (const auto &gesture : gestures) {
+            const int from = audioTracks.at(repeat);
+            const int to = gesture.crossTrack ? audioTracks.at(1 - repeat) : from;
+            const int row = gesture.scroll ? 14 : 0;
+            auto source = model->getClipInfo(from, row);
+            require(source && source->producer && source->cut && !source->cut->is_blank(),
+                    "audio drag source");
+            auto destination = model->getClipInfo(to, row);
+            require(destination && destination->cut && !destination->cut->is_blank(),
+                    "audio drag destination neighbor");
+            const int start = source->start;
+            const int desired = destination->start + destination->frame_count
+                                + (gesture.snap ? 0 : 2);
+            const auto identity = MLT.ensureHasUuid(*source->producer);
+            const auto beforeSource = trackSignature(model, from);
+            const auto beforeTarget = from == to ? beforeSource : trackSignature(model, to);
+            const auto timelineEnd = [](const QVariantList &signature) {
+                int frames = 0;
+                for (const auto &row : signature) {
+                    const auto values = row.toList();
+                    frames += values.size() == 3 ? values.at(1).toInt() : values.at(3).toInt();
+                }
+                return frames;
+            };
+            const int trackEnd = timelineEnd(beforeTarget);
+            Settings.setTimelineSnap(gesture.snap);
+            Settings.setTimelineRipple(gesture.ripple);
+            dock->setSelection();
+            model->setScaleFactor(gesture.zoom);
+            pump(60);
+            flickable->setProperty("contentY", 0);
+            flickable->setProperty("contentX", gesture.scroll ? start * gesture.zoom - 160 : 0);
+            pump(45);
+            const double scrolled = flickable->property("contentX").toDouble();
+            require(!gesture.scroll || scrolled > 0, "audio drag needs horizontal offset");
+            QPointer<QQuickItem> item = clipDelegate(view->rootObject(), from, row);
+            const auto *target = clipDelegate(view->rootObject(), to, row);
+            require(item && target, "audio drag delegates");
+            const auto press = item->mapToScene({item->width() * 0.45, item->height() * 0.5});
+            const auto targetY = target->mapToScene({0, target->height() * 0.5}).y();
+            const auto viewport = flickable->mapRectToScene(flickable->boundingRect());
+            require(viewport.contains(press), "audio drag origin outside viewport");
+            const int history = undo->index();
+            QElapsedTimer elapsed;
+            elapsed.start();
+            mouse(QEvent::MouseButtonPress, press, Qt::LeftButton, Qt::LeftButton);
+            pump(8);
+            require(dock->selection().contains(QPoint(row, from)), "mouse missed source clip");
+            const int delay = gesture.slow ? 20 : 2;
+            motion({press.x() + 13, press.y()}, delay);
+            motion({press.x() + 22, press.y()}, delay);
+            require(item, "audio drag delegate invalidated while pressed");
+            const double offset = press.x() + 22 - item->x();
+            QPointF release(desired * gesture.zoom + offset, targetY);
+            require(viewport.contains(release), "audio drag target outside viewport");
+            const int steps = gesture.slow ? 12 : 3;
+            const QPointF begin(press.x() + 22, press.y());
+            for (int step = 1; step <= steps; ++step)
+                motion(begin + (release - begin) * (double(step) / steps), delay);
+            require(item, "audio drag delegate invalidated before release");
+            const int offered = qRound(item->x() / gesture.zoom);
+            const int offeredTrack = item->property("trackIndex").toInt();
+            const double gestureMs = elapsed.nsecsElapsed() / 1e6;
+            qint64 commitTime = -1;
+            QObject connectionOwner;
+            const auto commitConnection = QObject::connect(undo, &QUndoStack::indexChanged, &connectionOwner, [&](int) {
+                if (commitTime < 0)
+                    commitTime = elapsed.nsecsElapsed();
+            });
+            elapsed.restart();
+            mouse(QEvent::MouseButtonRelease, release, Qt::LeftButton, Qt::NoButton);
+            pump(160);
+            if (undo->index() == history)
+                pump(200);
+            int reachedTrack = -1, reachedRow = -1;
+            const auto moved = model->findClipByUuid(identity, reachedTrack, reachedRow);
+            const int reached = moved ? moved->start : -1;
+            write({{"operation", "audio_drag"}, {"gesture", gesture.name}, {"repeat", repeat + 1},
+                   {"zoom", gesture.zoom}, {"scroll_x", scrolled}, {"snap", gesture.snap},
+                   {"ripple", gesture.ripple}, {"slow", gesture.slow}, {"from_track", from},
+                   {"wanted_track", to}, {"offered_track", offeredTrack}, {"reached_track", reachedTrack},
+                   {"start", start}, {"wanted_frame", desired}, {"offered_frame", offered},
+                   {"reached_frame", reached}, {"track_end_before", trackEnd},
+                   {"end_jump", moved && reached != desired && reached + moved->frame_count >= trackEnd
+                                    && desired + source->frame_count < trackEnd},
+                   {"gesture_ms", gestureMs}, {"commit_ms", commitTime < 0 ? -1.0 : commitTime / 1e6}});
+            QObject::disconnect(commitConnection);
+            require(undo->index() == history || undo->index() == history + 1,
+                    "audio drag created unexpected command count");
+            if (undo->index() != history) {
+                undo->undo();
+                pump(100);
+            }
+            require(trackSignature(model, from) == beforeSource && trackSignature(model, to) == beforeTarget,
+                    "audio drag undo did not restore both track sequences");
+        }
+    }
+}
+
 void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &work)
 {
     const auto write = [&](const QJsonObject &record) {
@@ -533,6 +692,12 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         open("open_again", work + "/warm.mlt");
         require(model->rowCount() == expectedTracks && (!detachView || !view->rootObject()),
                 "reopen model or view differs");
+        write({{"passed", true}});
+        return;
+    }
+    if (qEnvironmentVariableIsSet("NANOTANK_TIMELINE_AUDIO_DRAGS")) {
+        audioDragProbe(window, view, flickable, audioTracks, write);
+        require(undo->isClean(), "audio drag fixture dirty after undo");
         write({{"passed", true}});
         return;
     }

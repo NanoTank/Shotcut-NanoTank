@@ -82,6 +82,8 @@ def observe_case(workspace, directory, media, args, case, run):
         env["LD_PRELOAD"] = str(args.codec_probe.resolve())
     if args.sample_gpu:
         env["NANOTANK_TIMELINE_GPU"] = "1"
+    if args.audio_drags:
+        env["NANOTANK_TIMELINE_AUDIO_DRAGS"] = "1"
     env.update(NANOTANK_TIMELINE_DIAGNOSTICS=str(directory), NANOTANK_TIMELINE_PHASE1="1",
                NANOTANK_TIMELINE_CLIPS=str(case.clips),
                NANOTANK_TIMELINE_TRACKS=str(case.audio_tracks + case.video_tracks),
@@ -118,6 +120,7 @@ def observe_case(workspace, directory, media, args, case, run):
         "qt": next((event["qt"] for event in events if "qt" in event), None),
         "graph": next((event for event in events if event.get("operation") == "loaded_graph"), None),
         "memory": [event for event in events if event.get("operation") == "edit_memory"],
+        "audio_drags": [event for event in events if event.get("operation") == "audio_drag"],
         "operations": diagnostics.summarize(events),
         "model_signals": summarize_counts(events, "model"),
         "layout_probe": summarize_counts(events, "layout_probe"),
@@ -162,6 +165,8 @@ def main():
     parser.add_argument("--sample-gpu", action="store_true", help="sample whole-device NVIDIA GPU and VRAM use")
     parser.add_argument("--decode-probe", action="store_true",
                         help="also measure software stream decoding with the bundled FFmpeg")
+    parser.add_argument("--audio-drags", action="store_true",
+                        help="exercise QML mouse drags and compare release coordinates and clip positions")
     args = parser.parse_args()
     if min(args.runs, args.first_run, args.repeats, args.dwell_ms, args.warmup_ms, args.timeout, *args.size) < 1:
         parser.error("run counts, delays, timeout and window dimensions must be positive")
@@ -169,6 +174,8 @@ def main():
         parser.error("--stress cannot be negative")
     if args.detach_view and not args.open_only:
         parser.error("--detach-view requires --open-only")
+    if args.audio_drags and (args.open_only or any(MATRIX[name].clips < 50 for name in args.cases)):
+        parser.error("--audio-drags needs projects with at least 50 cuts and a Timeline view")
     if not args.executable.is_file() or not (args.bundle / "lib/mlt-7").is_dir():
         parser.error("an instrumented executable and complete portable runtime are required")
     cases = [MATRIX[name] for name in dict.fromkeys(args.cases)]
@@ -187,6 +194,7 @@ def main():
             "detach_view": args.detach_view,
             "codec_probe_sha256": digest(args.codec_probe) if args.codec_probe else None,
             "sample_gpu": args.sample_gpu,
+            "audio_drags": args.audio_drags,
             "media": media_bank(workspace, cases),
         }
         (workspace.path / "measurement.json").write_text(json.dumps(metadata, indent=2) + "\n")

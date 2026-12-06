@@ -393,3 +393,85 @@ separaten Layout- und Codec-Proben sank der belegte Projektplatz von
 205.139.968 Byte freigegebene reguläre Dateien. Die entpackte
 Paketlaufzeit und der Basis-Diagnosebuild dienen noch den
 Maus- und Vergleichstests.
+
+## Audioclips beim Ziehen
+
+```bash
+base=build/timeline-phase1
+nice -n 10 ionice -c 3 python3 -B extensions/tests/timeline_phase1.py \
+  --executable "$base/runtime-fork-none/bin/shotcut" \
+  --bundle "$base/accepted/usr/bin" --cases c100 c500 transitions \
+  --audio-drags --runs 1 --repeats 1
+nice -n 10 ionice -c 3 python3 -B extensions/tests/timeline_stock.py \
+  --executable "$base/accepted/AppRun" --clips 10 100 --resolution 1080 \
+  --scenario selection --snap false --ripple true --repeats 2
+```
+
+Der zweite Befehl nutzt Xvfb und xdotool aus dem lokalen Testpfad.
+Die Qt-Matrix führt Mausereignisse durch den `QQuickWidget`-Eingabepfad
+in die reale QML-Drag-Logik. Sie erfasst den geometrisch gewählten
+Zielframe, die Clipposition des Delegates kurz vor dem Loslassen
+und den endgültigen Modellzustand des Clips. Überprüft werden beide
+Richtungen auf zwei Audiospuren, Bewegungen auf derselben Spur,
+1/4/12 px pro Frame, bis zu 4292 px horizontaler Scroll-Offset,
+Einrasten, Ripple und schnelle bzw. langsame Mauswege. Ziele liegen
+an einer Clipgrenze oder zwei Frames dahinter. Die Übergangsfälle
+haben einen Videoübergang im Bereich des Audioziels. Undo
+stellt die vollständigen Zustände beider betroffener Spuren wieder her.
+
+Die native Wayland-Variante verwendet denselben Runner mit
+`--platform wayland --cases c100 transitions`, einem privaten
+`XDG_RUNTIME_DIR`, einem eigenen Wayland-Socket und einem
+frischen D-Bus. Der Compositor startet über
+`kwin_wayland --virtual --width 1280 --height 900 --no-lockscreen --no-kactivities`.
+Diese Variante prüft die Wayland-Qt-Anbindung mit synthetischen
+Qt-Mausereignissen. Der reale Maus-/Compositor-Eingabepfad der
+produktiven KDE-Sitzung bleibt eine eigene Abnahme.
+
+| Automatisierter Lauf | Geprüfte Drags | Abweichung Frame oder Spur | Sprung ans Ende | Zeit Loslassen bis Undo-Commit, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Offscreen, 100 Cuts | 16 | 0 | 0 | 9,8–32,0 |
+| Offscreen, 500 Cuts | 16 | 0 | 0 | 44,5–126,9 |
+| Offscreen, mit Übergang | 16 | 0 | 0 | 12,2–33,1 |
+| Virtuelles KWin, 100 Cuts | 16 | 0 | 0 | 9,0–26,4 |
+| Virtuelles KWin, mit Übergang | 16 | 0 | 0 | 9,2–41,7 |
+
+Die Lauf-IDs sind `e0bc4c8ba8ac42afa3353374106dc746` und
+`5057fdf6e51c4e41904d759b478eac5d`. In allen 80 Fällen stimmten
+gewünschter Frame, Position des Delegates vor dem Release und
+Modellposition nach dem Commit überein. Das gilt auch bei Commits
+über 100 ms. Die Verzögerung allein löste in diesem Versuchsaufbau
+keinen Positionsfehler aus.
+
+Der X11-Test prüfte zusätzlich den früheren Mehrfachauswahl-Repro
+mit Strg+Alt. Die Cuts mit Quell-In 4 und 8 landeten bei
+Frame 160 und 264. Ohne Modifikator, mit Modifikator und nach Redo
+ergab sich dieselbe Spursequenz. Undo stellte die Ausgangsspur
+wieder her. Je zwei Wiederholungen mit zehn und hundert Cuts am
+abgenommenen Paket, Läufe `007bdd70785540249637c10b612e35c6` und
+`7d8e3cac6dac461f9d06cd1ecacd4938`. Ein erster Aufruf mit Snap an
+wurde vom Stock-Treiber vor Teststart abgewiesen, da dieser
+Mehrfachauswahl-Fall Snap aus voraussetzt.
+
+Der ergänzende 2160p-X11-Randlauf mit 100 Cuts, Snap und Ripple
+bewegte den Audioclip nach Scrollbewegung am Rand zu Frame 56
+und nach Undo zu Frame 0 (`5279446f040044c6a14722835c2a2e42`).
+Der Commit brauchte 89,7 ms. Für diesen Randlauf ist die
+Zielprüfung ein erwarteter Positionsbereich. Er ergänzt die
+framegenauen Fälle aus der Qt-Matrix.
+
+Der sporadische Sprung bei gewöhnlichem Ziehen ist in Phase 1
+nicht reproduziert. `Track.qml` rechnet das Release-X in Frames um.
+`TimelineDock::moveClip` validiert Clip, Auswahl und Ziel und legt
+den Commit in die Qt-Warteschlange. Der vorhandene Revisionsschutz
+bindet ihn an den Modellstand. Autoscroll an einer Viewportkante
+und verspätete Änderungen von Auswahl oder Modell bleiben plausible
+Prüffälle für eine echte Desktop-Reproduktion. Eine Ursache des
+sporadischen Fehlers lässt sich aus den bestandenen Drags nicht
+ableiten.
+
+Nach den X11-Tests wurde die temporäre Xvfb-/xdotool-Extraktion
+entfernt. Das Projekt belegte vorher 29.793.624.064 und danach
+29.790.961.664 Byte. 2.592.768 Byte regulärer Dateien wurden
+freigegeben. Der Basis-Diagnosebuild bleibt bis zum Vergleich
+mit der ursprünglichen Shotcut-Quelle im Einsatz.

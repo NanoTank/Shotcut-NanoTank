@@ -15,7 +15,9 @@ variant=${1:-fork}
 sanitizer=${2:-none}
 case "$variant" in
     fork) source_path=/work ;;
-    stable|master) source_path="/work/build/timeline-diagnostics/upstream/$variant" ;;
+    stable|master)
+        source_path=${NANOTANK_TIMELINE_UPSTREAM_SOURCE:-/work/build/timeline-diagnostics/upstream/$variant}
+        ;;
     *) printf 'Expected fork, stable or master\n' >&2; exit 2 ;;
 esac
 case "$sanitizer" in

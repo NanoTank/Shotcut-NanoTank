@@ -74,6 +74,14 @@ und FFmpeg `c867e135494d97b27158d17837d254bbbb8d4f7b`. Die Software-Baseline
 verwendet kein physisches Display. Die 180-Hz-Ausgabe des Zielmonitors
 gehört deshalb zur Desktop-Abnahme.
 
+`python3 -B extensions/build/prepare-appimage.py` bereitet das SDK
+aus den gepinnten lokalen Download-Eingaben vor. Bei einem frischen
+Checkout ohne diese Eingaben unterstützt das Skript beim erstmaligen
+Bezug `--download`. Der Diagnosebuild benötigt den generierten
+MLT-Exportheader unter `.local-sdk/mlt-config`. Den Header erzeugt
+die MLT-Konfiguration in `extensions/build/sdk-build.sh` im
+gepinnten Container.
+
 ```bash
 mkdir -p build/timeline-phase1
 offset=$(out/Shotcut-NanoTank-be5df469-x86_64.AppImage --appimage-offset)
@@ -475,3 +483,85 @@ entfernt. Das Projekt belegte vorher 29.793.624.064 und danach
 29.790.961.664 Byte. 2.592.768 Byte regulärer Dateien wurden
 freigegeben. Der Basis-Diagnosebuild bleibt bis zum Vergleich
 mit der ursprünglichen Shotcut-Quelle im Einsatz.
+
+## Vergleich mit ursprünglichem Shotcut
+
+Der Vergleich verwendet die offizielle stabile Shotcut-Quelle
+`a95318e778bb1552118c0e7087012b24cae7bddc` (26.11.15), die bereits
+in der Git-Historie des Forks liegt. Für den Vergleich werden nur
+der Diagnose-Einstieg und der Objektname des Timeline-Viewports
+in die temporäre Upstream-Quelle übernommen. Beide Anwendungen
+verwenden denselben SDK-Compiler und Buildtyp sowie dieselben
+Bibliotheken aus dem abgenommenen AppImage. Die MLT- und
+FFmpeg-Unterschiede zu einem offiziellen Distributionspaket
+werden damit aus diesem Vergleich herausgehalten. Der Vergleich
+misst Unterschiede des Shotcut-Quellstands mit gemeinsamer
+NanoTank-Laufzeit.
+
+```bash
+mkdir -p build/timeline-phase1/upstream
+git archive a95318e778bb1552118c0e7087012b24cae7bddc |
+  tar -xf - -C build/timeline-phase1/upstream
+docker run --rm --network none --entrypoint /bin/bash \
+  -e NANOTANK_TIMELINE_BUILD_ROOT=/work/build/timeline-phase1 \
+  -e NANOTANK_TIMELINE_UPSTREAM_SOURCE=/work/build/timeline-phase1/upstream \
+  -e SHOTCUT_JOBS=8 -v "$PWD:/work" -w /work \
+  mltframework/shotcut-build@sha256:75f7cb2998b194864578b8c3bec13b621bd3bb5da9508ad993c16c3a4244b738 \
+  -c 'nice -n 10 ionice -c 3 bash extensions/build/timeline-diagnostics-sdk.sh stable'
+base=build/timeline-phase1
+measure_variant() {
+  nice -n 10 ionice -c 3 python3 -B extensions/tests/timeline_phase1.py \
+    --executable "$base/runtime-$1-none/bin/shotcut" \
+    --bundle "$base/accepted/usr/bin" --cases c100 c500 \
+    --first-run "$2" --runs 1 --repeats 2 --timeout 90
+}
+measure_variant fork 1
+measure_variant stable 1
+measure_variant stable 2
+measure_variant fork 2
+```
+
+Alle acht Prozessfälle bestanden. Mediane in Millisekunden. Öffnen
+hat je Variante und Projekt zwei Stichproben. Edit- und Paint-Mediane
+haben vier Stichproben, Undo hat 24. Die 1-Minuten-Systemlast
+lag beim Start der acht Prozesse zwischen 46,5 und 54,2.
+
+| Vorgang | NanoTank 100 | Original 100 | NanoTank 500 | Original 500 |
+| --- | ---: | ---: | ---: | ---: |
+| Öffnen kalt | 2773,8 | 5523,5 | 12845,4 | 27472,0 |
+| Öffnen warm | 2780,6 | 5735,5 | 12491,2 | 28071,9 |
+| Split, Commit | 8,8 | 20,9 | 36,7 | 49,2 |
+| Videomove, Commit | 22,1 | 15,8 | 75,6 | 72,1 |
+| Audiomove, Commit | 33,2 | 23,9 | 77,2 | 63,3 |
+| Undo, Commit | 12,9 | 22,0 | 35,6 | 46,9 |
+| Redo, Commit | 10,8 | 14,9 | 39,1 | 40,7 |
+| Scroll X bis Paint | 42,5 | 26,3 | 56,0 | 59,2 |
+| Zoom in bis Paint | 24,1 | 26,1 | 62,5 | 59,3 |
+| Seek bis Vorschauframe | 129,7 | 212,3 | 148,8 | 141,1 |
+| Vorschau fps | 23,4 | 23,4 | 23,3 | 23,3 |
+
+Die beiden Quellstände erzeugten je 197 bzw. 997 Delegates.
+Skalierende Öffnungs- und Timeline-Kosten sind in beiden Ständen
+vorhanden. NanoTank öffnete unter dieser Last wiederholt ungefähr
+doppelt so schnell. Das passt zur vorhandenen Wiederverwendung
+der lokalen Medienvalidierung. Der Vergleich variiert gemeinsam
+alle Unterschiede zwischen den beiden Shotcut-Quellständen und
+isoliert den Beitrag dieser einzelnen Funktion nicht.
+Audio-Moves waren in beiden Projektgrößen im NanoTank-Median
+langsamer. Wegen der hohen Systemlast und der Stichprobengröße
+bleibt die allgemeine Regressionsaussage offen. Die Resultate liefern
+einen konkreten Vergleichsfall für eine Wiederholung unter geringer Last.
+
+Die Lauf-IDs in Messreihenfolge sind
+`72f47854ed594858a51ad980ff74275e`,
+`214386c48f0b4696ab9327f4c85dbcec`,
+`6523d908888f4e7a942b1c5bffab4ada` und
+`36035a8106604cfc84ec4839e7e6d3a5`.
+
+Beide Diagnoseinstallationen, die entpackte Laufzeit und der
+temporäre Upstream-Quellbaum wurden nach dem Vergleich entfernt.
+Der belegte Projektplatz sank von 17.430.523.904 auf
+14.759.026.688 Byte. Für die Dateien des Prüfstands sind
+2.667.843.584 Byte Freigabe über exklusive Leases belegt.
+Das AppImage unter `out/` wurde danach mit seiner dokumentierten
+SHA-256 geprüft.

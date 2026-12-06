@@ -32,6 +32,7 @@ Rectangle {
     property bool isMute: false
     property int contentFrames: 0
     property int relayoutFrom: -1
+    property int relayoutThrough: -1
     property bool layoutReady: false
     property var selectedClipsByTrack
 
@@ -72,8 +73,9 @@ Rectangle {
         return repeater.itemAt(index);
     }
 
-    function scheduleClipLayout(index) {
+    function scheduleClipLayout(index, through = index) {
         const first = placeHolderAdded ? 0 : Math.max(0, index);
+        relayoutThrough = Math.max(relayoutThrough, placeHolderAdded ? repeater.count : through);
         if (relayoutFrom < 0) {
             relayoutFrom = first;
             Qt.callLater(trackRoot.applyClipLayout);
@@ -84,17 +86,21 @@ Rectangle {
 
     function applyClipLayout() {
         const n = repeater.count;
-        let first = layoutReady ? Math.min(relayoutFrom, n) : 0;
+        const dirtyEnd = relayoutThrough;
+        let preserveSuffix = layoutReady && !placeHolderAdded;
+        let first = preserveSuffix ? Math.min(relayoutFrom, n) : 0;
         relayoutFrom = -1;
+        relayoutThrough = -1;
         let frame = 0;
         if (first > 0) {
             const previous = repeater.itemAt(first - 1);
             if (previous && previous.hasLaidOutStart)
                 frame = previous.laidOutStart + previous.clipDuration;
-            else
+            else {
                 first = 0;
+                preserveSuffix = false;
+            }
         }
-        const clips = [];
         for (let i = first; i < n; i++) {
             const clip = repeater.itemAt(i);
             // A missing delegate would drop its duration and pull later clips left.
@@ -103,20 +109,29 @@ Rectangle {
                 layoutReady = false;
                 return;
             }
-            clips.push(clip);
-        }
-        for (let i = 0; i < clips.length; i++) {
             // Skip the placeholder before a clip dragged to another track; its duration role may be unset.
-            if (placeHolderAdded && i + 1 < clips.length && clips[i].isBlank && clips[i + 1].parent !== clipRow)
-                continue;
+            if (placeHolderAdded && clip.isBlank && i + 1 < n) {
+                const next = repeater.itemAt(i + 1);
+                if (!next) {
+                    layoutReady = false;
+                    return;
+                }
+                if (next.parent !== clipRow)
+                    continue;
+            }
             const start = frame;
+            // After the last edited row, the first matching prefix fixes the
+            // positions and the total duration of the entire unchanged suffix.
+            if (preserveSuffix && i > dirtyEnd && clip.hasLaidOutStart
+                    && clip.laidOutStart === start)
+                return;
             // Playlist start is the sum of entry lengths, including a transition
             // and the clips shortened on either side of it.
-            frame += clips[i].clipDuration;
+            frame += clip.clipDuration;
             // Do not assign clipStart. That removes its binding.
-            if (!clips[i].hasLaidOutStart || clips[i].laidOutStart !== start) {
-                clips[i].laidOutStart = start;
-                clips[i].hasLaidOutStart = true;
+            if (!clip.hasLaidOutStart || clip.laidOutStart !== start) {
+                clip.laidOutStart = start;
+                clip.hasLaidOutStart = true;
             }
         }
         contentFrames = frame;
@@ -125,7 +140,8 @@ Rectangle {
 
     color: 'transparent'
     width: clipRow.width
-    onPlaceHolderAddedChanged: scheduleClipLayout(0)
+    onPlaceHolderAddedChanged: scheduleClipLayout(0, repeater.count)
+    onRootIndexChanged: scheduleClipLayout(0, repeater.count)
     onIsMuteChanged: {
         if (!isMute)
             redrawWaveforms(true);
@@ -147,7 +163,6 @@ Rectangle {
             // from reading StartRole again.
             clipStart: hasLaidOutStart ? laidOutStart : (model.start ?? 0)
             // originalClipIndex is assigned on press, so it no longer follows the row.
-            onReadonlyClipIndexChanged: trackRoot.scheduleClipLayout(readonlyClipIndex)
             onClipDurationChanged: trackRoot.scheduleClipLayout(readonlyClipIndex)
             isBlank: model.blank ?? false
             isAudio: model.audio ?? false
@@ -360,6 +375,22 @@ Rectangle {
         }
     }
 
+    Connections {
+        target: multitrack
+
+        function onRowsMoved(source, first, last, destination, row) {
+            const track = trackModel.rootIndex.row;
+            const fromTrack = source.valid && source.row === track;
+            const toTrack = destination.valid && destination.row === track;
+            if (fromTrack && toTrack)
+                trackRoot.scheduleClipLayout(Math.min(first, row), Math.max(last, row));
+            else if (fromTrack)
+                trackRoot.scheduleClipLayout(first, last);
+            else if (toTrack)
+                trackRoot.scheduleClipLayout(row, row + last - first);
+        }
+    }
+
     Item {
         id: clipRow
 
@@ -370,7 +401,12 @@ Rectangle {
             id: repeater
 
             model: trackModel
-            onItemAdded: (index, item) => trackRoot.scheduleClipLayout(index)
+            onItemAdded: (index, item) => {
+                // Inserting before an already dirty row shifts that row's index.
+                if (index <= trackRoot.relayoutThrough)
+                    ++trackRoot.relayoutThrough;
+                trackRoot.scheduleClipLayout(index);
+            }
             onItemRemoved: (index, item) => trackRoot.scheduleClipLayout(index)
         }
     }

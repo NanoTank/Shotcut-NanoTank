@@ -51,10 +51,13 @@ def main():
                    """        for (let i = first; i < n; i++) {
             ++probe.lookups;
             const clip = repeater.itemAt(i);""")
-    track = insert(track, "            frame += clips[i].clipDuration;",
-                   "            ++probe.durationReads;\n            frame += clips[i].clipDuration;")
-    track = insert(track, "                clips[i].laidOutStart = start;",
-                   "                ++probe.positionWrites;\n                clips[i].laidOutStart = start;")
+    duration_line = next(line for line in track.splitlines() if "frame +=" in line and ".clipDuration" in line)
+    track = insert(track, duration_line, "            ++probe.durationReads;\n" + duration_line)
+    start_line = next(line for line in track.splitlines() if ".laidOutStart = start;" in line)
+    track = insert(track, start_line, "                ++probe.positionWrites;\n" + start_line)
+    lookahead = "                const next = repeater.itemAt(i + 1);"
+    if lookahead in track:
+        track = insert(track, lookahead, "                ++probe.lookups;\n" + lookahead)
     for prop, field in (("clipStart", "startBinding"), ("clipDuration", "durationBinding")):
         line = next(line for line in track.splitlines() if line.strip().startswith(f"{prop}: "))
         expression = line.split(": ", 1)[1]

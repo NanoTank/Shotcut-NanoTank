@@ -188,3 +188,70 @@ generierten Berichtskopien gaben zusammen 6.295.543.808 Byte frei.
 Die Testläufe räumten ihre Arbeitsverzeichnisse über die Registry ab.
 Der Referenzbuild, die entpackte Laufzeit und SDK-Eingaben werden
 für die nächsten Vorher-/Nachher-Messungen und den Paketbau verwendet.
+
+## 2.2 · Layout nach lokalen Änderungen
+
+`Track.qml` bündelt die gemeldeten Änderungen bis zum nächsten
+Event-Loop-Durchgang. Einfügungen, Entfernungen, Zeilenverschiebungen
+und Daueränderungen markieren den betroffenen Bereich. Ab dessen
+Ende genügt der erste Delegate mit unverändertem Start als Nachweis,
+dass die folgenden Positionen und die Gesamtdauer gleich bleiben.
+Ändert Ripple die Länge vor dem nachfolgenden Abschnitt, läuft die
+Neuberechnung bis zur letzten betroffenen Zeile weiter. Ein Wechsel
+des Modell-Roots und ein Drag-Platzhalter lösen einen vollständigen
+Lauf aus. Bereits korrekte Startwerte werden beibehalten, die
+Dauerbindung bleibt am jeweiligen Modellwert.
+
+Gemessen wurde dieselbe Binärdatei mit zwei getrennt gestagten
+QML-Bäumen. Die Reihenfolge war Referenz, Layout, Layout, Referenz.
+Je Durchgang liefen fünf Projekte mit je vier Editiersequenzen.
+Alle 20 Prozesse bestanden. Die 1-Minuten-Systemlast lag zwischen
+3,19 und 31,03. Die Laufzeiten dieser Messfolge streuen entsprechend.
+Die Tabelle zählt Repeater-Zugriffe über acht Operationen bzw.
+48 Undo- oder Redo-Schritte je Fall. Bei einzelnen Moves fiel
+ein später Layoutlauf außerhalb des Beobachtungsfensters.
+
+| Fall | Split | Video-Move | Audio-Move | Ripple-Löschen | Undo | Redo |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c10 | 35 → 25 | 42 → 38 | 53 → 43 | 26 → 16 | 227 → 186 | 211 → 165 |
+| c100 | 298 → 32 | 520 → 56 | 530 → 56 | 505 → 307 | 2659 → 545 | 2702 → 514 |
+| c500 | 1844 → 32 | 1655 → 56 | 2331 → 49 | 2632 → 1228 | 11616 → 1467 | 14042 → 1432 |
+| c500-wide-zoom | 1844 → 32 | 1324 → 28 | 1665 → 49 | 2632 → 1228 | 11616 → 1479 | 14042 → 1432 |
+| uhd-c500 | 1844 → 32 | 1655 → 35 | 1665 → 35 | 2632 → 1228 | 11616 → 1482 | 14042 → 1432 |
+
+Die beiden `c500`-Varianten schrieben bei den acht Splits jeweils
+16 Startwerte und bei Ripple-Löschungen jeweils 1212. Die Einsparung
+betrifft vor allem Abfragen unveränderter Delegates. Bei einem
+Ripple-Löschen werden die Zeichenpositionen des gesamten
+verschobenen Abschnitts weiterhin aktualisiert. In beiden Builds
+wurden acht Split-, sieben Audio-Move-, acht Ripple-Lösch- und je
+48 Undo- und Redo-Layoutpässe erfasst. Der instrumentierte
+Layout-Median beim Split lag in den beiden `c500`-Durchgängen bei
+0,027 bis 0,032 ms mit dem neuen Code. Auf der Referenzseite lag
+der erste Durchgang bei 0,300 ms. Der Anteil an der Commit-Zeit
+bleibt klein.
+
+Messläufe in Reihenfolge
+`782656f27e5b41d18743a3ec93b169af`,
+`2432670f8cad47b7a4ce6f4294d745e6`,
+`d299dc551a9244d0ba0539749a0c9f55`,
+`d0d82805f3064ac1a221288408355d16`.
+Die erste Geometrie- und Undo-Prüfung bestand in `c100`, `c500`,
+`transitions` und `mixed-edit`
+(`817b5ae66b2849ce9af633db7d22b377`).
+
+Alle 80 framegenauen Audioclip-Drags bestanden erneut. 48 liefen
+Offscreen (`9c3099661aaa4e38a5f10235d058867b`), 32 im virtuellen
+KWin (`3b707bd0e7b847d69c9356ccdff4467a`). Bei den 16 Drags in
+`c500` lagen der Release-Commit bei 54,14 ms im Median und
+93,77 ms im P95 und Maximum. Das Render-Signal folgte nach
+65,55 ms im Median und 104,00 ms im P95 und Maximum. Der
+sporadische Sprung ans Timeline-Ende trat in dieser Matrix nicht auf.
+
+Die Test-Registry räumte die erfolgreichen Testprojekte auf.
+Zwei byteidentische Binärkopien der Layout-Messumgebungen wurden
+durch Hardlinks auf den weiterhin benötigten Diagnosebuild ersetzt.
+Die Projektbelegung sank dabei von 6.650.372.096 auf 6.263.218.176
+Byte. Die beiden Kopien belegten zusammen 387.502.080 Byte. Die
+ausstehenden Vergleichstests verwenden die beiden gestagten
+QML-Varianten und denselben Bibliothekssatz weiter.

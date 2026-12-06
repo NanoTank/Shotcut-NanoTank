@@ -292,6 +292,7 @@ def monitor(command, directory):
     start = time.monotonic()
     deadline = start + int(os.environ["NANOTANK_TIMELINE_TIMEOUT"])
     timed_out = False
+    phase1 = bool(os.environ.get("NANOTANK_TIMELINE_PHASE1"))
     with log.open("wb") as output:
         child = subprocess.Popen(command, cwd=directory, stdout=output, stderr=subprocess.STDOUT)
         try:
@@ -334,11 +335,19 @@ def monitor(command, directory):
         "peak_threads": max((row[3] for row in samples), default=None),
     }
     (directory / "process.json").write_text(json.dumps(report, indent=2) + "\n")
+    if phase1:
+        rows = [[round(elapsed, 2), ticks, round(rss / (1024 * 1024), 2), threads]
+                for elapsed, ticks, rss, threads in samples]
+        (directory / "process-samples.json").write_text(json.dumps({
+            "fields": ["elapsed_s", "cpu_ticks", "rss_mib", "threads"],
+            "ticks_per_second": os.sysconf("SC_CLK_TCK"), "samples": rows,
+        }) + "\n")
     return bool(child.returncode)
 
 
 def stats(values):
-    return {"n": len(values), "median": round(statistics.median(values), 3),
+    return {"n": len(values), "mean": round(statistics.mean(values), 3),
+            "median": round(statistics.median(values), 3),
             "p95": round(sorted(values)[math.ceil(len(values) * .95) - 1], 3),
             "max": round(max(values), 3)}
 
@@ -349,25 +358,44 @@ def summarize(events):
         selected = [record for record in events if record.get("operation") == operation]
         result[operation] = {
             key: stats([record[key] for record in selected if key in record])
-            for key in ("dispatch_ms", "observed_ms", "gui_gap_ms", "commit_ms")
+            for key in ("dispatch_ms", "observed_ms", "gui_gap_ms", "commit_ms", "presentation_ms",
+                        "first_paint_ms", "first_model_ms", "last_model_ms", "first_frame_ms",
+                        "displayed_fps", "missing_positions", "consumer_drops")
             if any(key in record for record in selected)
         }
     return result
 
 
-def launch_env(args, directory, clips, tracks, wait):
+def isolated_env(directory, platform, bundle=None, sanitizer_lib=None, thumbnails=True, waveforms=True):
     appdata = directory / "app"
     (appdata / "runtime").mkdir(parents=True, mode=0o700)
-    thumbnails = "false" if args.without_thumbnail_work else "true"
-    waveforms = "false" if args.without_waveform_work else "true"
     settings = ("[player]\nprofile=\noldVideoOutput=true\npreviewHardwareDecoder=false\n"
-                f"[timeline]\nthumbnails={thumbnails}\nwaveforms={waveforms}\n")
+                f"[timeline]\nthumbnails={str(thumbnails).lower()}\nwaveforms={str(waveforms).lower()}\n")
     (appdata / "shotcut.ini").write_text(settings)
     env = os.environ.copy()
     env.update(SHOTCUT_NANOTANK_APPDATA=str(appdata), SHOTCUT_WATCHDOG="1",
                XDG_CONFIG_HOME=str(appdata / "config"), XDG_DATA_HOME=str(appdata / "data"),
                XDG_CACHE_HOME=str(appdata / "cache"), XDG_STATE_HOME=str(appdata / "state"),
-               QT_QPA_PLATFORM=args.platform, SDL_AUDIODRIVER="dummy",
+               QT_QPA_PLATFORM=platform, SDL_AUDIODRIVER="dummy")
+    if bundle:
+        bundle = bundle.resolve()
+        libraries = [str(bundle / "lib")]
+        if sanitizer_lib:
+            libraries.insert(0, str(sanitizer_lib.resolve()))
+        env.update(LD_LIBRARY_PATH=os.pathsep.join(libraries), QT_PLUGIN_PATH=str(bundle / "lib/qt6"),
+                   QML2_IMPORT_PATH=str(bundle / "lib/qml"), QML_IMPORT_PATH=str(bundle / "lib/qml"),
+                   MLT_REPOSITORY=str(bundle / "lib/mlt-7"), MLT_DATA=str(bundle / "share/mlt-7"),
+                   MLT_PROFILES_PATH=str(bundle / "share/mlt-7/profiles"),
+                   FREI0R_PATH=str(bundle / "lib/frei0r-1"), LADSPA_PATH=str(bundle / "lib/ladspa"))
+    if platform == "offscreen":
+        env.update(QT_QUICK_BACKEND="software", XDG_RUNTIME_DIR=str(appdata / "runtime"))
+    return env
+
+
+def launch_env(args, directory, clips, tracks, wait):
+    env = isolated_env(directory, args.platform, args.bundle, args.sanitizer_lib,
+                       not args.without_thumbnail_work, not args.without_waveform_work)
+    env.update(
                NANOTANK_TIMELINE_DIAGNOSTICS=str(directory),
                NANOTANK_TIMELINE_CLIPS=str(clips), NANOTANK_TIMELINE_TRACKS=str(tracks),
                NANOTANK_TIMELINE_WAIT=str(wait), NANOTANK_TIMELINE_SEED=str(args.seed),
@@ -390,18 +418,6 @@ def launch_env(args, directory, clips, tracks, wait):
         env["NANOTANK_TIMELINE_SAVE_CHECKPOINTS"] = "1"
     if args.codec_probe:
         env["LD_PRELOAD"] = str(args.codec_probe.resolve())
-    if args.bundle:
-        bundle = args.bundle.resolve()
-        libraries = [str(bundle / "lib")]
-        if args.sanitizer_lib:
-            libraries.insert(0, str(args.sanitizer_lib.resolve()))
-        env.update(LD_LIBRARY_PATH=os.pathsep.join(libraries), QT_PLUGIN_PATH=str(bundle / "lib/qt6"),
-                   QML2_IMPORT_PATH=str(bundle / "lib/qml"), QML_IMPORT_PATH=str(bundle / "lib/qml"),
-                   MLT_REPOSITORY=str(bundle / "lib/mlt-7"), MLT_DATA=str(bundle / "share/mlt-7"),
-                   MLT_PROFILES_PATH=str(bundle / "share/mlt-7/profiles"),
-                   FREI0R_PATH=str(bundle / "lib/frei0r-1"), LADSPA_PATH=str(bundle / "lib/ladspa"))
-    if args.platform == "offscreen":
-        env.update(QT_QUICK_BACKEND="software", XDG_RUNTIME_DIR=str(appdata / "runtime"))
     return env
 
 

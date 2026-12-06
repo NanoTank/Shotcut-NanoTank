@@ -56,3 +56,67 @@ repräsentativen Fällen ergab byteidentische Medien und Projekte.
 Der MLT-Consumer des unveränderten Abnahmepakets renderte je einen
 Frame dieser fünf Fälle, einschließlich 2160p bei 30000/1001 fps,
 Proxy, Filter und Übergang. Lauf `7a65f731fe3a4359912824d74ea84560`.
+
+## Durchführung der Messungen
+
+Der SDK-Diagnosebuild verwendet die Entwicklungsquellen, Qt 6.10.3 und
+die MLT-/FFmpeg-Laufzeit aus dem entpackten Abnahmepaket. Die Diagnose
+wird nur über `SHOTCUT_EXTENSIONS_TESTS` einkompiliert und über
+`NANOTANK_TIMELINE_DIAGNOSTICS` gestartet. Die Baseline nutzt die
+Qt-Offscreen-Plattform, Qt Quick Software, den alten Videoausgabepfad
+und SDL-Dummy-Audio bei 1280 × 900. Pro Fall und Wiederholung startet
+ein eigener Prozess mit neuen Appdaten und XDG-Verzeichnissen.
+
+```bash
+mkdir -p build/timeline-phase1
+offset=$(out/Shotcut-NanoTank-be5df469-x86_64.AppImage --appimage-offset)
+nice -n 10 ionice -c 3 unsquashfs -processors 4 -o "$offset" \
+  -d build/timeline-phase1/accepted out/Shotcut-NanoTank-be5df469-x86_64.AppImage
+docker run --rm --network none --entrypoint /bin/bash \
+  -e NANOTANK_TIMELINE_BUILD_ROOT=/work/build/timeline-phase1 -e SHOTCUT_JOBS=8 \
+  -v "$PWD:/work" -w /work \
+  mltframework/shotcut-build@sha256:75f7cb2998b194864578b8c3bec13b621bd3bb5da9508ad993c16c3a4244b738 \
+  -c 'nice -n 10 ionice -c 3 bash extensions/build/timeline-diagnostics-sdk.sh fork'
+nice -n 10 ionice -c 3 python3 -B extensions/tests/timeline_phase1.py \
+  --executable build/timeline-phase1/runtime-fork-none/bin/shotcut \
+  --bundle build/timeline-phase1/accepted/usr/bin --runs 3 --repeats 3
+```
+
+Der erste Projektaufruf beginnt mit neuem Shotcut-Cache. Beim zweiten
+Öffnen verwendet ein byteidentisches Projekt unter anderem Namen den
+gleichen Prozess, Medienpfad und Appcache. Der Betriebssystem-Dateicache
+wurde nicht geleert. Der Diagnoseprozess misst `MainWindow::open` ab
+Aufruf und erfasst bei Modelländerungen zusätzlich Signale und den
+ersten Paint-Event des Timeline-Widgets.
+
+Die Bearbeitung erfolgt pausiert über die regulären Timeline-,
+Player- und Filtermethoden. Die Uhr stoppt beim Rücksprung der Methode
+bzw. beim Wechsel des Undo-Index. Die Suche und die Einzelschritte
+erfassen zusätzlich die Rückmeldung zum erwarteten Vorschauframe.
+Nachweise für Video- und Audiomoves vergleichen Zielspur, Timeline-Frame
+und Medienbereich. Diese Aufrufe erfassen den Commit eines Moves.
+Mausgesten und Koordinatenumrechnung werden separat geprüft.
+
+`gui_gap_ms` erfasst die längste Lücke eines 10-ms-GUI-Timers während
+des Aufrufs und der 40-ms-Nachbeobachtung. `observed_ms` enthält dieses
+Wartefenster und ist eine Diagnosegröße. Der erste Paint-Event zeigt
+den Eintritt in den Paint-Pfad. Er enthält weder Compositor noch
+physische Anzeige. Die Wiedergabeprobe zählt zunehmende Positionen
+aus `frameDisplayed` über 1,5 s zuzüglich Aufruf und Nachbeobachtung.
+Positionen zwischen zwei Rückmeldungen und MLTs `drop_count` werden
+getrennt erfasst. CPU und RSS stammen aus /proc mit ungefähr 100 ms
+Abtastintervall. CPU-Prozent sind auf einen logischen Kern normiert.
+
+Die Laufordner enthalten Rohereignisse, Einzelzusammenfassungen und
+eine je Fall gepoolte `summary.json` mit Anzahl, Mittelwert, Median,
+P95 nach Nächstrang und Maximum. Die Startreihenfolge wechselt bei
+jedem Durchlauf. Fehlgeschlagene Läufe behalten ihren Arbeitsordner
+und werden bei der gepoolten Statistik ausgelassen.
+
+Der erste Diagnose-Smoke bestand für zehn und hundert Cuts, Filter und
+Übergänge (`290b0e2986204a53b68f26230cb62ba7`). Der Proxy-Check schlug
+dort fehl, weil der Test die Proxy-Funktion in den isolierten Appdaten
+noch nicht eingeschaltet hatte. Der nachfolgende Lauf
+`60a2e6675050485ba563bf2c1dcf4e53` bestätigte die tatsächliche
+540p-Ressource im geladenen Modell. Auch 500 Cuts in UHD, 30000/1001 fps,
+sechs Spuren und die kleinere Zoomstufe mit 500 Cuts bestanden.

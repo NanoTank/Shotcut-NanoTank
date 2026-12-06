@@ -30,7 +30,7 @@ read -r qt_version shotcut_version < <(
     python3 -c 'import json; d = json.load(open("extensions/build/appimage.lock.json")); print(d["qt"], d["shotcut_version"])'
 )
 qt="/root/Qt/$qt_version/gcc_64"
-work=/work/build/timeline-diagnostics
+work=${NANOTANK_TIMELINE_BUILD_ROOT:-/work/build/timeline-diagnostics}
 key="$variant-$sanitizer"
 build="$work/build-$key"
 runtime="$work/runtime-$key"

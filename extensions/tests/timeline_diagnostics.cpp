@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "docks/timelinedock.h"
 #include "dialogs/longuitask.h"
+#include "controllers/filtercontroller.h"
 #include "mainwindow.h"
 #include "mltcontroller.h"
+#include "player.h"
 #include "qmltypes/qmlutilities.h"
 #include "shotcut_mlt_properties.h"
 #include "videowidget.h"
@@ -11,6 +13,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
@@ -254,6 +257,32 @@ QJsonObject resourceSnapshot(MultitrackModel *model)
     return result;
 }
 
+class TimelinePaintObserver : public QObject
+{
+public:
+    QElapsedTimer *operation = nullptr;
+    qint64 firstPaint = -1;
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint && operation && operation->isValid() && firstPaint < 0)
+            firstPaint = operation->nsecsElapsed();
+        return false;
+    }
+};
+
+void countDelegates(QQuickItem *item, const QRectF &viewport, int &total, int &visible)
+{
+    if (item->property("hasLaidOutStart").isValid()) {
+        ++total;
+        if (item->isVisible() && viewport.intersects(item->mapRectToScene(item->boundingRect())))
+            ++visible;
+    }
+    for (auto *child : item->childItems())
+        countDelegates(child, viewport, total, visible);
+}
+
 void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &work)
 {
     const auto write = [&](const QJsonObject &record) {
@@ -277,7 +306,10 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     auto *dock = window->timelineDock();
     auto *model = dock->model();
     auto *undo = window->undoStack();
-    window->resize(1280, 900);
+    const bool phase1 = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_PHASE1");
+    const int testWidth = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_WIDTH");
+    const int testHeight = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_HEIGHT");
+    window->resize(testWidth > 0 ? testWidth : 1280, testHeight > 0 ? testHeight : 900);
     dock->show();
     require(QMetaObject::invokeMethod(dock, "load", Qt::DirectConnection, Q_ARG(bool, false)),
             "load Timeline");
@@ -286,6 +318,47 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     QElapsedTimer operationClock;
     qint64 commitTime = -1;
     QObject lifetime;
+    QJsonObject modelUpdates;
+    qint64 firstModelChange = -1;
+    qint64 lastModelChange = -1;
+    TimelinePaintObserver paint;
+    if (phase1) {
+        paint.operation = &operationClock;
+        auto *quick = dock->findChild<QQuickWidget *>();
+        require(quick != nullptr, "Timeline widget before project open");
+        quick->installEventFilter(&paint);
+        const auto update = [&](const char *key, int count) {
+            if (!operationClock.isValid())
+                return;
+            lastModelChange = operationClock.nsecsElapsed();
+            if (firstModelChange < 0)
+                firstModelChange = lastModelChange;
+            modelUpdates.insert(key, modelUpdates.value(key).toInt() + count);
+        };
+        QObject::connect(model, &QAbstractItemModel::modelReset, &lifetime, [update] {
+            update("resets", 1);
+        });
+        QObject::connect(model, &QAbstractItemModel::layoutChanged, &lifetime, [update] {
+            update("layouts", 1);
+        });
+        QObject::connect(model, &QAbstractItemModel::dataChanged, &lifetime,
+                         [update](const QModelIndex &first, const QModelIndex &last, const QList<int> &) {
+            update("data_signals", 1);
+            update("data_rows", last.row() - first.row() + 1);
+        });
+        QObject::connect(model, &QAbstractItemModel::rowsInserted, &lifetime,
+                         [update](const QModelIndex &, int first, int last) {
+            update("inserted_rows", last - first + 1);
+        });
+        QObject::connect(model, &QAbstractItemModel::rowsRemoved, &lifetime,
+                         [update](const QModelIndex &, int first, int last) {
+            update("removed_rows", last - first + 1);
+        });
+        QObject::connect(model, &QAbstractItemModel::rowsMoved, &lifetime,
+                         [update](const QModelIndex &, int first, int last, const QModelIndex &, int) {
+            update("moved_rows", last - first + 1);
+        });
+    }
     QObject::connect(undo, &QUndoStack::indexChanged, &lifetime, [&](int) {
         if (operationClock.isValid() && commitTime < 0)
             commitTime = operationClock.nsecsElapsed();
@@ -295,6 +368,9 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         lastTick = clock.elapsed();
         maxGap = 0;
         commitTime = -1;
+        modelUpdates = {};
+        firstModelChange = lastModelChange = -1;
+        paint.firstPaint = -1;
         operationClock.start();
         operation();
         const auto dispatch = operationClock.nsecsElapsed();
@@ -307,6 +383,15 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
                {"gui_gap_ms", double(maxGap)}};
         if (commitTime >= 0)
             sample.insert("commit_ms", commitTime / 1e6);
+        if (phase1) {
+            sample.insert("model", modelUpdates);
+            if (firstModelChange >= 0) {
+                sample.insert("first_model_ms", firstModelChange / 1e6);
+                sample.insert("last_model_ms", lastModelChange / 1e6);
+            }
+            if (paint.firstPaint >= 0)
+                sample.insert("first_paint_ms", paint.firstPaint / 1e6);
+        }
         operationClock.invalidate();
         write(sample);
         trace.flush();
@@ -332,7 +417,7 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         tracks.append(track);
         for (int row = 0; row < model->rowCount(parent); ++row) {
             const auto clip = model->index(row, 0, parent);
-            if (realistic && clip.data(MultitrackModel::IsTransitionRole).toBool())
+            if ((realistic || phase1) && clip.data(MultitrackModel::IsTransitionRole).toBool())
                 ++transitions;
             else
                 clips += !clip.data(MultitrackModel::IsBlankRole).toBool();
@@ -341,6 +426,16 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     require(clips == expectedClips, "project clip count");
     if (realistic)
         require(transitions == videoTracks.size(), "realistic fixture mix count");
+    if (phase1) {
+        require(transitions == qEnvironmentVariableIntValue("NANOTANK_TIMELINE_MIXES"),
+                "Phase 1 fixture mix count");
+        const auto clip = model->getClipInfo(videoTracks.last(), 0);
+        require(clip && clip->producer, "Phase 1 fixture video");
+        const bool proxy = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_PROXY") != 0;
+        require(bool(clip->producer->get_int(kIsProxyProperty)) == proxy
+                    && (!proxy || QFileInfo(QString::fromUtf8(clip->resource)).fileName().startsWith("moving-540-")),
+                "Phase 1 effective proxy source");
+    }
 
     const int wait = qEnvironmentVariableIntValue("NANOTANK_TIMELINE_WAIT");
     if (wait)
@@ -400,6 +495,21 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
     require(view && view->rootObject(), "timeline QML");
     auto *flickable = view->rootObject()->findChild<QQuickItem *>("timelineTracksFlickable");
     require(flickable, "timeline scroll view");
+    if (phase1) {
+        int delegates = 0;
+        int visible = 0;
+        countDelegates(view->rootObject(), flickable->mapRectToScene(flickable->boundingRect()),
+                       delegates, visible);
+        auto snapshot = resourceSnapshot(model);
+        snapshot.insert("operation", "loaded_graph");
+        snapshot.insert("delegates", delegates);
+        snapshot.insert("visible_delegates", visible);
+        snapshot.insert("width", window->width());
+        snapshot.insert("height", window->height());
+        snapshot.insert("zoom", model->scaleFactor());
+        snapshot.insert("fps", MLT.profile().fps());
+        write(snapshot);
+    }
     const bool verify = qEnvironmentVariableIsSet("NANOTANK_TIMELINE_VERIFY");
     const auto verifyLayout = [&] {
         require(verifyClipLayout(view->rootObject(), model) >= expectedClips,
@@ -548,7 +658,7 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
                 continue;
             // Keep the measured operations on regular clips with room for a
             // controlled move. The loaded graph still contains the mixes.
-            if (realistic && row < 3 && videoTracks.contains(track))
+            if ((realistic || transitions) && row < 3 && videoTracks.contains(track))
                 continue;
             candidates.append(row);
         }
@@ -620,6 +730,85 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
                     "move undo restored unexpected frame");
         }
     };
+    const auto waitForFrame = [&](const QString &name, int target, const auto &action) {
+        auto *video = qobject_cast<Mlt::VideoWidget *>(MLT.videoWidget());
+        require(video != nullptr, "preview widget");
+        QEventLoop frameLoop;
+        QElapsedTimer presentation;
+        qint64 presentationTime = -1;
+        const auto connection = QObject::connect(
+            video, &Mlt::VideoWidget::frameDisplayed, &frameLoop, [&](const SharedFrame &frame) {
+                if (presentationTime < 0 && frame.is_valid() && frame.get_position() == target) {
+                    presentationTime = presentation.nsecsElapsed();
+                    frameLoop.quit();
+                }
+            });
+        presentation.start();
+        measure(name, action);
+        if (presentationTime < 0) {
+            QTimer::singleShot(5000, &frameLoop, &QEventLoop::quit);
+            frameLoop.exec();
+        }
+        QObject::disconnect(connection);
+        require(presentationTime >= 0 && MLT.isPaused(), "paused preview did not display target");
+        write({{"operation", name + "_frame"}, {"frame", target},
+               {"presentation_ms", presentationTime / 1e6}});
+    };
+    const auto playback = [&] {
+        auto *video = qobject_cast<Mlt::VideoWidget *>(MLT.videoWidget());
+        require(video && MLT.consumer(), "playback consumer");
+        QElapsedTimer elapsed;
+        int first = -1, last = -1, frames = 0, skipped = 0;
+        double startMs = -1;
+        QObject lifetime;
+        QObject::connect(video, &Mlt::VideoWidget::frameDisplayed, &lifetime,
+                         [&](const SharedFrame &frame) {
+            if (!frame.is_valid() || frame.get_position() <= last || MLT.isPaused())
+                return;
+            const int position = frame.get_position();
+            if (first < 0) {
+                first = position;
+                startMs = elapsed.nsecsElapsed() / 1e6;
+            } else {
+                skipped += position - last - 1;
+            }
+            last = position;
+            ++frames;
+        });
+        const int dropped = MLT.consumer()->get_int("drop_count");
+        elapsed.start();
+        measure("play", [&] { window->player()->play(); });
+        pump(1500);
+        const double seconds = elapsed.nsecsElapsed() / 1e9;
+        const int consumerDrops = std::max(0, MLT.consumer()->get_int("drop_count") - dropped);
+        measure("pause", [&] { window->player()->pause(); });
+        require(MLT.isPaused() && frames > 0, "play or pause did not complete");
+        write({{"operation", "playback"}, {"duration_s", seconds}, {"first_frame_ms", startMs},
+               {"displayed_frames", frames}, {"displayed_fps", frames / seconds},
+               {"missing_positions", skipped}, {"consumer_drops", consumerDrops},
+               {"first_position", first}, {"last_position", last}});
+    };
+    const auto filters = [&] {
+        const int track = audioTracks.first();
+        dock->setSelection({QPoint(0, track)}, track);
+        auto clip = model->getClipInfo(track, 0);
+        require(clip && clip->producer, "filter source");
+        auto *controller = window->filterController();
+        controller->setProducer(clip->producer);
+        auto *attached = controller->attachedModel();
+        auto *metadata = controller->metadata("audioGain");
+        require(metadata, "audio gain metadata");
+        const int baseline = attached->rowCount();
+        int row = -1;
+        measure("filter_add", [&] { row = attached->add(metadata); });
+        require(row >= 0 && attached->rowCount() == baseline + 1, "filter add");
+        measure("filter_remove", [&] { attached->remove(row); });
+        require(attached->rowCount() == baseline, "filter remove");
+        undo->undo();
+        undo->undo();
+        pump(dwell);
+        require(attached->rowCount() == baseline && undo->isClean(), "filter history restoration");
+    };
     for (int repetition = 0; repetition < repeats; ++repetition) {
         for (const auto &kind : edits)
             edit(kind, true);
@@ -639,7 +828,13 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
             }
         }
         const int target = 5 + repetition % 8;
-        if (realistic) {
+        if (phase1) {
+            waitForFrame("seek", target, [&] { dock->setPosition(target); });
+            waitForFrame("frame_next", target + 1, [&] { window->player()->nextFrame(); });
+            waitForFrame("frame_previous", target, [&] { window->player()->previousFrame(); });
+            playback();
+            filters();
+        } else if (realistic) {
             auto *video = qobject_cast<Mlt::VideoWidget *>(MLT.videoWidget());
             require(video && MLT.isPaused(), "paused preview");
             QEventLoop frameLoop;
@@ -675,7 +870,15 @@ void run(MainWindow *window, QTextStream &output, QFile &trace, const QString &w
         measure("save", [&] { require(window->saveXML(work + "/saved.mlt"), "save XML"); });
     }
     for (int index = 0; index < stress; ++index)
-        edit(edits.at(random.bounded(edits.size())), index % 3 == 0);
+        if (phase1 && index % 25 == 0) {
+            auto snapshot = resourceSnapshot(model);
+            snapshot.insert("operation", "edit_memory");
+            snapshot.insert("cycle", index);
+            write(snapshot);
+            edit(edits.at(random.bounded(edits.size())), index % 3 == 0);
+        } else {
+            edit(edits.at(random.bounded(edits.size())), index % 3 == 0);
+        }
 
     require(undo->isClean(), "fixture dirty after undo");
     window->setWindowModified(false);

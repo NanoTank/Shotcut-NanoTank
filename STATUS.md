@@ -1,3 +1,24 @@
+# Timeline-Performance · Phase 1
+
+Copyright (C) 2026 NanoTank.
+
+Auf `feature/timeline-performance` liegen die Baseline mit 48
+isolierten Prozessläufen, Kontrollmessungen für Modell- und
+Darstellungskosten sowie der Upstream-Vergleich mit gleicher
+Qt-/MLT-/FFmpeg-Laufzeit. Bei 1080p stieg der Öffnungsmedian
+von 1,52 s bei 100 auf 7,78 s bei 500 Cuts. Der größere Teil
+der Öffnungszeit blieb bei ausgehängter Timeline-Ansicht bestehen.
+
+80 gezielte Audioclip-Drags und der X11-Mehrfachauswahl-Repro
+bestanden. Das sporadische Verhalten der produktiven KDE-Sitzung
+bleibt separat zu prüfen. Die Diagnose erfolgte ohne Änderung
+der produktiven Timeline-Pfade. Der Optimierungsplan wartet auf
+die gemeinsame Auswertung. Adaptive Frame Repair bleibt zurückgestellt.
+
+[Baseline, Reproduktion und Phase-2-Vorschlag](extensions/docs/TIMELINE-PERFORMANCE-PHASE-1.md)
+
+---
+
 # Audio-Ausgabespuren · Stabile Baseline
 
 Copyright (C) 2026 NanoTank.

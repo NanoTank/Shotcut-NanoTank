@@ -565,3 +565,80 @@ Der belegte Projektplatz sank von 17.430.523.904 auf
 2.667.843.584 Byte Freigabe über exklusive Leases belegt.
 Das AppImage unter `out/` wurde danach mit seiner dokumentierten
 SHA-256 geprüft.
+
+## Prioritäten und offene Fragen
+
+| Priorität | Messbefund und nächster Ansatz | Erwartbarer Nutzen und Risiko |
+| --- | --- | --- |
+| 1 · Projekt- und Mediengraph | Bei 500 Cuts blieben rund 6,13 s nach Aushängen der Timeline-Ansicht. XML-Prüfung, MLT-XML-Aufbau, Medienvalidierung, Producer-Initialisierung und `MultitrackModel::load` separat messen. Dann die teuerste wiederholte Arbeit gezielt reduzieren. | Größtes Potenzial beim Öffnen. Eine Reduktion des verbleibenden Aufwands um ein Viertel entspräche ungefähr 1,5 s in diesem Kontrollfall. Hohes Risiko für Streamauswahl, Frameraten, fehlende Medien, Proxy, VFR und unabhängige Clipfilter. |
+| 2 · Einzelne Edits und Undo | Bei 500 Cuts durchliefen drei Audio-Moves 999 statt 199 Layoutpositionen. Die Move-/Undo-Pfade und ihre Wiederherstellungskosten nach Edittyp messen. Nur erforderliche Zeilen oder Positionen berechnen und bestehende Modellrollen prüfen. | Potenzial bei Move, Split und Rückgängig. Der mittlere Nutzen hängt davon ab, wie viel der Commitzeit tatsächlich in Modell, MLT und QML entfällt. Risiken bei Clipidentität, Lücken, Übergängen, Markern und Ripple. |
+| 3 · Darstellung am Viewport | 997 Delegates bei 22 sichtbaren. Die Scroll-/Zoommessung zeigt zusätzliche Darstellungskosten außerhalb der zwei gezählten Bindungen. Lebensdauer, weitere Bindungen und den Zeichenpfad profilieren. Sichtbare Delegates mit Randpuffer als begrenzten Prototyp vergleichen. | Potenzial für flüssigere Navigation in langen Projekten. Mittleres bis hohes Risiko für Snap, Selektion, Auto-Scroll, Drag über Spuren und Fokus. Die komplette Entfernung der Ansicht lieferte eine Obergrenze von rund 1,65 s für ihren Beitrag zum Öffnen im großen Kontrollfall. |
+| 4 · Vorschauarbeit in UHD | Beim Abschalten der Thumbnails sank die Prozess-CPU von 412 auf 96 % eines logischen Kerns. Cache-Miss-Kosten, mehrfach angeforderte Bilder und Priorisierung der sichtbaren Vorschauen untersuchen. | Erhebliches CPU-Entlastungspotenzial. Der Seek-P95 gewann in diesem Paar nicht. Risiken bei veralteten Vorschaubildern, Proxywechsel, Cache-Schlüsseln und Abbruch. |
+| 5 · Audioclip-Integrität | 80 framegenaue Qt-Drags und der reale X11-Repro bestanden. Bei einer erneuten Desktop-Reproduktion Pointer, Viewport, Snap, Clip-ID und Modellrevision zwischen Release und Commit gemeinsam erfassen. | Hoher Nutzen bei bestätigtem Fehler. Eine Änderung am Drop-Verhalten benötigt vorher einen reproduzierbaren Fehlschlag und Tests für Gruppen, Snap, Ripple und Undo. |
+
+Der Anteil von Serialisierung und Autosave an einzelnen GUI-Ausreißern
+ist offen. Dasselbe gilt für Prozess-GPU-Auslastung und spezifischen
+VRAM-Verbrauch im produktiven Grafikpfad, hochfrequente Interaktion bei
+180 Hz, viele unterschiedliche und lange komprimierte Audioquellen
+sowie realistische Materialmixe mit H.265 oder VFR. Die synthetische
+Clipdichte und die Auflösung sind getrennt variiert. Der Codec-Mix
+ist in dieser Baseline bewusst auf H.264 und PCM begrenzt.
+
+## Vorschlag für Phase 2
+
+Phase 2 zunächst auf das Öffnen des 500-Cut-Projekts konzentrieren.
+Für die unveränderte Referenz und jeden Kandidaten die synchronen
+Zeiten von XML-Prüfung, MLT-Graph und Timeline-Modell erfassen.
+Dann den größten wiederholten Teilaufwand in einer isolierten
+Teilphase ändern. Als Zielgröße dienen mindestens 25 % weniger
+Öffnungszeit bei 500 Cuts und gleichbleibende Clippositionen,
+Quellbereiche, Filter und Streamzuordnung nach Speichern und
+Wiederöffnen. Die getestete 10-Cut-Referenz und UHD mit sowie ohne Proxy
+decken die beiden Enden der relevanten Projekt- und Medienkomplexität ab.
+Die Zielgröße wird gegen denselben aktuellen Ausgangsstand unter
+geringer Stationslast bewertet.
+
+Für wiederkehrende Regressionstests eignen sich `c100`, `c500`,
+`uhd` und der jeweilige Proxyfall. Drei frische Prozesse und
+alternierende Kandidatenreihenfolge machen Laständerungen sichtbar.
+Das Dashboard sollte Öffnen kalt/warm, Split-Commit, Audio-Move-Commit,
+P95 der GUI-Timerlücke beziehungsweise des ersten Paints sowie
+gemessene Stationslast speichern. Ein separates längeres
+Edit-/Undo-Profil prüft RSS nach Worker-Leerlauf und erneutem Öffnen.
+Der Audioclip-Test kann Zielgleichheit, vollständiges Undo und
+Stabilität von Clip-IDs als Funktionsassertionen prüfen. Für eine
+physische Desktop-Abnahme auf Wayland gehören der Randdrag, die
+Mehrfachauswahl und der 180-Hz-Monitor in dieselbe Prüfung.
+
+## Git-Snapshots und Aufbewahrung
+
+| Teilphase | Commit | Push |
+| --- | --- | --- |
+| Generator und Testumgebung | `539a600f0a44b077c3866b544574b6dbe18c2263` | Remote-Ref verifiziert |
+| Automatisierter Messaufbau | `3e0a37a587400102c78747395b0b5ff6fb38c16c` | Remote-Ref verifiziert |
+| Baseline und Architektur | `058f674244fd7ed8e4f6321eca5124b3cbd4196a` | Remote-Ref verifiziert |
+| Audioclip-Verhalten | `46cc630f5aa7a8871640262806b37ece15d39571` | Remote-Ref verifiziert |
+| Vergleich mit Upstream | `c5e96b1a8c0b50b80a1da3b2e634ca82ea27d68a` | Remote-Ref verifiziert |
+
+Der Abschlusscommit ist über `git log -1 --format=%H --`
+mit dem Pfad dieses Berichts auffindbar. Die Branch-Spitze lässt sich
+mit `git ls-remote --heads origin refs/heads/feature/timeline-performance`
+abgleichen. Die Generator- und native Smoke-Prüfung entfernten
+20.856.832 und 22.437.888 Byte eigener temporärer Dateien. Der
+erfolgreiche Automatisierungs-Smoke entfernte 35.442.688 Byte.
+Die Bestandsmessung des Projektordners begann mit der später
+eingeführten globalen Bereinigungsregel. Die nachfolgenden Teilphasen
+enthalten ihre gemessenen Vorher-/Nachher-Werte im jeweiligen Abschnitt.
+Das ausdrücklich abgenommene AppImage bleibt für die weitere Abnahme
+und Reproduktion verfügbar.
+
+Die Schlussprüfung glich die archivierten 48 Baseline-Prozesse,
+80 framegenauen Audioclip-Drags und acht Upstream-Vergleichsprozesse
+mit dem Bericht ab. Die Generatorkontrolle
+`d072b74eb02c437da8d1ebf5a4447dfb` bestätigte, dass der automatische
+Lauf nur Manifest und kleine Diagnosebelege archiviert. Bei der
+abschließenden Bereinigung der generierten Projektkopien ging die
+Projektbelegung von 10.147.786.752 auf 10.142.240.768 Byte zurück.
+5.541.888 Byte regulärer Dateien wurden freigegeben.
+Der separate projektübergreifende Audit liegt lokal unter
+`test-work/reports/project-cleanup-20261206/`.

@@ -213,7 +213,8 @@ def main():
                         help="retain the generated projects and media for manual inspection")
     args = parser.parse_args()
     cases = [MATRIX[name] for name in dict.fromkeys(args.cases)]
-    workspace = Workspace("timeline", "phase1-fixtures", manual=args.keep_for_review)
+    workspace = Workspace("timeline", "phase1-fixtures", manual=args.keep_for_review,
+                          report_files=("fixtures.json", "media.log"))
     try:
         manifest = {"schema": 1, "media": media_bank(workspace, cases), "cases": []}
         for case in cases:

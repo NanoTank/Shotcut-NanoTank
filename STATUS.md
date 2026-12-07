@@ -6,6 +6,9 @@ Copyright (C) 2026 NanoTank.
 mit der neuen Kadenzansicht in NanoTank Cleanup. Die Bedienoberfläche umfasst
 Schnelldiagnose, ausdrücklich gestartete Vollprüfung, Reparaturplan und
 Freigabe einzelner Originalpositionen für eine spätere Reparatur.
+Das kumulative Abnahme-AppImage stammt aus `8e97bbdb`. Zehn Kadenz-GUI-Fälle,
+56 Phase-3-Medienvergleiche und neun kumulative Paketregressionen bestanden.
+Die manuelle Abnahme steht aus.
 
 [Bedienung, Paketstand und Prüfungen](extensions/docs/ADAPTIVE-CADENCE-PHASE-4.md)
 

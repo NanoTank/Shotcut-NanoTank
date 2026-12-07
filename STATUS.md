@@ -1,3 +1,16 @@
+# Adaptive Frame Repair · Phase 3.1
+
+Copyright (C) 2026 NanoTank.
+
+Der CLI-Prototyp auf `feature/adaptive-cadence-phase3-fast-analysis` prüft
+Kadenzhypothesen in unabhängig dekodierten Zeitfenstern. Die vollständige
+Phase-3-Verifikation und der quellgebundene Plan- und Freigabeweg bleiben
+separate Schritte. Die manuelle Abnahme mit realen Medien steht aus.
+
+[Aufrufe und Prüfnachweise](extensions/docs/ADAPTIVE-CADENCE-PHASE-3-1.md)
+
+---
+
 # Adaptive Frame Repair · Phase 3
 
 Copyright (C) 2026 NanoTank.

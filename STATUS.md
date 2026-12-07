@@ -5,7 +5,10 @@ Copyright (C) 2026 NanoTank.
 Der CLI-Prototyp auf `feature/adaptive-cadence-phase3-fast-analysis` prüft
 Kadenzhypothesen in unabhängig dekodierten Zeitfenstern. Die vollständige
 Phase-3-Verifikation und der quellgebundene Plan- und Freigabeweg bleiben
-separate Schritte. Die manuelle Abnahme mit realen Medien steht aus.
+separate Schritte. Die Schnellanalyse bestand 14 synthetische Fälle und
+Phase 3 bestand alle 56 Medienvergleiche. Beim 12-Sekunden-Clip in
+2160p60 lag die erste Hypothese nach 0,400 s und die Diagnose nach 2,036 s
+vor. Die manuelle Abnahme mit realen Medien steht aus.
 
 [Aufrufe und Prüfnachweise](extensions/docs/ADAPTIVE-CADENCE-PHASE-3-1.md)
 

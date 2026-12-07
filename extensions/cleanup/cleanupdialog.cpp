@@ -1,7 +1,10 @@
 // Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 #include "cleanupdialog.h"
 #include "cleanupreport.h"
+#include "adaptivecadencewidget.h"
+#ifdef NANOTANK_INTEGRATION_SELFTEST
 #include "framerepairwidget.h"
+#endif
 #include "src/commands/timelinecommands.h"
 #include "src/docks/timelinedock.h"
 #include "src/mainwindow.h"
@@ -136,22 +139,28 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
     auto aspectPage = new QWidget(tabs);
     tabs->addTab(aspectPage, tr("Analyse / AspectRepair"));
     auto layout = new QVBoxLayout(aspectPage);
-    m_frameRepair = new FrameRepairWidget(window, source, m_requestedVideo, tabs);
-    tabs->insertTab(0, m_frameRepair, tr("Video bereinigen"));
-    tabs->setCurrentWidget(m_frameRepair);
-    connect(m_frameRepair,
-            &FrameRepairWidget::adoptRequested,
-            this,
-            &CleanupDialog::adoptFrameResult);
-    connect(m_frameRepair,
-            &FrameRepairWidget::diagnosisReady,
-            this,
-            [this](const QJsonObject &report) {
-                m_frameReport = report;
-                m_rawButton->setEnabled(true);
-                m_copyButton->setEnabled(true);
-                m_save->setEnabled(true);
-            });
+    const auto storeDiagnosis = [this](const QJsonObject &report) {
+        m_frameReport = report;
+        m_rawButton->setEnabled(m_complete || !report.isEmpty());
+        m_copyButton->setEnabled(m_complete || !report.isEmpty());
+        m_save->setEnabled(m_complete || !report.isEmpty());
+    };
+#ifdef NANOTANK_INTEGRATION_SELFTEST
+    if (qEnvironmentVariableIsSet("NANOTANK_INTEGRATION_SELFTEST")
+        && qEnvironmentVariableIsSet("NANOTANK_FRAMEREPAIR_SELFTEST")) {
+        m_frameRepair = new FrameRepairWidget(window, source, m_requestedVideo, tabs);
+        tabs->insertTab(0, m_frameRepair, tr("Video bereinigen"));
+        tabs->setCurrentWidget(m_frameRepair);
+        connect(m_frameRepair, &FrameRepairWidget::adoptRequested, this, &CleanupDialog::adoptFrameResult);
+        connect(m_frameRepair, &FrameRepairWidget::diagnosisReady, this, storeDiagnosis);
+    } else
+#endif
+    {
+        m_cadence = new AdaptiveCadenceWidget(source, m_requestedVideo, tabs);
+        tabs->insertTab(0, m_cadence, tr("Video bereinigen"));
+        tabs->setCurrentWidget(m_cadence);
+        connect(m_cadence, &AdaptiveCadenceWidget::diagnosisReady, this, storeDiagnosis);
+    }
     auto intro
         = new QLabel(tr("Originaldatei: %1\nAnalyse verändert weder Datei noch Projekt. "
                         "Seitenverhältnisse sind Hinweise, keine automatische Fehlerentscheidung.")
@@ -239,8 +248,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
         buttons->addWidget(button);
     layout->addLayout(buttons);
     layout->addWidget(
-        new QLabel(tr("Datei-Reparatur: noch keine Codec-/Container-Kombination freigegeben. "
-                      "FrameRepair: nur Analysekonzept; keine Frame-Löschung."),
+        new QLabel(tr("Diese Ansicht prüft die Geometrie und kann das Seitenverhältnis des Timeline-Clips ändern."),
                    this));
     m_preview->setEnabled(false);
     m_apply->setEnabled(false);
@@ -283,18 +291,31 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
 }
 CleanupDialog::~CleanupDialog()
 {
-    m_frameRepair->disconnect(this);
-    delete m_frameRepair;
-    m_frameRepair = nullptr;
+    if (m_cadence) {
+        m_cadence->disconnect(this);
+        delete m_cadence;
+    }
+#ifdef NANOTANK_INTEGRATION_SELFTEST
+    if (m_frameRepair) {
+        m_frameRepair->disconnect(this);
+        delete m_frameRepair;
+    }
+#endif
     m_process.kill();
     m_process.waitForFinished(3000);
 }
 void CleanupDialog::reject()
 {
-    if (m_frameRepair->busy()) {
+    if (m_cadence && m_cadence->busy()) {
+        m_cadence->cancel();
+        return;
+    }
+#ifdef NANOTANK_INTEGRATION_SELFTEST
+    if (m_frameRepair && m_frameRepair->busy()) {
         m_frameRepair->cancel();
         return;
     }
+#endif
     m_cancelled = true;
     if (m_process.state() != QProcess::NotRunning) {
         m_process.kill();
@@ -689,6 +710,7 @@ void CleanupDialog::preview()
             "1",
             m_temp.filePath("before.png")});
 }
+#ifdef NANOTANK_INTEGRATION_SELFTEST
 void CleanupDialog::adoptFrameResult(const QJsonObject &result)
 {
     const auto compatibility = result["compatibility"].toObject();
@@ -759,6 +781,7 @@ void CleanupDialog::adoptFrameResult(const QJsonObject &result)
     m_window->undoStack()->push(command);
     m_frameRepair->adopted();
 }
+#endif
 void CleanupDialog::apply()
 {
     const double dar = targetDar();

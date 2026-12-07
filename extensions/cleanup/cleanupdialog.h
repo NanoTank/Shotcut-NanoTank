@@ -18,6 +18,7 @@ class QStackedWidget;
 void cleanupSelfTest(MainWindow *window);
 #endif
 namespace Extensions {
+class AdaptiveCadenceWidget;
 class FrameRepairWidget;
 class CleanupDialog : public QDialog
 {
@@ -40,12 +41,15 @@ private:
     void launch(const QString &tool, const QStringList &args);
     void preview();
     void apply();
+#ifdef NANOTANK_INTEGRATION_SELFTEST
     void adoptFrameResult(const QJsonObject &result);
+    FrameRepairWidget *m_frameRepair = nullptr;
+#endif
     double targetDar() const;
     void showReport();
     QJsonObject completeReport() const;
     void analyzeTimestamps();
-    FrameRepairWidget *m_frameRepair;
+    AdaptiveCadenceWidget *m_cadence = nullptr;
     MainWindow *m_window;
     Mlt::Producer m_project;
     QString m_source, m_snapshot, m_state;

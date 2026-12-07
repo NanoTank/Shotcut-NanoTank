@@ -25,6 +25,7 @@ target_link_libraries(nanotank-cleanup-verify PRIVATE Qt6::Core PkgConfig::mlt++
 set_target_properties(nanotank-cleanup-verify PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 install(TARGETS nanotank-cleanup-verify RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 target_sources(shotcut PRIVATE cleanup/cleanupdialog.cpp cleanup/cleanupdialog.h
+    cleanup/adaptivecadencewidget.cpp cleanup/adaptivecadencewidget.h
     cleanup/framerepairwidget.cpp cleanup/framerepairwidget.h
     cleanup/frameinspectordialog.cpp cleanup/frameinspectordialog.h cleanup/cleanup.qrc)
 target_sources(shotcut PRIVATE rife/rifedialog.cpp rife/rifedialog.h rife/rife.qrc)
@@ -33,7 +34,7 @@ if(SHOTCUT_EXTENSIONS_TESTS)
     target_sources(shotcut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_selftest.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cleanup_media_selftest.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/framerepair_gui_selftest.cpp" tests/forward_speed_selftest.cpp tests/camera_flash_selftest.cpp tests/chapter_markers_selftest.cpp tests/multi_audio_selftest.cpp tests/stream_copy_selftest.cpp tests/chapter_import_selftest.cpp tests/multi_audio_import_selftest.cpp tests/multi_audio_playback_selftest.cpp)
     target_compile_definitions(shotcut PRIVATE NANOTANK_INTEGRATION_SELFTEST)
-    target_sources(shotcut PRIVATE tests/timeline_diagnostics.cpp)
+    target_sources(shotcut PRIVATE tests/timeline_diagnostics.cpp tests/adaptive_cadence_gui_selftest.cpp)
     target_sources(shotcut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/rife_selftest.cpp")
     target_compile_definitions(shotcut PRIVATE RIFE_ENABLE_SELFTEST)
     enable_testing()

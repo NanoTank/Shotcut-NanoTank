@@ -45,6 +45,7 @@ static void click(QWidget *widget, QPoint p = {})
 }
 extern void cleanupSelfTest(MainWindow *window);
 extern void frameRepairSelfTest(MainWindow *window);
+extern void adaptiveCadenceSelfTest(MainWindow *window);
 extern void forwardSpeedSelfTest(MainWindow *window);
 extern void chapterMarkersSelfTest(MainWindow *window);
 extern void multiAudioSelfTest(MainWindow *window);
@@ -85,6 +86,10 @@ void integrationSelfTest(MainWindow *window)
     }
     if (qEnvironmentVariableIsSet("NANOTANK_FORWARD_SPEED_SELFTEST")) {
         forwardSpeedSelfTest(window);
+        return;
+    }
+    if (qEnvironmentVariableIsSet("NANOTANK_CADENCE_SELFTEST")) {
+        adaptiveCadenceSelfTest(window);
         return;
     }
     if (qEnvironmentVariableIsSet("NANOTANK_FRAMEREPAIR_SELFTEST")) {

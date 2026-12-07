@@ -30,9 +30,34 @@
       "file": "mlt.tar.gz",
       "url": "https://codeload.github.com/mltframework/mlt/tar.gz/0926a754fcb85b0a1a61a89c56e2a03ff3ea8270",
       "sha256": "7541ff40635c82b4d669185debb84c54c333a50a63b39917e0bb542a1f44459a"
+    },
+    {
+      "file": "cpython-3.13.18+20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "6b9a3ca15bd1a14613d89ad374d7bd2e020e7a5ac7df2ad0159fd10d8605a182",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    {
+      "file": "numpy-2.3.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "11e06aa0af8c0f05104d56450d6093ee639e15f24ecf62d417329d06e522e017",
+      "url": "https://files.pythonhosted.org/packages/f5/10/ca162f45a102738958dcec8023062dad0cbc17d1ab99d68c4e4a6c45fb2b/numpy-2.3.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+    },
+    {
+      "file": "opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl",
+      "sha256": "7d387d4a64abe0c737440d38b5a90822f9bbcc10c8ce06a35904d6ecf7a2fb30",
+      "url": "https://files.pythonhosted.org/packages/c2/be/cdf44e32b580af6c0e8f237665c538e6a5a37872f865e92e08fb854d5fd9/opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl"
     }
   ],
   "shotcut_version": "26.11.15",
   "appimagetool_asset": "appimagetool-1.9.1-x86_64.AppImage",
-  "appimage_runtime_asset": "runtime-20251108-x86_64"
+  "appimage_runtime_asset": "runtime-20251108-x86_64",
+  "cadence_python": {
+    "version": "3.13.18",
+    "numpy": "2.3.5",
+    "opencv": "5.1.0",
+    "archive": "cpython-3.13.18+20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+    "wheels": [
+      "numpy-2.3.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "opencv_python_headless-5.1.0.95-cp37-abi3-manylinux_2_28_x86_64.whl"
+    ]
+  }
 }

@@ -1,3 +1,16 @@
+# Adaptive Frame Repair · Kumulative Integration
+
+Copyright (C) 2026 NanoTank.
+
+`feature/adaptive-cadence-integration` kombiniert Timeline-Performance Phase 2
+mit der neuen Kadenzansicht in NanoTank Cleanup. Die Bedienoberfläche umfasst
+Schnelldiagnose, ausdrücklich gestartete Vollprüfung, Reparaturplan und
+Freigabe einzelner Originalpositionen für eine spätere Reparatur.
+
+[Bedienung, Paketstand und Prüfungen](extensions/docs/ADAPTIVE-CADENCE-PHASE-4.md)
+
+---
+
 # Timeline-Performance · Phase 2
 
 Copyright (C) 2026 NanoTank.

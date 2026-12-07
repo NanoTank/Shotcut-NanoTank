@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from appimage_inputs import asset_path
+from cadence_runtime import install_cadence
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
 from workspace import Workspace
 from mlt_overlay import verified_install
@@ -55,8 +56,9 @@ shutil.copytree(args.install.resolve(),bundle,dirs_exist_ok=True,symlinks=True)
 if not (bundle/'lib/mlt-7/libmltnanotank.so').is_file():
     raise RuntimeError('Native extensions module missing from package')
 for program in ('ffmpeg', 'ffprobe'):
-    if not os.access(bundle / program, os.X_OK):
+    if not os.access(bundle / 'bin' / program, os.X_OK):
         raise RuntimeError(f'{program} missing from the pinned portable runtime')
+install_cadence(bundle)
 for name in ['shotcut.png','org.nanotank.Shotcut.png']:
     shutil.copyfile(root/'icons/shotcut-logo-64.png',appdir/name)
 shutil.copyfile(root/'icons/shotcut-logo-64.svg',appdir/'org.nanotank.Shotcut.svg')

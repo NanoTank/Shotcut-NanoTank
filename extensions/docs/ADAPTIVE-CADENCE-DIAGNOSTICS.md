@@ -16,7 +16,8 @@ für die Sitzung in einen temporären Ordner und entfernt sie beim regulären
 Beenden. Beim gezielten Entpacken werden vorübergehend rund 0,88 GB
 benötigt. Python, Tk, NumPy, OpenCV, FFmpeg und FFprobe stammen aus dem
 vorhandenen Paket. Die Linux-Desktop-Sitzung stellt X11 beziehungsweise
-XWayland und `libseccomp.so.2` bereit.
+XWayland und `libseccomp.so.2` bereit. Der lokal ausgelieferte Starter
+verwendet `out/Shotcut-NanoTank.AppImage`.
 
 ## Bedienung
 
@@ -84,8 +85,8 @@ Der Benutzer prüft und teilt die Berichte selbst.
 
 ## Reproduktion und Nachweise
 
-Die Dateien des Auslieferungsordners werden aus dem Feature-Checkout gestagt.
-Das Argument ist der neue Zielordner neben dem vorhandenen AppImage.
+Für die Reproduktion wird aus dem Checkout ein neuer Auslieferungsordner
+neben einem AppImage mit versionsgebundenem Dateinamen angelegt.
 
 ```bash
 python3 -B extensions/tools/cadence-diagnostics/stage.py out/NanoTank-Kadenzdiagnose \

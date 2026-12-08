@@ -1,4 +1,4 @@
-# Adaptive Frame Repair · Statistische Schnellanalyse
+# Adaptive Frame Repair · Manuell abgenommen
 
 Copyright (C) 2026 NanoTank.
 
@@ -8,10 +8,12 @@ Phasenstatistik der Offline-Diagnose. Er bildet die Hypothese aus
 Fenstern auf derselben absoluten Phase. Konkrete Wiederholungspositionen
 werden weiterhin im ausdrücklich gestarteten Vollprüflauf verifiziert.
 
-Das kumulative Test-AppImage `out/Shotcut-NanoTank-30dc582f-x86_64.AppImage`
-enthält die bisherige Timeline-Performance Phase 2 und die neue Schnellanalyse.
-Im Paket fand Shotcut die 2er-Kadenz des erzeugten 2160p60-Prüfclips in 1,43 s.
-CTest bestand 11/11. Die manuelle Abnahme steht aus.
+NanoTank hat die 2er-Kadenz im kumulativen AppImage aus `30dc582f` manuell
+abgenommen und den vollständigen Integrationsstand ausdrücklich für `main`
+freigegeben. Weitere Kadenzen werden bei konkretem praktischem Bedarf geprüft.
+Das abgenommene AppImage liegt nach Umbenennung und erneuter SHA-256-Prüfung
+als `out/Shotcut-NanoTank.AppImage` vor. Es enthält Timeline-Performance Phase 2
+und die integrierten Erweiterungen.
 
 [Verfahren und Abnahme](extensions/docs/ADAPTIVE-CADENCE-STATISTICAL-QUICK.md)
 
@@ -22,8 +24,8 @@ CTest bestand 11/11. Die manuelle Abnahme steht aus.
 Copyright (C) 2026 NanoTank.
 
 Das eigenständige Diagnosefenster startet über
-`out/NanoTank-Kadenzdiagnose/start.sh` mit der Laufzeit des zugeordneten
-Test-AppImages. Es exportiert Bildpaarmesswerte, Phasenstatistik und
+`out/NanoTank-Kadenzdiagnose/start.sh` mit der Laufzeit des produktiven
+AppImages. Es exportiert Bildpaarmesswerte, Phasenstatistik und
 die bisherigen Klassifizierungsentscheidungen als anonymisierten JSON-Bericht
 sowie die Bildpaartabelle als CSV. Die statistischen Hinweise gehen von einer
 durchgängigen Kadenz aus.

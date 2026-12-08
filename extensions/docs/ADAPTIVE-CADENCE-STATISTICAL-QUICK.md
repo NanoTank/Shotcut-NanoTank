@@ -72,9 +72,8 @@ prüfte das gepinnte MLT-Overlay, 643 Ausgabeframes, die native Framewahl
 | SDK-CTest | 11 von 11 bestanden. |
 | Offline-Diagnosestarter | Start mit verifizierter Laufzeit des neuen AppImages und Aufräumen beim Schließen geprüft. |
 
-Alle Medienprüfungen verwendeten erzeugte Dateien. Zeiten für private
-2160p60-AV1-Quellen und die praktische Erkennung stehen zur manuellen
-Abnahme durch NanoTank aus.
+Die oben aufgeführten automatisierten Medienprüfungen verwendeten
+erzeugte Dateien.
 
 Die kompakten Nachweise liegen unter `test-work/reports/`. CLI
 `674b926f118c491b8a760b0841125c47`, GUI
@@ -100,3 +99,30 @@ Das produktive AppImage mit der abgenommenen Audio-Exportoberfläche
 371.822.592 Bytes und bleibt bis zur manuellen Abnahme erhalten.
 Vorhandene Git-Checkouts sowie registrierte Fehlerdiagnosen und
 manuelle Prüfläufe bleiben für deren Entwicklung und Abnahme verfügbar.
+
+## Manuelle Abnahme und produktives AppImage
+
+NanoTank hat die 2er-Kadenz im kumulativen Test-AppImage `30dc582f`
+manuell abgenommen und den vollständigen Integrationsstand ausdrücklich
+für die Übernahme nach `main` per Fast-Forward freigegeben. Weitere
+Kadenzen werden bei konkretem praktischem Bedarf geprüft.
+
+Das abgenommene Paket wurde zu `out/Shotcut-NanoTank.AppImage` umbenannt.
+Die SHA-256-Prüfung vor und nach der Umbenennung ergab
+`e1b15bad3ecdbcc2cee7b47fe698196ab1d75505c4ba27ecf5a264277e66df66`.
+Paketinhalt und Paketversion entsprechen dem abgenommenen Build. Prüfsumme
+und Buildmanifest liegen neben dem Produktivpaket. Der lokale Diagnosestarter
+verwendet dessen Dateinamen und dieselbe Prüfsumme.
+
+| Speicherbilanz der Abnahme | Belegte Bytes |
+|---|---:|
+| Projekt vor der Bereinigung | 3.113.746.432 |
+| Projekt nach der Bereinigung | 2.796.232.704 |
+| Freigegebener Speicher im Projekt | 317.513.728 |
+
+Die Bereinigung entfernte das abgelöste AppImage `be5df469`, überholte
+Paketbegleitdateien und die reproduzierbaren SDK-Reste der Audio-Export-Abnahme.
+Das produktive AppImage belegt 371.822.592 Bytes. Git-Checkouts,
+kompakte Prüfnachweise und geschützte manuelle Prüfläufe bleiben erhalten.
+Das Bereinigungsprotokoll liegt unter
+`test-work/reports/cadence-main-acceptance/`.

@@ -41,6 +41,7 @@ private:
     void launch(const QString &tool, const QStringList &args);
     void preview();
     void apply();
+    void replaceCadenceClip(const QJsonObject &result);
 #ifdef NANOTANK_INTEGRATION_SELFTEST
     void adoptFrameResult(const QJsonObject &result);
     FrameRepairWidget *m_frameRepair = nullptr;
@@ -51,10 +52,10 @@ private:
     void analyzeTimestamps();
     AdaptiveCadenceWidget *m_cadence = nullptr;
     MainWindow *m_window;
-    Mlt::Producer m_project;
+    Mlt::Producer m_project, m_cadenceParent;
     QString m_source, m_snapshot, m_state;
     qint64 m_size, m_modified;
-    int m_track, m_clip, m_stage = 0, m_width = 0, m_height = 0, m_video = -1,
+    int m_track, m_clip, m_cadenceStart = 0, m_stage = 0, m_width = 0, m_height = 0, m_video = -1,
                          m_requestedVideo = -1;
     int m_frames = 0, m_missing = 0, m_nonMonotonic = 0, m_missingPts = 0, m_missingDts = 0,
         m_aspectConflicts = 0;

@@ -3,6 +3,7 @@
 import hashlib
 import json
 
+QUICK = "nanotank.cadence.session-diagnosis"
 ANALYSIS = "nanotank.cadence.analysis"
 PLAN = "nanotank.cadence.repair-plan"
 VERSION = 1

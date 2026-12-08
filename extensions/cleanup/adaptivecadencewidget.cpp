@@ -8,6 +8,10 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QDateTime>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
@@ -77,13 +81,13 @@ class CadencePlanModel : public QAbstractTableModel
 public:
     using QAbstractTableModel::QAbstractTableModel;
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : m_rows.size(); }
-    int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : 4; }
+    int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : 3; }
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override
     {
         if (role != Qt::DisplayRole || orientation != Qt::Horizontal)
             return {};
         return QStringList{translate("Frame (ab 0)"), translate("Original-PTS (s)"),
-                           translate("Dauer (s)"), translate("Begründung")}.value(section);
+                           translate("Relative Bildevidenz")}.value(section);
     }
     QVariant data(const QModelIndex &index, int role) const override
     {
@@ -94,13 +98,12 @@ public:
             return row["index"].toInt();
         if (index.column() == 1)
             return row["pts"].toString();
-        if (index.column() == 2)
-            return row["duration"].toString();
-        const auto reason = row["reason"].toString() == "native_match_with_motion_on_both_sides"
-                                ? translate("Identisches Bild zwischen unterschiedlichen Bewegungsbildern")
-                                : translate("Strukturell ähnliches Bild mit passendem Bewegungskontext");
-        return translate("%1. Kadenz unabhängig bestätigt. Referenzframes %2 und %3.")
-            .arg(reason).arg(row["left"].toInt()).arg(row["right"].toInt());
+        const auto evidence = row["reason"].toString();
+        if (evidence == "supported")
+            return translate("Geringerer Bildunterschied");
+        if (evidence == "conflict")
+            return translate("Abweichender Bildunterschied");
+        return translate("Bildpaar wenig aussagekräftig");
     }
     void setRows(const QJsonArray &rows)
     {
@@ -218,11 +221,11 @@ AdaptiveCadenceWidget::AdaptiveCadenceWidget(const QString &source, int stream, 
     layout->addWidget(m_planText);
     m_rows = new QTableView(this);
     m_rows->setObjectName("cadencePlan");
-    m_rows->setAccessibleName(tr("Für spätere Reparatur vorgeschlagene Frames"));
+    m_rows->setAccessibleName(tr("Zur Entfernung vorgesehene Frames"));
     m_rowsModel = new CadencePlanModel(m_rows);
     m_rows->setModel(m_rowsModel);
     m_rows->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_rows->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_rows->setSelectionMode(QAbstractItemView::SingleSelection);
     m_rows->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_rows->verticalHeader()->hide();
     m_rows->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
@@ -230,20 +233,20 @@ AdaptiveCadenceWidget::AdaptiveCadenceWidget(const QString &source, int stream, 
     m_rows->setColumnWidth(0, 105);
     m_rows->setColumnWidth(1, 150);
     layout->addWidget(m_rows, 1);
-    connect(m_rows->selectionModel(), &QItemSelectionModel::selectionChanged, this, &AdaptiveCadenceWidget::refresh);
     auto approvals = new QHBoxLayout;
-    m_selectAll = button(tr("Alle Vorschläge auswählen"), "cadenceSelectAll");
-    m_approve = button(tr("Ausgewählte Frames freigeben"), "cadenceApprove");
+    m_approve = button(tr("Gesamten Plan freigeben"), "cadenceApprove");
     m_save = button(tr("Plan und Freigabe speichern…"), "cadenceSave");
-    for (auto item : {m_selectAll, m_approve, m_save})
+    m_render = button(tr("Video bereinigen…"), "cadenceRender");
+    m_replace = button(tr("Timeline-Clip ersetzen"), "cadenceReplace");
+    for (auto item : {m_approve, m_save, m_render, m_replace})
         approvals->addWidget(item);
     approvals->addStretch();
     layout->addLayout(approvals);
-    connect(m_selectAll, &QPushButton::clicked, m_rows, &QTableView::selectAll);
     connect(m_approve, &QPushButton::clicked, this, [this] { start("approve"); });
     connect(m_save, &QPushButton::clicked, this, &AdaptiveCadenceWidget::saveApproval);
+    connect(m_render, &QPushButton::clicked, this, &AdaptiveCadenceWidget::chooseOutput);
+    connect(m_replace, &QPushButton::clicked, this, [this] { emit replacementRequested(m_exported); });
     m_status = plainLabel(this, "cadenceStatus");
-    m_status->setText(tr("Diese Version erstellt und speichert Freigaben. Die Reparaturausführung ist noch nicht verfügbar."));
     layout->addWidget(m_status);
     refresh();
 }
@@ -282,17 +285,19 @@ void AdaptiveCadenceWidget::refresh()
     m_analyze->setEnabled(!running);
     m_cancel->setEnabled(running && !m_cancelled);
     m_details->setEnabled(!running && !m_quick.isEmpty());
-    m_verify->setEnabled(!running && !m_quick.isEmpty());
-    m_makePlan->setEnabled(!running && !m_verification.isEmpty());
+    m_verify->setEnabled(!running && !m_quick["seal"].toString().isEmpty());
+    m_makePlan->setEnabled(!running && m_verification["status"] == "accepted");
     m_rows->setVisible(planned);
     m_rows->setEnabled(!running && planned);
-    m_selectAll->setEnabled(!running && m_rowsModel->rowCount() > 0);
-    m_approve->setEnabled(!running && planned && m_rows->selectionModel()->hasSelection());
+    m_approve->setEnabled(!running && planned && m_approval.isEmpty());
+    m_render->setEnabled(!running && !m_approval.isEmpty());
+    m_replace->setVisible(m_exported["timeline_allowed"].toBool());
+    m_replace->setEnabled(!running && m_exported["timeline_allowed"].toBool());
     m_save->setEnabled(!running && !m_approval.isEmpty());
     m_progress->setVisible(running);
 }
 
-void AdaptiveCadenceWidget::start(const QString &stage)
+void AdaptiveCadenceWidget::start(const QString &stage, QStringList options)
 {
     if (busy())
         return;
@@ -300,7 +305,6 @@ void AdaptiveCadenceWidget::start(const QString &stage)
         m_status->setText(tr("Die Laufzeit für die Kadenzanalyse fehlt in diesem Shotcut-Paket."));
         return;
     }
-    QStringList options;
     if (stage == "quick") {
         const auto mode = m_mode->currentData().toInt();
         if (mode == -2 && m_firstGap->value() == m_secondGap->value()) {
@@ -322,35 +326,31 @@ void AdaptiveCadenceWidget::start(const QString &stage)
         refresh();
         return;
     }
+    if (stage == "verify")
+        options << "--seal" << m_quick["seal"].toString();
+    else if (stage == "plan")
+        options << "--seal" << m_verification["seal"].toString();
+    else if (stage == "approve")
+        options << "--seal" << m_plan["seal"].toString();
+    else if (stage == "render")
+        options << "--seal" << m_approval["seal"].toString();
+
     if (stage == "quick" || stage == "verify") {
         m_verification = {};
         m_verifiedText->clear();
         QFile::remove(m_session->filePath("verification.json"));
     }
-    if (stage == "plan")
-        options << "--seal" << m_verification["seal"].toString();
-    if (stage != "approve") {
+    if (stage == "quick" || stage == "verify" || stage == "plan") {
         m_plan = {};
         m_rowsModel->setRows({});
         m_planText->clear();
         QFile::remove(m_session->filePath("plan.json"));
-    } else {
-        QJsonArray selected;
-        for (const auto &row : m_rows->selectionModel()->selectedRows(0))
-            selected.append(row.data().toInt());
-        if (selected.isEmpty())
-            return;
-        QSaveFile selection(m_session->filePath("selection.json"));
-        if (!selection.open(QIODevice::WriteOnly)
-            || selection.write(QJsonDocument(selected).toJson(QJsonDocument::Compact)) < 0
-            || !selection.commit()) {
-            m_status->setText(tr("Die Frameauswahl konnte nicht gespeichert werden."));
-            return;
-        }
-        options << "--seal" << m_plan["seal"].toString();
     }
-    QFile::remove(m_session->filePath("approval.json"));
-    m_approval = {};
+    if (stage != "render") {
+        QFile::remove(m_session->filePath("approval.json"));
+        m_approval = {};
+    }
+    m_exported = {};
     m_stage = stage;
     m_event = {};
     m_result = {};
@@ -417,6 +417,40 @@ void AdaptiveCadenceWidget::read()
     m_pending.remove(0, start);
 }
 
+QString AdaptiveCadenceWidget::errorText() const
+{
+    if (m_error == "source_changed")
+        return tr("Die Originaldatei hat sich geändert. Bitte erneut analysieren.");
+    if (m_error == "native_grid")
+        return tr("Die Datei hat kein konsistentes natives Frameraster. Eine Bereinigung ist hier nicht möglich.");
+    if (m_error == "picture_format")
+        return tr("Die Bereinigung benötigt durchgängig progressive 8- oder 10-Bit-4:2:0-Bilder mit gerader Auflösung.");
+    if (m_error == "no_evidence")
+        return tr("Im vollständigen Stream gibt es zu wenig aussagekräftige Kadenzsignale.");
+    if (m_error == "audio_copy")
+        return tr("Der gewählte Container konnte die Audiospuren samt Zeitstempeln nicht unverändert übernehmen. Wähle gegebenenfalls das andere Format.");
+    if (m_error == "encode")
+        return tr("Der Encoder oder Container konnte die Datei nicht erstellen. Prüfe die Encoderwahl und die Kompatibilität der Audiospuren.");
+    if (m_error == "output_check")
+        return tr("Die Ausgabedatei erfüllt den geprüften Plan für Bilder, Farbe oder Zeitachse nicht.");
+    return tr("Der Arbeitsschritt konnte für diese Datei nicht abgeschlossen werden.");
+}
+
+QString AdaptiveCadenceWidget::planSummary() const
+{
+    const auto input = m_plan["frames"].toInt();
+    const auto output = m_plan["output_frames"].toInt();
+    auto text = tr("%1 · %2 → %3 fps\n%4 Originalframes · %5 entfernen · %6 ausgeben\n"
+                   "Originaldauer %7 s · erwartete Videodauer %8 s")
+        .arg(hypothesisText(m_plan["cadence"].toObject()), valueText(m_plan["rate"]),
+             valueText(m_plan["output_rate"]))
+        .arg(input).arg(input-output).arg(output)
+        .arg(valueText(m_plan["duration"]), valueText(m_plan["output_duration"]));
+    if (m_plan["boundary_delta"] != "0")
+        text += tr("\nAbweichung am Videoende %1 s").arg(valueText(m_plan["boundary_delta"]));
+    return text;
+}
+
 void AdaptiveCadenceWidget::finish(bool successful)
 {
     if (!busy())
@@ -424,7 +458,7 @@ void AdaptiveCadenceWidget::finish(bool successful)
     read();
     m_clock->stop();
     const auto stage = m_stage;
-    const bool ok = successful && !m_cancelled && !m_result.isEmpty();
+    bool ok = successful && !m_cancelled && !m_result.isEmpty();
     if (m_cancelled) {
 #ifdef Q_OS_UNIX
         if (m_processId > 0)
@@ -432,45 +466,152 @@ void AdaptiveCadenceWidget::finish(bool successful)
 #endif
         m_status->setText(tr("Verarbeitung abgebrochen."));
     } else if (!ok) {
-        m_status->setText(m_error == "source_changed"
-            ? tr("Die Originaldatei hat sich seit der Verifikation geändert. Bitte erneut analysieren.")
-            : tr("Der Arbeitsschritt konnte für diese Datei nicht abgeschlossen werden."));
+        m_status->setText(errorText());
     } else if (stage == "quick") {
         m_quick = m_result;
         showQuickResult();
         emit diagnosisReady(m_quick);
     } else if (stage == "verify") {
         m_verification = m_result;
-        m_verifiedText->setText(tr("Vollständig verifiziert · %1 Frames · %2\n%3 · %4 bildbestätigte Positionen")
-            .arg(m_verification["frames"].toInt()).arg(m_verification["format"].toString().toUpper(),
-                 hypothesisText(m_verification["accepted"].toObject())).arg(m_verification["confirmed"].toInt()));
+        const auto evidence = m_verification["evidence"].toObject();
+        auto summary = tr("%1 · %2 geprüfte Frames\n%3 stützend · %4 wenig aussagekräftig · %5 widersprüchlich")
+            .arg(hypothesisText(m_verification["cadence"].toObject())).arg(m_verification["frames"].toInt())
+            .arg(evidence["supported"].toInt()).arg(evidence["inconclusive"].toInt())
+            .arg(evidence["conflicts"].toInt());
+        if (m_verification["status"] != "accepted")
+            summary += m_verification["status"] == "conflicting_cadence"
+                ? tr("\nErhebliche Widersprüche zur durchgehenden Kadenz. Bereinigung gesperrt.")
+                : tr("\nZu wenig aussagekräftige Evidenz. Bereinigung gesperrt.");
+        m_verifiedText->setText(summary);
     } else if (stage == "plan") {
         m_plan = m_result;
-        m_rowsModel->setRows(m_plan["proposed"].toArray());
-        m_planText->setText(m_rowsModel->rowCount() > 0
-            ? tr("Reparaturplan · %1 Vorschläge · %2 Originalframes bleiben erhalten.\n"
-                 "Wähle die Frames aus, die du für eine spätere Reparatur freigeben möchtest.")
-                  .arg(m_rowsModel->rowCount()).arg(m_plan["preserved"].toInt())
-            : tr("Reparaturplan · Es wurde kein Frame für eine spätere Reparatur qualifiziert."));
-    } else {
+        m_rowsModel->setRows(m_plan["rows"].toArray());
+        m_planText->setText(planSummary());
+    } else if (stage == "approve") {
         m_approval = m_result;
-        m_status->setText(tr("%1 Frames für eine spätere Reparatur freigegeben. Du kannst Plan und Freigabe speichern.")
-                          .arg(m_approval["count"].toInt()));
+        m_status->setText(tr("%1 Positionen zur Entfernung freigegeben.").arg(m_approval["count"].toInt()));
+    } else {
+        ok = publishOutput();
+        if (ok) {
+            m_exported = m_result;
+            m_exported["output"] = m_destination;
+            const QFileInfo output(m_destination);
+            m_exported["output_size"] = output.size();
+            m_exported["output_mtime"] = output.lastModified().toMSecsSinceEpoch();
+            m_status->setText(tr("Datei erstellt · %1 · %2 Frames · %3 Audiospuren · %4 s")
+                .arg(QFileInfo(m_destination).fileName()).arg(m_result["frames"].toInt())
+                .arg(m_result["audio_tracks"].toInt()).arg(valueText(m_result["duration"])));
+            if (m_result["boundary_delta"] != "0")
+                m_status->setText(m_status->text() + tr("\nAbweichung am Videoende %1 s")
+                                  .arg(valueText(m_result["boundary_delta"])));
+        } else {
+            m_status->setText(tr("Die geprüfte Datei konnte am Ziel nicht angelegt werden. Wähle einen neuen Dateinamen."));
+        }
     }
-    if (!ok && stage != "quick" && m_session)
-        QFile::remove(m_session->filePath(stage == "verify" ? "verification.json"
-                                            : stage == "plan" ? "plan.json" : "approval.json"));
-    if (m_session) {
-        if (stage == "approve")
-            QFile::remove(m_session->filePath("selection.json"));
-        for (const auto file : {"verification.pending", "plan.pending", "approval.pending"})
-            QFile::remove(m_session->filePath(file));
+    if (stage == "render") {
+        m_exportTemp.reset();
+    } else if (!ok && m_session) {
+        const auto artifact = stage == "quick" ? "diagnosis" : stage == "verify" ? "verification"
+            : stage == "plan" ? "plan" : "approval";
+        QFile::remove(m_session->filePath(QString(artifact) + ".json"));
+        QFile::remove(m_session->filePath(QString(artifact) + ".pending"));
     }
     m_processId = 0;
     m_stage.clear();
     m_progressText->clear();
     refresh();
     emit stageFinished(stage, ok);
+}
+
+bool AdaptiveCadenceWidget::publishOutput()
+{
+#ifdef Q_OS_UNIX
+    return ::link(QFile::encodeName(m_stagedVideo).constData(),
+                  QFile::encodeName(m_destination).constData()) == 0;
+#else
+    return QFile::rename(m_stagedVideo, m_destination);
+#endif
+}
+
+void AdaptiveCadenceWidget::chooseOutput()
+{
+    if (busy() || m_approval.isEmpty())
+        return;
+    QDialog dialog(this);
+    dialog.setObjectName("cadenceExportDialog");
+    dialog.setWindowTitle(tr("Video bereinigen"));
+    auto form = new QFormLayout(&dialog);
+    auto summary = plainLabel(&dialog, "cadenceExportSummary");
+    summary->setText(planSummary());
+    form->addRow(summary);
+    auto container = new QComboBox(&dialog);
+    container->setObjectName("cadenceContainer");
+    container->addItem("MKV", "mkv");
+    container->addItem("MP4", "mp4");
+    if (QFileInfo(m_source).suffix().compare("mp4", Qt::CaseInsensitive) == 0)
+        container->setCurrentIndex(1);
+    form->addRow(tr("Container"), container);
+    auto encoder = new QComboBox(&dialog);
+    encoder->setObjectName("cadenceEncoder");
+    encoder->addItem(tr("AV1 – SVT"), "libsvtav1");
+    encoder->addItem(tr("AV1 – NVIDIA NVENC"), "av1_nvenc");
+    form->addRow(tr("Encoder"), encoder);
+    auto quality = new QSpinBox(&dialog);
+    quality->setRange(1, 63);
+    quality->setValue(23);
+    form->addRow(tr("CRF / CQ (kleiner bedeutet höhere Qualität)"), quality);
+    form->addRow(tr("Farbtiefe"), new QLabel(tr("%1 Bit (wie Quelle)").arg(m_plan["bit_depth"].toInt()), &dialog));
+
+    const QFileInfo original(m_source);
+    auto path = new QLineEdit(&dialog);
+    path->setObjectName("cadenceOutputPath");
+    path->setText(original.dir().filePath(original.completeBaseName() + "-bereinigt."
+                                          + container->currentData().toString()));
+    auto browse = new QPushButton(tr("Durchsuchen…"), &dialog);
+    auto pathRow = new QHBoxLayout;
+    pathRow->addWidget(path, 1);
+    pathRow->addWidget(browse);
+    form->addRow(tr("Ausgabedatei"), pathRow);
+    connect(container, &QComboBox::currentIndexChanged, &dialog, [=] {
+        const QFileInfo current(path->text());
+        path->setText(current.dir().filePath(current.completeBaseName() + "." + container->currentData().toString()));
+    });
+    connect(browse, &QPushButton::clicked, &dialog, [&] {
+        const auto extension = container->currentData().toString();
+        const auto filename = QFileDialog::getSaveFileName(&dialog, tr("Neue Videodatei wählen"),
+            path->text(), tr("Videodatei (*.%1)").arg(extension), nullptr, QFileDialog::DontConfirmOverwrite);
+        if (!filename.isEmpty())
+            path->setText(filename);
+    });
+    auto feedback = plainLabel(&dialog, "cadenceExportError");
+    form->addRow(feedback);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Bereinigung starten"));
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        const QFileInfo target(path->text().trimmed());
+        if (!target.isAbsolute() || target.exists() || target.isSymLink() || !target.dir().exists()
+            || target.suffix().compare(container->currentData().toString(), Qt::CaseInsensitive) != 0) {
+            feedback->setText(tr("Gib einen neuen absoluten Dateinamen mit der gewählten Containerendung ein."));
+            return;
+        }
+        m_destination = target.absoluteFilePath();
+        dialog.accept();
+    });
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_exportTemp = std::make_unique<QTemporaryDir>(QFileInfo(m_destination).dir().filePath(".shotcut-cadence-XXXXXX"));
+    if (!m_exportTemp->isValid()) {
+        m_status->setText(tr("Am Ziel konnte kein temporärer Arbeitsordner angelegt werden."));
+        m_exportTemp.reset();
+        return;
+    }
+    m_stagedVideo = m_exportTemp->filePath("video." + container->currentData().toString());
+    start("render", {"--output", m_stagedVideo, "--encoder", encoder->currentData().toString(),
+                     "--quality", QString::number(quality->value())});
+    if (!busy())
+        m_exportTemp.reset();
 }
 
 QString AdaptiveCadenceWidget::phaseText(const QString &phase) const
@@ -487,6 +628,8 @@ QString AdaptiveCadenceWidget::phaseText(const QString &phase) const
     if (phase == "verifying_hypotheses") return tr("Kadenz vollständig prüfen");
     if (phase == "building_native_plan") return tr("Reparaturplan erstellen");
     if (phase == "writing_approval") return tr("Freigabe festhalten");
+    if (phase == "encoding_repair") return tr("Video bereinigen");
+    if (phase == "validating_repair") return tr("Ausgabedatei prüfen");
     return tr("Verarbeitung läuft");
 }
 
@@ -520,6 +663,18 @@ void AdaptiveCadenceWidget::showProgress()
     const auto phase = m_cancelled ? tr("Abbruch läuft") : phaseText(m_event["phase"].toString());
     const auto seconds = decimal(m_elapsed.elapsed()/1000., 1);
     QString text;
+    if (m_stage == "render" && m_event["percent"].isDouble()) {
+        const int percent = m_event["percent"].toInt();
+        m_progress->setRange(0, 100);
+        m_progress->setValue(percent);
+        text = tr("%1 · %2 s · %3 %").arg(phase, seconds).arg(percent);
+    } else {
+        m_progress->setRange(0, 0);
+    }
+    if (!text.isEmpty()) {
+        m_progressText->setText(text);
+        return;
+    }
     if (m_stage == "quick") {
         const auto current = m_event["hypothesis"].toObject();
         text = tr("%1 · %2 s\nStichproben %3 / %4 · Ausgewertete Frames %5 · Stützende Fenster %6 · Abweichende Fenster %7")

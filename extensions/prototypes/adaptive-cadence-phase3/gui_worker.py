@@ -10,9 +10,9 @@ import sys
 
 # Isolated Python deliberately excludes the script directory from sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from artifacts import ANALYSIS, PLAN, INTEGRITY, load, require
+from artifacts import QUICK, INTEGRITY, load, require, seal
 from quick_analysis import analyze as quick
-from quick_decode import MediaError
+from quick_decode import MediaError, signature
 
 
 def emit(document=None, **fields):
@@ -40,61 +40,57 @@ def write_report(destination, document):
         staged.unlink(missing_ok=True)
 
 
-def verify(source, session, stream):
-    from analysis_engine import analyze
+def verify(source, session, expected):
+    from removal import verify_source
 
-    report = analyze(source, stream_index=stream, progress=progress)
+    report = verify_source(source, trusted(session/'diagnosis.json', QUICK, expected), progress)
     write_report(session/'verification.json', report)
-    search = report['hypothesis_search']
-    audit = search['attempts'][-1].get('audit', {}) if search['accepted'] else {}
-    return dict(seal=report[INTEGRITY], frames=report['native_timeline']['frames'],
-                format=report['native_timeline']['format'], confirmed=len(report['confirmed_by_hypothesis']),
-                accepted=search['accepted'], audit={k: audit[k] for k in ('confirmed', 'contradicted',
-                                                'coverage_share', 'confirmation_share') if k in audit})
+    return dict(seal=report[INTEGRITY], **{key: report[key] for key in
+                ('frames', 'status', 'evidence', 'cadence', 'bit_depth')})
 
 
-def make_plan(source, session, expected):
-    from repair_plan import build, check_source
+def make_plan(session, expected):
+    from removal import VERIFICATION, make_plan as build
 
-    progress(phase='checking_source_identity')
-    report = trusted(session/'verification.json', ANALYSIS, expected)
-    check_source(source, report['source'])
     progress(phase='building_native_plan')
-    plan = build(report)
+    plan = build(trusted(session/'verification.json', VERIFICATION, expected))
     write_report(session/'plan.json', plan)
-    decisions, slots = plan['decisions'], plan['native_plan']['slots']
-    evidence = {r['index']:r['reason'] for r in report['hypothesis_search']['content_gate']}
-    proposed = [dict(index=i, pts=decisions[i]['pts'], duration=decisions[i]['display_duration'],
-                     reason=evidence[i], left=slots[i]['left'], right=slots[i]['right'])
-                for i in plan['proposed_indices']]
-    return dict(seal=plan[INTEGRITY], proposed=proposed,
-                preserved=len(plan['protected_original_indices']), uncertain=len(plan['uncertain_indices']),
-                qualification=plan['native_plan']['qualification']['reasons'])
+    return dict(seal=plan[INTEGRITY], **{key: plan[key] for key in
+                ('rows', 'cadence', 'frames', 'output_frames', 'rate', 'output_rate',
+                 'duration', 'output_duration', 'boundary_delta', 'bit_depth')})
 
 
-def approve(source, session, expected):
-    from approval import selection
-    from repair_plan import check_source
+def approve(session, expected):
+    from removal import PLAN, approve as build
 
-    progress(phase='checking_source_identity')
     plan = trusted(session/'plan.json', PLAN, expected)
-    check_source(source, plan['source'])
-    slots = json.loads((session/'selection.json').read_text(encoding='utf-8'))
-    approval = selection(plan, 'slots', slots)
+    approval = build(plan)
     progress(phase='writing_approval')
     write_report(session/'approval.json', approval)
-    return dict(count=len(approval['slots']), seal=approval[INTEGRITY])
+    return dict(count=approval['removal_count'], seal=approval[INTEGRITY])
+
+
+def render(source, session, expected, output, encoder, quality):
+    from removal import APPROVAL, PLAN, export
+
+    approval = trusted(session/'approval.json', APPROVAL, expected)
+    plan = trusted(session/'plan.json', PLAN, approval['plan'])
+    require(output is not None, 'Output is required')
+    return export(source, output, plan, approval, encoder, quality, progress)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('quick', 'verify', 'plan', 'approve'))
+    parser.add_argument('stage', choices=('quick', 'verify', 'plan', 'approve', 'render'))
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--session', type=Path, required=True)
     parser.add_argument('--tools', type=Path, required=True)
     parser.add_argument('--stream', type=int, required=True)
     parser.add_argument('--gaps', default='')
     parser.add_argument('--seal', default='')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--encoder')
+    parser.add_argument('--quality', type=int, default=23)
     args = parser.parse_args()
 
     def stop(*_):
@@ -112,20 +108,29 @@ def main():
         if args.stage == 'quick':
             manual = tuple(map(int, args.gaps.split(','))) if args.gaps else ()
             require(len(manual) <= 4 and all(2 <= n <= 30 for n in manual), 'Invalid manual cadence')
+            identity = signature(source)
             result = quick(source, emit, manual=manual, stream_index=stream, share_process_group=True)
+            if result['cadence']:
+                require(signature(source) == identity, 'Source content or size differs from the diagnosis')
+                document = seal(QUICK, dict(report=result, signature=list(identity)))
+                write_report(args.session/'diagnosis.json', document)
+                result['seal'] = document[INTEGRITY]
         elif args.stage == 'verify':
-            result = verify(source, args.session, stream)
+            result = verify(source, args.session, args.seal)
         elif args.stage == 'plan':
-            result = make_plan(source, args.session, args.seal)
+            result = make_plan(args.session, args.seal)
+        elif args.stage == 'approve':
+            result = approve(args.session, args.seal)
         else:
-            result = approve(source, args.session, args.seal)
+            result = render(source, args.session, args.seal, args.output, args.encoder, args.quality)
         emit(event='result', data=result)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, MediaError, KeyError, subprocess.SubprocessError) as error:
         # Process errors can include the source file name, paths or tool internals.
-        emit(event='error', kind='source_changed' if 'Source content or size differs' in str(error)
-             else 'media' if isinstance(error, MediaError) else 'stage_failed')
+        kind = getattr(error, 'kind', None)
+        emit(event='error', kind=kind or ('source_changed' if 'Source content or size differs' in str(error)
+             else 'media' if isinstance(error, MediaError) else 'stage_failed'))
         return 2
     return 0
 

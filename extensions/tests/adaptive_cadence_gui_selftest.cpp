@@ -7,12 +7,15 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDialogButtonBox>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTableView>
 #include <QTabWidget>
@@ -49,7 +52,7 @@ void adaptiveCadenceSelfTest(MainWindow *window)
                 const auto filename = work.filePath(test["file"].toString());
                 Mlt::Producer source(MLT.profile(), "avformat", filename.toUtf8().constData());
                 require(source.is_valid(), "valid fixture producer");
-                source.set_in_and_out(0, qMin(23, source.get_length()-1));
+                source.set_in_and_out(test["replacement"].toBool() ? 3 : 0, qMin(23, source.get_length()-1));
                 const int clip = model->appendClip(track, source, false);
                 require(clip >= 0, "append video fixture");
                 dock->setSelection({QPoint(clip, track)});
@@ -158,10 +161,12 @@ void adaptiveCadenceSelfTest(MainWindow *window)
                 } else {
                     require(diagnosisLabel->isVisible() && !diagnosisLabel->text().isEmpty() && events > 0 && evaluated > 0,
                             "visible diagnosis and measured progress");
-                    require(verify->isEnabled() && !plan->isEnabled() && !approve->isEnabled(), "verification is explicit");
+                    require(!plan->isEnabled() && !approve->isEnabled() &&
+                            !button("cadenceRender")->isEnabled(), "verification and approval are explicit");
                     if (test["mode"].toInt() > 0)
                         require(requested, "manual hypothesis reached the worker");
                     const auto cadence = diagnosis["cadence"].toObject()["models"].toArray();
+                    require(verify->isEnabled() == !cadence.isEmpty(), "verification requires a recognized cadence");
                     const auto period = test["period"].toString();
                     if (period.isEmpty()) {
                         require(cadence.isEmpty(), "intact or static source produced a cadence");
@@ -169,6 +174,8 @@ void adaptiveCadenceSelfTest(MainWindow *window)
                         require(!cadence.isEmpty() && cadence.first().toObject()["period"].toString() == period,
                                 "incorrect cadence");
                         require(first >= 0, "initial hypothesis event missing");
+                        if (test.contains("phase"))
+                            require(cadence.first().toObject()["phase"] == test["phase"], "incorrect absolute phase");
                         if (test["timed"].toBool())
                             require(first < 5000 && shown < 15000, "click-to-diagnosis performance goal");
                     }
@@ -190,13 +197,33 @@ void adaptiveCadenceSelfTest(MainWindow *window)
                                 "verified state before planning");
                         runStage("cadenceMakePlan", "plan", true);
                         auto view = panel->findChild<QTableView *>("cadencePlan");
-                        require(view && view->model()->rowCount() > 0 && !approve->isEnabled(), "unapproved native plan");
+                        require(view && view->model()->rowCount() > 0 && approve->isEnabled()
+                                && !button("cadenceRender")->isEnabled(), "unapproved native plan");
                         const auto index = view->model()->index(0, 0);
-                        view->selectionModel()->select(index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
                         runStage("cadenceApprove", "approve", true);
                         require(button("cadenceSave")->isEnabled(), "explicit approval ready to save");
                         record["approved_native_index"] = index.data().toInt();
                         record["proposed_slots"] = view->model()->rowCount();
+                        const auto output = test["output"].toString();
+                        if (!output.isEmpty()) {
+                            bool configured = false;
+                            QTimer::singleShot(0, panel, [&] {
+                                auto dialog = panel->findChild<QDialog *>("cadenceExportDialog");
+                                if (!dialog)
+                                    return;
+                                auto path = dialog->findChild<QLineEdit *>("cadenceOutputPath");
+                                auto buttons = dialog->findChild<QDialogButtonBox *>();
+                                if (path && buttons) {
+                                    path->setText(work.filePath(output));
+                                    configured = true;
+                                    buttons->button(QDialogButtonBox::Ok)->click();
+                                } else {
+                                    dialog->reject();
+                                }
+                            });
+                            runStage("cadenceRender", "render", true);
+                            require(configured && QFile::exists(work.filePath(output)), "GUI did not publish the video");
+                        }
                     }
                 }
                 const auto current = model->getClipInfo(track, clip);
@@ -205,6 +232,23 @@ void adaptiveCadenceSelfTest(MainWindow *window)
                         && current->frame_out == out && current->start == start
                         && QString::fromUtf8(current->producer->parent().get("resource")) == originalResource,
                         "analysis modified timeline clip or its undo history");
+                if (test["replacement"].toBool()) {
+                    auto replace = button("cadenceReplace");
+                    require(replace->isVisible() && replace->isEnabled(), "verified replacement is unavailable");
+                    QTimer::singleShot(500, panel, [dialog] {
+                        if (auto warning = dialog->findChild<QMessageBox *>())
+                            warning->close();
+                    });
+                    replace->click();
+                    const auto replaced = model->getClipInfo(track, clip);
+                    require(replaced && replaced->start == start && replaced->frame_in == in && replaced->frame_out == out
+                            && QString::fromUtf8(replaced->producer->parent().get("resource"))
+                                == work.filePath(test["output"].toString()), "replacement changed the cut or did not use the output");
+                    window->undoStack()->undo();
+                    const auto restored = model->getClipInfo(track, clip);
+                    require(restored && QString::fromUtf8(restored->producer->parent().get("resource")) == originalResource,
+                            "undo did not restore the original");
+                }
                 require(maxGap > 0 && maxGap < 500, "GUI event loop stalled during analysis");
                 record["diagnosis"] = diagnosis;
                 rows.append(record);

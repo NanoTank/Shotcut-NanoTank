@@ -13,6 +13,7 @@
 #include "src/util.h"
 #include <MltChain.h>
 #include <MltLink.h>
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <QApplication>
@@ -129,6 +130,8 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
     resize(980, 780);
     auto info = window->timelineDock()->model()->getClipInfo(track, clip);
     m_requestedVideo = info->producer->parent().get_int("video_index");
+    m_cadenceParent = info->producer->parent();
+    m_cadenceStart = info->start;
     m_snapshot = MLT.XML(info->producer);
     m_state = editingState(m_snapshot);
     m_size = QFileInfo(source).size();
@@ -160,6 +163,7 @@ CleanupDialog::CleanupDialog(MainWindow *window, const QString &source, int trac
         tabs->insertTab(0, m_cadence, tr("Video bereinigen"));
         tabs->setCurrentWidget(m_cadence);
         connect(m_cadence, &AdaptiveCadenceWidget::diagnosisReady, this, storeDiagnosis);
+        connect(m_cadence, &AdaptiveCadenceWidget::replacementRequested, this, &CleanupDialog::replaceCadenceClip);
     }
     auto intro
         = new QLabel(tr("Originaldatei: %1\nAnalyse verändert weder Datei noch Projekt. "
@@ -710,6 +714,99 @@ void CleanupDialog::preview()
             "1",
             m_temp.filePath("before.png")});
 }
+void CleanupDialog::replaceCadenceClip(const QJsonObject &result)
+{
+    const auto unavailable = [this] {
+        QMessageBox::information(this, windowTitle(),
+                                 tr("Der gewählte Clip konnte nicht sicher zugeordnet werden. Die bereinigte Datei ist verfügbar."));
+    };
+    auto dock = m_window->timelineDock();
+    auto model = dock->model();
+    const QFileInfo original(m_source), output(result["output"].toString());
+    if (!result["timeline_allowed"].toBool() || !model->tractor()
+        || model->tractor()->get_producer() != m_project.get_producer()
+        || dock->selection() != QList<QPoint>{QPoint(m_clip, m_track)} || dock->isTrackLocked(m_track)
+        || original.size() != m_size || original.lastModified().toMSecsSinceEpoch() != m_modified
+        || !output.isFile() || output.isSymLink() || output.canonicalFilePath() == original.canonicalFilePath()
+        || output.size() != result["output_size"].toVariant().toLongLong()
+        || output.lastModified().toMSecsSinceEpoch() != result["output_mtime"].toVariant().toLongLong()) {
+        unavailable();
+        return;
+    }
+    auto info = model->getClipInfo(m_track, m_clip);
+    if (!info || !info->producer || info->start != m_cadenceStart) {
+        unavailable();
+        return;
+    }
+    auto &source = info->producer->parent();
+    const auto xml = MLT.XML(info->producer);
+    if (source.get_producer() != m_cadenceParent.get_producer() || editingState(xml) != m_state
+        || source.get_int(kIsProxyProperty) || source.get("force_fps")) {
+        unavailable();
+        return;
+    }
+    if (source.type() == mlt_service_chain_type && Mlt::Chain(source).link_count() != 0) {
+        unavailable();
+        return;
+    }
+    int audio = source.get_int("audio_index");
+    if (audio >= 0) {
+        const auto indices = result["audio_indices"].toArray();
+        auto track = std::find(indices.begin(), indices.end(), QJsonValue(audio));
+        if (track == indices.end()) {
+            unavailable();
+            return;
+        }
+        audio = int(track - indices.begin()) + 1;
+    }
+    Mlt::Producer opened(MLT.profile(), "avformat", output.absoluteFilePath().toUtf8().constData());
+    if (!opened.is_valid() || opened.get_length() <= info->frame_out) {
+        unavailable();
+        return;
+    }
+    QDomDocument document;
+    if (!document.setContent(xml)) {
+        unavailable();
+        return;
+    }
+    auto clip = document.documentElement().firstChildElement("chain");
+    if (clip.isNull())
+        clip = document.documentElement().firstChildElement("producer");
+    if (clip.isNull()) {
+        unavailable();
+        return;
+    }
+    for (auto property = clip.firstChildElement("property"); !property.isNull();) {
+        auto next = property.nextSiblingElement("property");
+        const auto name = property.attribute("name");
+        if (name == "resource" || name == "length" || name == "audio_index" || name == "video_index"
+            || name == "astream" || name == "vstream" || name.startsWith("meta.media.")
+            || name == kOriginalResourceProperty || name == kShotcutHashProperty) {
+            clip.removeChild(property);
+        }
+        property = next;
+    }
+    const auto append = [&](const QString &key, const QString &value) {
+        auto property = document.createElement("property");
+        property.setAttribute("name", key);
+        property.appendChild(document.createTextNode(value));
+        clip.insertBefore(property, clip.firstChild());
+    };
+    append("resource", output.absoluteFilePath());
+    append("length", QString::number(opened.get_length()));
+    append("audio_index", QString::number(audio));
+    append("video_index", "0");
+    clip.setAttribute("out", opened.get_length() - 1);
+    Mlt::Producer replacement(MLT.profile(), "xml-string", document.toString(-1).toUtf8().constData());
+    if (!replacement.is_valid()) {
+        unavailable();
+        return;
+    }
+    replacement.set_in_and_out(info->frame_in, info->frame_out);
+    if (!dock->applyClipDurationReplacement(m_track, m_clip, replacement, tr("Bereinigten Clip übernehmen")))
+        unavailable();
+}
+
 #ifdef NANOTANK_INTEGRATION_SELFTEST
 void CleanupDialog::adoptFrameResult(const QJsonObject &result)
 {

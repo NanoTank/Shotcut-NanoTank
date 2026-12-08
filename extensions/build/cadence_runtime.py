@@ -16,7 +16,7 @@ MODULES = {
     "adaptive-cadence-phase2": ("detect.py", "observe.py", "plan.py"),
     "adaptive-cadence-phase3": ("analysis_engine.py", "approval.py", "artifacts.py", "cadence_statistics.py", "derive.py",
                                 "evidence.py", "gui_worker.py", "hypothesis.py", "quick_analysis.py",
-                                "quick_decode.py", "refine.py",
+                                "native.py", "quick_decode.py", "refine.py", "removal.py",
                                 "repair_plan.py", "validate.py"),
 }
 

@@ -1,3 +1,18 @@
+# Adaptive Frame Repair · Videobereinigung
+
+Copyright (C) 2026 NanoTank.
+
+`feature/adaptive-cadence-repair` baut auf dem abgenommenen `main` bei
+`8bbbc58e` auf. Die Bereinigung verifiziert die erkannte globale Kadenz,
+entfernt die nach Freigabe geplanten Wiederholungspositionen und gibt die
+verbleibenden Originalbilder mit der rational berechneten Bildrate aus.
+Der Shotcut-Dialog bestand die kontrollierten Fälle 60 → 30 und 30 → 25 fps
+einschließlich Dauer, Originalbildfolge und jeweils zweier Audiospuren.
+
+[Bedienung, Zeitachse und Prüfnachweise](extensions/docs/ADAPTIVE-CADENCE-REPAIR.md)
+
+---
+
 # Adaptive Frame Repair · Manuell abgenommen
 
 Copyright (C) 2026 NanoTank.

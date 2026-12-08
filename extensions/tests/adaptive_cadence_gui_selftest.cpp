@@ -172,8 +172,8 @@ void adaptiveCadenceSelfTest(MainWindow *window)
                         if (test["timed"].toBool())
                             require(first < 5000 && shown < 15000, "click-to-diagnosis performance goal");
                     }
-                    if (test["changes"].toBool())
-                        require(cadence.size() == 2, "local cadence transition missing");
+                    require(cadence.size() <= 1, "more than one global cadence");
+                    require(diagnosis["hypotheses"].toArray().size() <= 3, "too many cadence attempts");
                     if (test["wrong"].toBool()) {
                         const auto attempts = diagnosis["hypotheses"].toArray();
                         require(attempts.size() >= 2 && attempts.first().toObject()["decision"].toString().contains("contradicted"),

@@ -3,11 +3,15 @@
 set -euo pipefail
 
 tool_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-image=$(realpath -e -- "$tool_dir/../Shotcut-NanoTank-8e97bbdb-x86_64.AppImage") || {
+if ! read -r expected filename < "$tool_dir/runtime.sha256" ||
+   [[ ! $expected =~ ^[0-9a-f]{64}$ || ! $filename =~ ^Shotcut-NanoTank-[[:alnum:]-]+-x86_64\.AppImage$ ]]; then
+    printf '%s\n' 'Die Zuordnung zur Shotcut-Laufzeit fehlt oder ist ungültig.' >&2
+    exit 1
+fi
+image=$(realpath -e -- "$tool_dir/../$filename") || {
     printf '%s\n' 'Das Shotcut-Abnahme-AppImage fehlt neben dem Diagnoseordner.' >&2
     exit 1
 }
-expected=0ceadd6bd16cf103b3c75de9f338a3bcc526a20ccb87361c71a55a9b73e79076
 if ! printf '%s  %s\n' "$expected" "$image" | sha256sum --status -c -; then
     printf '%s\n' 'Die gebündelte Laufzeit konnte nicht verifiziert werden.' >&2
     exit 1

@@ -14,9 +14,9 @@ from appimage_inputs import ROOT, LOCK_PATH, asset_path
 
 MODULES = {
     "adaptive-cadence-phase2": ("detect.py", "observe.py", "plan.py"),
-    "adaptive-cadence-phase3": ("analysis_engine.py", "approval.py", "artifacts.py", "derive.py",
+    "adaptive-cadence-phase3": ("analysis_engine.py", "approval.py", "artifacts.py", "cadence_statistics.py", "derive.py",
                                 "evidence.py", "gui_worker.py", "hypothesis.py", "quick_analysis.py",
-                                "quick_decode.py", "quick_evidence.py", "quick_model.py", "refine.py",
+                                "quick_decode.py", "refine.py",
                                 "repair_plan.py", "validate.py"),
 }
 

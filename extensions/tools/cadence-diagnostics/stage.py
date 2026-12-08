@@ -2,6 +2,7 @@
 """Stage a standalone launcher next to the pinned existing AppImage."""
 import argparse
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -15,8 +16,15 @@ MODULES = {
 }
 
 
-def stage(destination):
+def stage(destination, image):
     destination = destination.resolve()
+    image = image.resolve(strict=True)
+    if image.parent != destination.parent or not re.fullmatch(r"Shotcut-NanoTank-[A-Za-z0-9-]+-x86_64\.AppImage",
+                                                               image.name):
+        raise ValueError("Choose a packaged Shotcut AppImage next to the destination")
+    expected, name = image.with_suffix(".AppImage.sha256").read_text().split()
+    if name != image.name or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        raise ValueError("The packaged AppImage checksum is invalid")
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists() or destination.is_symlink():
         raise FileExistsError("Choose a new staging directory")
@@ -25,6 +33,9 @@ def stage(destination):
         staged.mkdir()
         for name in TOOL_FILES:
             shutil.copyfile(HERE/name, staged/name)
+        (staged/"runtime.sha256").write_text(f"{expected}  {image.name}\n")
+        shutil.copyfile(PROTOTYPES/"adaptive-cadence-phase3/cadence_statistics.py",
+                        staged/"cadence_statistics.py")
         (staged/"start.sh").chmod(0o755)
         for directory_name, names in MODULES.items():
             target = staged/"modules"/directory_name
@@ -37,4 +48,6 @@ def stage(destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    stage(parser.parse_args().destination)
+    parser.add_argument("--image", type=Path, required=True)
+    args = parser.parse_args()
+    stage(args.destination, args.image)

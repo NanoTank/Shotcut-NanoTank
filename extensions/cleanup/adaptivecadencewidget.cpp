@@ -478,10 +478,9 @@ QString AdaptiveCadenceWidget::phaseText(const QString &phase) const
     if (phase == "probing_metadata") return tr("Metadaten lesen");
     if (phase == "decoding") return tr("Stichprobe dekodieren");
     if (phase == "evaluating_frames") return tr("Bildmerkmale auswerten");
-    if (phase.startsWith("screening")) return tr("Hypothese prüfen");
     if (phase.startsWith("independent_audit")) return tr("Unabhängige Stichproben prüfen");
-    if (phase == "forming_hypothesis" || phase == "hypothesis_formed") return tr("Hypothese bilden");
-    if (phase == "refining_from_contradictions" || phase == "hypothesis_refined") return tr("Widersprüche auswerten");
+    if (phase == "hypothesis_formed") return tr("Hypothese gebildet");
+    if (phase == "hypothesis_refined") return tr("Weitere Hypothese prüfen");
     if (phase == "verifying_source_hash" || phase == "checking_source_identity") return tr("Originaldatei identifizieren");
     if (phase == "reading_native_timestamps" || phase == "verifying_native_clock") return tr("Native Zeitachse prüfen");
     if (phase == "verifying_frames") return tr("Alle Originalframes verifizieren");
@@ -523,9 +522,10 @@ void AdaptiveCadenceWidget::showProgress()
     QString text;
     if (m_stage == "quick") {
         const auto current = m_event["hypothesis"].toObject();
-        text = tr("%1 · %2 s\nStichproben %3 / %4 · Ausgewertete Frames %5 · Bestätigungen %6 · Widersprüche %7")
+        text = tr("%1 · %2 s\nStichproben %3 / %4 · Ausgewertete Frames %5 · Stützende Fenster %6 · Abweichende Fenster %7")
             .arg(phase, seconds).arg(m_event["samples_completed"].toInt()).arg(m_event["samples_planned"].toInt())
-            .arg(m_event["evaluated_frames"].toInt()).arg(m_event["confirmed"].toInt()).arg(m_event["contradicted"].toInt());
+            .arg(m_event["evaluated_frames"].toInt()).arg(m_event["supporting_samples"].toInt())
+            .arg(m_event["conflicting_samples"].toInt());
         if (!current.isEmpty())
             text += "\n" + hypothesisText(current);
     } else if (m_event["total_frames"].toInt() > 0) {
@@ -541,17 +541,15 @@ void AdaptiveCadenceWidget::showQuickResult()
 {
     const auto cadence = m_quick["cadence"].toObject();
     const auto processing = m_quick["processing"].toObject();
-    int hits = 0, conflicts = 0, windows = 0, missed = 0;
+    int support = 0, conflicts = 0, windows = 0;
     const auto attempts = m_quick["hypotheses"].toArray();
     if (!attempts.isEmpty()) {
-        const auto latest = attempts.last().toObject();
-        const auto evidence = latest.contains("audit") ? latest["audit"].toArray() : latest["screen"].toArray();
+        const auto evidence = attempts.last().toObject()["audit"].toArray();
         windows = evidence.size();
         for (const auto &value : evidence) {
-            const auto window = value.toObject();
-            hits += window["confirmed"].toInt();
-            conflicts += window["contradicted"].toInt();
-            missed += window["missed"].toInt();
+            const auto status = value.toObject()["status"].toString();
+            support += status == "supported";
+            conflicts += status == "different_cadence" || status == "off_frame_grid";
         }
     }
     const auto fraction = rateText(m_quick["estimated_repeated_fraction"]);
@@ -559,25 +557,12 @@ void AdaptiveCadenceWidget::showQuickResult()
         : decimal(QLocale().toDouble(fraction)*100, 1) + " %";
     const auto overall = tr("Stichprobendiagnose · %1\nDeklarierte Bildrate %2 fps · Geschätzte ursprüngliche Bildrate %3 fps · Wiederholungen %4\n"
                             "%5 Stichproben · %6 ausgewertete Frames · %7 s\n"
-                            "Evidenz in %8 Prüffenstern · %9 Bestätigungen · %10 Widersprüche · %11 unerklärte Wiederholungen")
+                            "%8 unabhängige Prüffenster · %9 stützend · %10 abweichend")
         .arg(hypothesisText(cadence), rateText(m_quick["stream"].toObject()["declared_rate"]),
              rateText(m_quick["estimated_original_rate"]), repeated)
         .arg(processing["sample_count"].toInt()).arg(processing["evaluated_frames"].toInt())
-        .arg(decimal(m_elapsed.elapsed()/1000.)).arg(windows).arg(hits).arg(conflicts).arg(missed);
-    auto summary = overall;
-    if (hits > 0)
-        summary += tr("\nBestätigungsanteil %1 % · Abdeckung beobachteter Wiederholungen %2 %")
-            .arg(decimal(100.*hits/(hits+conflicts), 1), decimal(100.*hits/(hits+missed), 1));
-    const auto transition = arrayText(cadence["unresolved_transition_pts"].toArray());
-    if (transition.size() == 2) {
-        summary += tr("\nLokaler Wechsel zwischen Original-PTS %1 und %2 s").arg(transition[0], transition[1]);
-        QStringList rates;
-        for (const auto &value : m_quick["local_estimates"].toArray())
-            rates << rateText(value.toObject()["estimated_original_rate"]);
-        if (!rates.isEmpty())
-            summary += tr(" · Geschätzte lokale Bildraten %1 fps").arg(rates.join(tr(" → ")));
-    }
-    m_quickText->setText(summary);
+        .arg(decimal(m_elapsed.elapsed()/1000.)).arg(windows).arg(support).arg(conflicts);
+    m_quickText->setText(overall);
 }
 
 void AdaptiveCadenceWidget::showDetails()
@@ -591,29 +576,44 @@ void AdaptiveCadenceWidget::showDetails()
     text->setReadOnly(true);
     layout->addWidget(text);
     QStringList lines{m_quickText->text(), QString()};
+    const auto statusText = [this](const QString &status) {
+        if (status == "supported") return tr("Phase und Periode stimmen überein");
+        if (status == "different_cadence") return tr("Abweichende Phase oder Periode");
+        if (status == "off_frame_grid") return tr("Kein eindeutiges natives Frameraster");
+        if (status == "insufficient_motion") return tr("Zu wenig Bewegung");
+        if (status == "too_few_pairs") return tr("Zu wenige Bildpaare");
+        if (status == "periodic_evidence") return tr("Periodische Bildunterschiede");
+        return tr("Keine belastbare Periodizität");
+    };
     for (const auto &value : m_quick["samples"].toArray()) {
         const auto sample = value.toObject();
-        lines << tr("Stichprobe %1 · Original-PTS %2 bis %3 s · %4 Frames · %5 Frames Dekodiervorlauf")
+        lines << tr("Stichprobe %1 · Original-PTS %2 bis %3 s · %4 Frames · %5 Frames Dekodiervorlauf · %6")
             .arg(sample["sample"].toInt()).arg(valueText(sample["first_pts"]), valueText(sample["last_pts"]))
-            .arg(sample["evaluated_frames"].toInt()).arg(sample["preroll_frames"].toInt());
+            .arg(sample["evaluated_frames"].toInt()).arg(sample["preroll_frames"].toInt())
+            .arg(statusText(sample["status"].toString()));
     }
     for (const auto &value : m_quick["hypotheses"].toArray()) {
         const auto attempt = value.toObject();
         const auto decision = attempt["decision"].toString();
         auto outcome = tr("Evidenz unzureichend");
         if (decision == "supported_by_independent_samples") outcome = tr("Unabhängig gestützt");
-        if (decision.contains("contradicted")) outcome = tr("Durch Beobachtungen widerlegt");
+        if (decision == "all_requested_phases_contradicted") outcome = tr("Vorgabe statistisch nicht gestützt");
+        if (decision == "contradicted_in_audit") outcome = tr("Abweichende Prüfstatistik");
         lines << "" << hypothesisText(attempt["hypothesis"].toObject()) << outcome;
-        for (const auto role : {"screen", "audit"}) {
-            for (const auto &evidence : attempt[role].toArray()) {
-                const auto row = evidence.toObject();
-                lines << tr("Stichprobe %1 · %2 bestätigt · %3 widerlegt · %4 nicht überprüfbar")
-                    .arg(row["sample"].toInt()).arg(row["confirmed"].toInt())
-                    .arg(row["contradicted"].toInt()).arg(row["unverifiable"].toInt());
-                const auto conflicts = arrayText(row["contradicted_pts"].toArray());
-                if (!conflicts.isEmpty())
-                    lines << tr("Widersprüche bei Original-PTS %1 s").arg(conflicts.join(", "));
-            }
+        const auto statistics = attempt["statistics"].toObject();
+        if (!statistics.isEmpty()) {
+            lines << tr("Stichprobe %1 · Phasenkontrast %2 · Autokorrelation %3")
+                .arg(attempt["fit"].toInt()).arg(decimal(statistics["contrast"].toDouble()),
+                                              decimal(statistics["autocorrelation"].toDouble()));
+        }
+        for (const auto &evidence : attempt["audit"].toArray()) {
+            const auto row = evidence.toObject();
+            auto description = tr("Stichprobe %1 · %2").arg(row["sample"].toInt())
+                .arg(statusText(row["status"].toString()));
+            if (row.contains("score"))
+                description += tr(" · Phasenkontrast %1 · Autokorrelation %2")
+                    .arg(decimal(row["contrast"].toDouble()), decimal(row["autocorrelation"].toDouble()));
+            lines << description;
         }
     }
     text->setPlainText(lines.join('\n'));

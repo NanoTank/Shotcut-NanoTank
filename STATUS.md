@@ -1,14 +1,27 @@
+# Adaptive Frame Repair · Statistische Schnellanalyse
+
+Copyright (C) 2026 NanoTank.
+
+Der kumulative Integrationsbranch übernimmt die Perioden- und
+Phasenstatistik der Offline-Diagnose. Er bildet die Hypothese aus
+240 aufeinanderfolgenden nativen Frames und prüft sie in getrennten
+Fenstern auf derselben absoluten Phase. Konkrete Wiederholungspositionen
+werden weiterhin im ausdrücklich gestarteten Vollprüflauf verifiziert.
+
+[Verfahren und Abnahme](extensions/docs/ADAPTIVE-CADENCE-STATISTICAL-QUICK.md)
+
+---
+
 # Adaptive Frame Repair · Lokale Kadenzdiagnose
 
 Copyright (C) 2026 NanoTank.
 
 Das eigenständige Diagnosefenster startet über
-`out/NanoTank-Kadenzdiagnose/start.sh` mit der vorhandenen Laufzeit aus dem
-AppImage `8e97bbdb`. Es exportiert Bildpaarmesswerte, Phasenstatistik und
+`out/NanoTank-Kadenzdiagnose/start.sh` mit der Laufzeit des zugeordneten
+Test-AppImages. Es exportiert Bildpaarmesswerte, Phasenstatistik und
 die bisherigen Klassifizierungsentscheidungen als anonymisierten JSON-Bericht
 sowie die Bildpaartabelle als CSV. Die statistischen Hinweise gehen von einer
-durchgängigen Kadenz aus. Der nächste Entwicklungsschritt wartet auf
-anonymisierte Messberichte.
+durchgängigen Kadenz aus.
 
 [Start, Datenschutz und Prüfung](extensions/docs/ADAPTIVE-CADENCE-DIAGNOSTICS.md)
 

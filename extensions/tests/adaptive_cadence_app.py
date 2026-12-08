@@ -18,29 +18,39 @@ def main():
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--image', type=Path)
     target.add_argument('--appdir', type=Path)
+    parser.add_argument('--case', action='append', help='Run only the named GUI case, repeatable')
     args = parser.parse_args()
     work = Workspace('adaptive-cadence', 'phase4-appimage')
-    files = {}
-    for key in ('4k-h264-short', 'intact', 'static'):
-        files[key] = encode_cfr(work, key, CFR[key])[0]
-    for key, case in (('motif-5-6', 'P02'), ('phase-switch', 'P04'), ('vfr-intact', 'P08')):
-        files[key] = encode_schedule(work, key, case)[0]
-    focused = work.path/'workflow'
-    manifest = build_focused(work, focused, ('P01',))
-    files['verified'] = focused/manifest['P01']['variants']['lossless']
-    source_hashes = {k: sha256(v) for k, v in files.items()}
 
     def case(name, kind, **settings):
-        return dict(name=name, file=files[kind].relative_to(work.path).as_posix(), **settings)
+        return dict(name=name, kind=kind, **settings)
 
     cases = [case('auto-2160p60', '4k-h264-short', period='2', timed=True, repeat=True),
              case('manual-2', '4k-h264-short', period='2', timed=True, mode=2),
              case('manual-wrong-6', '4k-h264-short', period='2', wrong=True, mode=6),
              case('manual-5-6', 'motif-5-6', period='11', mode=-2),
-             case('phase-switch', 'phase-switch', period='7', changes=True),
+             case('phase-switch', 'phase-switch'),
              case('intact-cfr', 'intact'), case('intact-vfr', 'vfr-intact'), case('static', 'static'),
              case('cancel-and-repeat', '4k-h264-short', cancel=True),
              case('verification-and-approval', 'verified', period='7', workflow=True)]
+    if args.case:
+        cases = [row for row in cases if row['name'] in args.case]
+        require({row['name'] for row in cases} == set(args.case), 'Unknown GUI case')
+    files = {}
+    scheduled = {'motif-5-6': 'P02', 'phase-switch': 'P04', 'vfr-intact': 'P08'}
+    for row in cases:
+        kind = row.pop('kind')
+        if kind not in files:
+            if kind == 'verified':
+                focused = work.path/'workflow'
+                manifest = build_focused(work, focused, ('P01',))
+                files[kind] = focused/manifest['P01']['variants']['lossless']
+            elif kind in scheduled:
+                files[kind] = encode_schedule(work, kind, scheduled[kind])[0]
+            else:
+                files[kind] = encode_cfr(work, kind, CFR[kind])[0]
+        row['file'] = files[kind].relative_to(work.path).as_posix()
+    source_hashes = {k: sha256(v) for k, v in files.items()}
     write_json(work.path/'cases.json', cases)
     binary = args.image.resolve() if args.image else args.appdir.resolve()/'AppRun'
     tools = work.path/'system-tools'

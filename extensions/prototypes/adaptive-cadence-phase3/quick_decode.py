@@ -16,7 +16,6 @@ import numpy as np
 
 
 FRAME = re.compile(rb"\bn:\s*(\d+)\s+pts:\s*(-?\d+)\b")
-CHECKSUM = re.compile(rb"\bplane_checksum:\[([^\]]+)\]")
 TIME_BASE = re.compile(rb"\bconfig in time_base:\s*(\d+/\d+)")
 
 
@@ -135,12 +134,12 @@ def decode(path, stream, start, count, width, threads, update, heartbeat, *, sto
            share_process_group=False):
     height = max(16, min(2*width, 2*round(width*stream.height/stream.width/2)))
     # The first showinfo counts frames actually delivered by the decoder, including GOP preroll.
-    # The second reads native plane checksums and PTS only for the selected presentation window.
+    # The second reads native PTS only for the selected presentation window.
     limit = count + 720
     first_tick = ceil(start/stream.time_base)
     end = f"trim=end_pts={ceil(stop/stream.time_base)}," if stop is not None else ""
     filters = (f"showinfo@decoded=checksum=0,trim=end_frame={limit},{end}"
-               f"select=gte(pts\\,{first_tick}),trim=end_frame={count},showinfo@sample,"
+               f"select=gte(pts\\,{first_tick}),trim=end_frame={count},showinfo@sample=checksum=0,"
                f"scale={width}:{height}:flags=area,format=gray")
     seek = start.numerator*1000000//start.denominator
     command = ["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info",
@@ -157,7 +156,7 @@ def decode(path, stream, start, count, width, threads, update, heartbeat, *, sto
                 "1", "-f", "rawvideo", "pipe:1"]
 
     raw, log = bytearray(), bytearray()
-    pts, checksums = [], []
+    pts = []
     decoded = preroll = 0
     pixel_format = None
     invalid_frames = False
@@ -183,15 +182,13 @@ def decode(path, stream, start, count, width, threads, update, heartbeat, *, sto
                 if match[2] == b"-9223372036854775808":
                     invalid_frames = True
                     continue
-                checksum = CHECKSUM.search(line)
                 geometry = re.search(rb"\bfmt:(\S+).*?\bs:(\d+x\d+).*?\bi:(\S+)", line)
-                if not checksum or not geometry or geometry[3] != b"P":
+                if not geometry or geometry[3] != b"P":
                     invalid_frames = True
                     continue
                 pixel_format = pixel_format or geometry.groups()
                 invalid_frames |= pixel_format != geometry.groups()
                 pts.append(stamp * stream.time_base)
-                checksums.append(checksum[1])
         update(decoded, preroll, len(raw)//(width*height))
 
     run(command, raw.extend, parse, heartbeat, 20, share_process_group=share_process_group)
@@ -201,4 +198,4 @@ def decode(path, stream, start, count, width, threads, update, heartbeat, *, sto
     if len(raw) != len(pts)*width*height or any(t < start or (stop is not None and t >= stop) for t in pts):
         raise MediaError("Native timestamps and sample images disagree")
     gray = np.frombuffer(raw, np.uint8).reshape((len(pts), height, width))
-    return Frames(tuple(pts), tuple(checksums), gray, decoded, preroll, time.monotonic()-begun)
+    return Frames(tuple(pts), (), gray, decoded, preroll, time.monotonic()-begun)

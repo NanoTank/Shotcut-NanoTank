@@ -10,8 +10,8 @@ Unter Linux x86_64 im Projektordner ausführen.
 ./out/NanoTank-Kadenzdiagnose/start.sh
 ```
 
-Der Starter verwendet das vorhandene
-`out/Shotcut-NanoTank-8e97bbdb-x86_64.AppImage`. Er entpackt die Laufzeit
+Der Starter verwendet das beim Ausliefern festgelegte Shotcut-AppImage
+neben dem Diagnoseordner und prüft dessen SHA-256. Er entpackt die Laufzeit
 für die Sitzung in einen temporären Ordner und entfernt sie beim regulären
 Beenden. Beim gezielten Entpacken werden vorübergehend rund 0,88 GB
 benötigt. Python, Tk, NumPy, OpenCV, FFmpeg und FFprobe stammen aus dem
@@ -62,7 +62,9 @@ ihre Autokorrelation liefern die Hinweise. Das Ergebnis setzt keine
 Pixelgleichheit voraus. Mehrere Stichproben liefern Hinweise für eine
 durchgängige Kadenz. Der Bericht zählt dafür die unterstützenden Fenster je
 Periode beziehungsweise Abstandspaar. Phasennummern beziehen sich auf die
-jeweils eigene Stichprobe.
+jeweils eigene Stichprobe. Shotcut verwendet dieselbe statistische Auswertung
+mit absoluten nativen Framepositionen. Details stehen in der
+[Dokumentation zur Schnellprüfung](ADAPTIVE-CADENCE-STATISTICAL-QUICK.md).
 
 ## Datenschutz
 
@@ -86,13 +88,15 @@ Die Dateien des Auslieferungsordners werden aus dem Feature-Checkout gestagt.
 Das Argument ist der neue Zielordner neben dem vorhandenen AppImage.
 
 ```bash
-python3 -B extensions/tools/cadence-diagnostics/stage.py out/NanoTank-Kadenzdiagnose
+python3 -B extensions/tools/cadence-diagnostics/stage.py out/NanoTank-Kadenzdiagnose \
+  --image "$image"
 python3 -B extensions/tests/cadence_diagnostics.py \
-  --image out/Shotcut-NanoTank-8e97bbdb-x86_64.AppImage \
+  --image "$image" \
   --tool out/NanoTank-Kadenzdiagnose --gui
 ```
 
-Zwei kontrollierte Medienfälle prüften 1200 native Frames, drei verteilte
+Bei der ursprünglichen Auslieferung mit `8e97bbdb` prüften zwei kontrollierte
+Medienfälle 1200 native Frames, drei verteilte
 Fenster, CFR-Zeitpunkte und native VFR-Zeitpunkte in H.264. Skalartests
 prüften eine gemeinsame Periode 2, alternierende Abstände 3/4 und eine
 konstante Reihe ohne Periodenhinweis. Der KDE-Test prüfte den ausgelieferten
@@ -113,7 +117,5 @@ Versuchslaufzeit. Erfolgreiche Läufe räumen die temporäre Laufzeit und
 Prüfmedien über die Test-Registry ab. Der Arbeitsbaum für die Fortsetzung
 umfasst rund 106 MB Quellcode und Prüfnachweise. Die Auslieferung umfasst
 118.784 belegte Byte und verwendet das bereits vorhandene AppImage mit
-375.099.392 belegten Byte. Die vorher zur Abnahme erhaltenen Pakete werden
-weiter für deren gesonderte Abnahme aufbewahrt.
-
-Der nächste Entwicklungsschritt wartet auf anonymisierte Messberichte.
+375.099.392 belegten Byte. Die vorher zur Abnahme erhaltenen Pakete blieben
+bei dieser Auslieferung für ihre gesonderte Abnahme erhalten.

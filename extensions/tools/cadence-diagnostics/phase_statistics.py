@@ -1,21 +1,12 @@
 # Copyright (C) 2026 NanoTank. SPDX-License-Identifier: GPL-3.0-or-later
 """Relative phase comparisons on scalar pair differences."""
-from itertools import combinations
-
 import numpy as np
 
-
-def number(value):
-    value = float(value)
-    return round(value, 8) if np.isfinite(value) else None
+from cadence_statistics import autocorrelation, contrast, number, phase_groups, phase_hints
 
 
 def ratio(a, b):
     return number(a / b) if b > 0 else None
-
-
-def contrast(a, b):
-    return (b - a) / (b + a) if b + a > 0 else 0.0
 
 
 def distribution(values, edges):
@@ -30,15 +21,6 @@ def distribution(values, edges):
     return result
 
 
-def autocorrelation(values, lag):
-    a, b = values[:-lag], values[lag:]
-    if len(a) < 3:
-        return None
-    a, b = a - a.mean(), b - b.mean()
-    scale = np.linalg.norm(a) * np.linalg.norm(b)
-    return number(np.clip(np.dot(a, b) / scale, -1, 1)) if scale > 1e-12 else None
-
-
 def analyze(pairs, manual_period):
     values = np.asarray([row["luma_difference_normalized"] for row in pairs])
     if not len(values):
@@ -48,7 +30,7 @@ def analyze(pairs, manual_period):
     lags = {lag: autocorrelation(values, lag) for lag in range(1, max(24, manual_period or 0) + 1)}
     comparisons, hints, alternating = [], [], []
     for period in sorted(set(range(2, 13)) | ({manual_period} if manual_period else set())):
-        groups = [values[indices % period == phase] for phase in range(period)]
+        groups = phase_groups(values, indices, period)
         phases = []
         for phase, group in enumerate(groups):
             remainder = values[indices % period != phase]
@@ -60,28 +42,9 @@ def analyze(pairs, manual_period):
             phases.append(row)
         correlation = lags[period]
         comparisons.append(dict(period=period, autocorrelation=correlation, phases=phases))
-        if min(map(len, groups)) < 3 or correlation is None or correlation < .25:
-            continue
-        medians = [np.median(group) for group in groups]
-        # The lowest phase must stand out from every other phase.
-        ranked = sorted(range(period), key=medians.__getitem__)
-        low, second = ranked[:2]
-        separation = contrast(medians[low], medians[second])
-        if separation >= .20:
-            hints.append(dict(period=period, phase=low, contrast=number(separation),
-                              autocorrelation=correlation, score=number(separation * correlation)))
-        if not 3 <= period <= 12:
-            continue
-        for first, last in combinations(range(period), 2):
-            gaps = (last - first, period - last + first)
-            if gaps[0] == gaps[1]:
-                continue
-            other = min(medians[i] for i in range(period) if i not in (first, last))
-            separation = contrast(max(medians[first], medians[last]), other)
-            if separation >= .20:
-                alternating.append(dict(period=period, phases=[first, last], gaps=list(gaps),
-                                        contrast=number(separation), autocorrelation=correlation,
-                                        score=number(separation * correlation)))
+        periodic, motifs = phase_hints(groups, correlation)
+        hints.extend(periodic)
+        alternating.extend(motifs)
     return dict(
         histogram_edges=list(map(number, edges)),
         overall=distribution(values, edges),

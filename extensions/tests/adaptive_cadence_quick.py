@@ -9,6 +9,9 @@ from statistics import median
 import subprocess
 import sys
 import time
+from unittest.mock import patch
+
+import numpy as np
 
 from workspace import ROOT, Workspace
 
@@ -18,7 +21,7 @@ sys.path[:0] = [str(ROOT/"extensions/prototypes/adaptive-cadence-phase3"),
 from fixtures import CLOCK, COUNT, H, W, mapping, timestamps
 from media import FFMPEG, expression, require, run, sha256, write_json
 from quick_analysis import FORMAT, analyze
-from quick_decode import MediaError
+from quick_decode import Frames, MediaError, Stream
 
 
 CLI = ROOT/"extensions/prototypes/adaptive-cadence-phase3/quick_analysis.py"
@@ -34,16 +37,16 @@ CFR = {
     "4k-hevc": ("hevc", "3840x2160", F(30), F(60), 12, 120, ("integer", F(2))),
     "1080-av1": ("av1", "1920x1080", F(30), F(60), 12, 120, ("integer", F(2))),
     "25-to-30": ("h264", "1920x1080", F(25), F(30), 20, 45, ("integer", F(6))),
-    "25-to-ntsc": ("h264", "1920x1080", F(25), F(30000, 1001), 32, 90, ("fractional", F(1200, 199))),
+    "25-to-ntsc": ("h264", "1920x1080", F(25), F(30000, 1001), 32, 90, None),
     "intact": ("h264", "1920x1080", F(30), F(30), 12, 90, None),
     "static": ("hevc", "1920x1080", F(30), F(60), 12, 120, None),
 }
 SCHEDULED = {
     "motif-5-6": ("P02", ("pattern", F(11))),
-    "phase-switch": ("P04", ("integer", F(7))),
-    "cadence-switch": ("P10", ("integer", F(8))),
+    "phase-switch": ("P04", None),
+    "cadence-switch": ("P10", None),
     "natural-holds": ("P07", None),
-    "vfr-time": ("P05", ("time", F(27, 100))),
+    "vfr-time": ("P05", None),
     "vfr-intact": ("P08", None),
 }
 
@@ -89,17 +92,49 @@ def encode_schedule(work, name, case):
     return path, {F(pts[i], CLOCK) for i in selected}, len(pts)
 
 
+def statistical_phase():
+    stream = Stream(0, "test", 16, 16, F(1, 1000), F(17, 1000), F(721, 60), F(60), F(60))
+
+    def decode(_source, stream, start, count, *_args, **_kwargs):
+        first = round((start-stream.start)*stream.raster_rate)
+        positions = np.arange(first, first+count)
+        levels = 20 + 100*(positions//2 % 2) + positions % 2 if first else np.full(count, 20)
+        gray = np.broadcast_to(levels.astype(np.uint8)[:, None, None], (count, 16, 16))
+        pts = tuple(stream.start + F(round(F(int(index)*1000, 60)), 1000) for index in positions)
+        return Frames(pts, (), gray, count, 0, 0)
+
+    with patch("quick_analysis.probe", return_value=stream), patch("quick_analysis.decode", side_effect=decode), \
+            patch("quick_analysis.signature", return_value=()):
+        report = analyze(None)
+    first, *moving = report["samples"]
+    require(first["evaluated_frames"] == 240 and first["status"] == "insufficient_motion",
+            "The quiet initial window did not trigger a replacement")
+    require({window["first_native_frame"] % 2 for window in moving} == {0, 1},
+            "The phase fixture did not exercise shifted sample boundaries")
+    model = report["cadence"]["models"][0]
+    require(model["period"] == "2" and model["phase"] == "1"
+            and all(row["status"] == "supported" for row in report["hypotheses"][-1]["audit"]),
+            "The absolute phase must agree across windows with nonidentical repeats")
+
+
 def summary(result, oracle, frame_count):
-    tested = (result["hypotheses"][-1].get("audit", []) if result["cadence"] else [])
-    positives = {F(t) for row in tested for t in row["confirmed_pts"]}
-    expected = {t for t in oracle if any(F(s["first_pts"]) < t < F(s["last_pts"])
-                for s in result["samples"] if s["first_pts"] is not None
-                and s["sample"] in {row["sample"] for row in tested})}
+    agreement = None
+    if result["cadence"]:
+        model = result["cadence"]["models"][0]
+        period, phase = int(model["period"]), int(model["phase"])
+        phases = {phase}
+        for gap in model["gaps"][:-1]:
+            phase += gap
+            phases.add(phase % period)
+        supported = {row["sample"] for row in result["hypotheses"][-1]["audit"] if row["status"] == "supported"}
+        expected = {t for t in oracle if any(F(s["first_pts"]) < t <= F(s["last_pts"])
+                    for s in result["samples"] if s["sample"] in supported)}
+        origin = F(result["stream"]["start_pts_seconds"])
+        rate = F(result["stream"]["declared_rate"])
+        agreement = sum(round((t-origin)*rate) % period in phases for t in expected)/max(1, len(expected))
     return dict(decision=result["decision"], cadence=result["cadence"], hypotheses=result["hypotheses"],
                 **result["processing"], source_frames=frame_count, samples=result["samples"],
-                audit_true=len(positives & expected),
-                audit_false=len(positives-expected), audit_missed=len(expected-positives),
-                audit_pts=sorted(map(str, positives)))
+                phase_oracle_agreement=agreement)
 
 
 def evaluate(result, expected, name):
@@ -111,14 +146,8 @@ def evaluate(result, expected, name):
     family, period = expected
     require(models[0]["family"] == family and abs(F(models[0]["period"])-period) < F(1, 200),
             f"{name}: incorrect cadence family or period")
-    if name in ("cadence-switch", "phase-switch"):
-        expected_second = "6" if name == "cadence-switch" else "7"
-        require(len(models) == 2 and models[1]["period"] == expected_second,
-                f"{name}: local change was not detected")
-        if name == "phase-switch":
-            require(models[0]["phase"] != models[1]["phase"], f"{name}: missing phase change")
-    require(result["audit_false"] == 0 and result["audit_true"] >= 6,
-            f"{name}: sampled audit disagrees with the independent oracle")
+    require(len(models) == 1 and result["phase_oracle_agreement"] >= .9,
+            f"{name}: absolute phase disagrees with the native-frame oracle")
 
 
 def contract(work, source, expected):
@@ -200,7 +229,8 @@ def compare(source, oracle, frame_count, hardware):
                 raise
             table.append(dict(threads=threads, width=width, cuda=True, decision="decoder_unavailable"))
             continue
-        signatures = {(r["decision"], json.dumps(r["cadence"], sort_keys=True), tuple(r["audit_pts"])) for r in repeats}
+        signatures = {(r["decision"], json.dumps(r["cadence"], sort_keys=True), r["phase_oracle_agreement"])
+                      for r in repeats}
         require(len(signatures) == 1, "Repeated evaluation of the same sample schedule was inconsistent")
         row = dict(repeats[0], manual=list(manual), timing_samples=[r["total_seconds"] for r in repeats],
                    median_seconds=median(r["total_seconds"] for r in repeats))
@@ -214,7 +244,8 @@ def main():
     parser.add_argument("--compare", action="store_true", help="Measure CPU threads and dimensions on the first 4K case")
     parser.add_argument("--compare-cuda", action="store_true", help="Include an RTX/CUDA candidate in the comparison")
     args = parser.parse_args()
-    work = Workspace("adaptive-cadence", "phase31-benchmark")
+    statistical_phase()
+    work = Workspace("adaptive-cadence", "statistical-quick-analysis")
     selected = args.case or tuple(CFR)+tuple(SCHEDULED)
     report = dict(cases={})
     output = work.path/"quick-results.json"
@@ -233,7 +264,9 @@ def main():
         write_json(work.path/f"{name}-details.json", result)
         write_json(output, report)
         print(name, result["decision"], f"{result['total_seconds']:.3f}s",
-              f"{result['decoded_frames']}/{frame_count} decoded, {result['audit_false']} false audit hits", flush=True)
+              f"{result['decoded_frames']}/{frame_count} decoded, phase agreement {result['phase_oracle_agreement']}",
+              flush=True)
+        require(len(result["hypotheses"]) <= 3, "Hypothesis budget exceeded")
         evaluate(result, expected, name)
         intervals = sorted((F(s["first_pts"]), F(s["last_pts"])) for s in result["samples"] if s["first_pts"])
         require(all(a[1] < b[0] for a, b in zip(intervals, intervals[1:])), f"{name}: samples overlap")

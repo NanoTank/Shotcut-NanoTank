@@ -2,6 +2,7 @@
 """Read-only, hypothesis-driven preliminary diagnosis from independent video samples."""
 import argparse
 from fractions import Fraction
+from itertools import accumulate
 import json
 import os
 from pathlib import Path
@@ -11,17 +12,21 @@ import sys
 import tempfile
 import time
 
-import cv2 as cv
+import numpy as np
 
 from artifacts import require_new
 from quick_decode import MediaError, decode, probe, signature
-from quick_evidence import observe
-from quick_model import Forecast, assess, fit, manual_models, refine
+from cadence_statistics import (MIN_PHASE_PAIRS, autocorrelation, luma_differences, number,
+                                phase_groups, phase_hints)
 
 
 FORMAT = "nanotank.cadence.quick-diagnosis"
-BASE_SCREEN = (30, 60)
-BASE_AUDIT = (20, 80)
+INITIAL_FRAMES = 240
+CHECK_FRAMES = 120
+AUTO_PERIODS = tuple(range(2, 13))
+MIN_MOTION = .05 / 255  # 90th-percentile mean luma difference, in normalized 8-bit levels.
+MAX_ATTEMPTS = 3
+REQUIRED_CHECKS = 2
 
 
 class Progress:
@@ -31,9 +36,8 @@ class Progress:
         self.last = float("-inf")
         self.state = dict(hypothesis=None, samples_completed=0, samples_planned=0,
                           decoded_frames=0, preroll_frames=0, evaluated_frames=0,
-                          confirmed=0, contradicted=0, missed=0, percent=None)
+                          supporting_samples=0, conflicting_samples=0, percent=None)
         self.decoding = (0, 0)
-        self.evaluating = 0
 
     @property
     def elapsed(self):
@@ -50,215 +54,220 @@ class Progress:
         self.sink(dict(self.state, event="progress", elapsed_seconds=self.elapsed,
                        decoded_frames=self.state["decoded_frames"]+self.decoding[0],
                        preroll_frames=self.state["preroll_frames"]+self.decoding[1],
-                       evaluated_frames=self.state["evaluated_frames"]+self.evaluating))
+                       evaluated_frames=self.state["evaluated_frames"]))
 
     def decoded(self, decoded, preroll, _received):
         self.decoding = decoded, preroll
         self.emit()
 
-    def evaluated(self, count):
-        self.evaluating = count
-        self.emit()
-
-    def completed(self, sample):
+    def completed(self, frames):
         self.decoding = (0, 0)
-        self.evaluating = 0
         self.emit("sample_ready", samples_completed=self.state["samples_completed"]+1,
-                  decoded_frames=self.state["decoded_frames"]+sample.decoded,
-                  preroll_frames=self.state["preroll_frames"]+sample.preroll,
-                  evaluated_frames=self.state["evaluated_frames"]+len(sample.observations))
+                  decoded_frames=self.state["decoded_frames"]+frames.decoded,
+                  preroll_frames=self.state["preroll_frames"]+frames.preroll,
+                  evaluated_frames=self.state["evaluated_frames"]+len(frames.pts))
+
+
+def windows(frame_count, count, manual):
+    minimum = max(7, MIN_PHASE_PAIRS * max((*AUTO_PERIODS, sum(manual))) + 1)
+    # Reserve room for two independent checks on short clips.
+    first = min(max(count, minimum), max(1, frame_count // 3, frame_count - REQUIRED_CHECKS * minimum))
+    yield 0, first
+    remaining = frame_count - first
+    length = min(max(CHECK_FRAMES, minimum), max(minimum, remaining // 4), remaining // REQUIRED_CHECKS)
+    if length < 7:
+        return
+    slots = min(4, remaining // length)
+    last = frame_count - length
+    # Use two distant windows first, then the remaining windows if more evidence is needed.
+    for slot in dict.fromkeys(((slots-1)//2, slots-1, *range(slots))):
+        yield first + (last-first)*slot//(slots-1), length
+
+
+def raster(pts, stream):
+    rate = stream.raster_rate
+    positions = np.asarray([round((stamp-stream.start)*rate) for stamp in pts], dtype=np.int64)
+    tolerance = min(Fraction(1, 4)/rate, stream.time_base/2 + Fraction(1, 1000000))
+    if (np.all(np.diff(positions) == 1)
+            and all(abs(stamp-stream.start-int(n)/rate) <= tolerance for stamp, n in zip(pts, positions))):
+        return positions
+    return None
+
+
+def sample_statistics(frames, stream, manual):
+    if len(frames.pts) < 7:
+        return dict(status="too_few_pairs")
+    differences = luma_differences(frames.gray)
+    motion = np.quantile(differences, .9)
+    if motion < MIN_MOTION:
+        return dict(status="insufficient_motion", luma_difference_p90=number(motion))
+    positions = raster(frames.pts, stream)
+    if positions is None:
+        return dict(status="off_frame_grid", luma_difference_p90=number(motion))
+
+    period_requested = sum(manual)
+    offsets = tuple(accumulate(manual[:-1], initial=0))
+    hints = []
+    for period in sorted(set(AUTO_PERIODS) | ({period_requested} if manual else set())):
+        patterns = ()
+        if period == period_requested and len(offsets) > 1:
+            patterns = {tuple(sorted((phase+offset) % period for offset in offsets)) for phase in range(period)}
+        groups = phase_groups(differences, positions[1:], period)
+        periodic, motifs = phase_hints(groups, autocorrelation(differences, period), patterns)
+        hints.extend(periodic)
+        hints.extend(motifs)
+    hints.sort(key=lambda hint: (-hint["score"], hint["period"]))
+    return dict(status="periodic_evidence" if hints else "no_periodic_evidence", hints=hints,
+                first_native_frame=int(positions[0]), luma_difference_p90=number(motion))
 
 
 class Sampler:
-    def __init__(self, source, stream, progress, threads, width, count, hardware, share_process_group):
+    def __init__(self, source, stream, progress, threads, width, count, hardware, share_process_group, manual):
         self.source, self.stream, self.progress = source, stream, progress
         self.threads, self.width, self.hardware = threads, width, hardware
-        self.share_process_group = share_process_group
-        self.count = min(count, max(8, int(stream.duration*stream.raster_rate*Fraction(9, 100))))
+        self.share_process_group, self.manual = share_process_group, manual
         self.samples = []
-        self.requested = set()
+        self.pending = iter(windows(round(stream.duration*stream.raster_rate), count, manual))
 
-    def take(self, offsets, role):
-        offsets = tuple(p for p in offsets if p not in self.requested)
-        if not offsets:
-            return []
-        self.progress.emit("sampling", samples_planned=self.progress.state["samples_planned"]+len(offsets))
-        group = []
-        for offset in offsets:
-            self.requested.add(offset)
-            start = self.stream.start + self.stream.duration*offset/100
-            previous = [(old.pts[0], old.end) for old in self.samples if old.pts]
-            if any(first <= start <= last for first, last in previous):
-                self.progress.emit("overlapping_request_skipped", requested_start=str(start),
-                                   samples_planned=self.progress.state["samples_planned"]-1)
-                continue
-            stop = min((first for first, _ in previous if first > start), default=None)
-            self.progress.emit("decoding", sample=len(self.samples)+1, sample_role=role,
-                               requested_start=str(start))
-            frames = decode(self.source, self.stream, start, self.count, self.width, self.threads,
-                            self.progress.decoded, self.progress.emit, stop=stop, hardware=self.hardware,
-                            share_process_group=self.share_process_group)
-            self.progress.emit("evaluating_frames")
-            sample = observe(frames, len(self.samples)+1, role, start, self.progress.evaluated)
-            self.samples.append(sample)
-            self.progress.completed(sample)
-            if sample.pts:
-                group.append(sample)
-        return group
+    def take(self, role):
+        window = next(self.pending, None)
+        if window is None:
+            return None
+        index, count = window
+        stream = self.stream
 
+        def timestamp(index):
+            return stream.start + round(index / stream.raster_rate / stream.time_base)*stream.time_base
 
-def check(sampler, forecast, samples, role, results=None):
-    progress = sampler.progress
-    results = [] if results is None else results
-    progress.emit(role, hypothesis=forecast.record(),
-                  **{key: sum(r[key] for r in results) for key in ("confirmed", "contradicted", "missed")})
-    for sample in samples:
-        results.append(assess(forecast, sample, sampler.stream))
-        progress.emit(None, **{key: sum(r[key] for r in results) for key in ("confirmed", "contradicted", "missed")})
-    progress.emit(f"{role}_complete")
-    return results
+        start = timestamp(index)
+        number_in_report = len(self.samples) + 1
+        self.progress.emit("decoding", samples_planned=number_in_report, sample=number_in_report,
+                           sample_role=role, requested_start=str(start))
+        # Timestamp bounds keep the windows disjoint even if a seek or duration estimate is imprecise.
+        frames = decode(self.source, stream, start, count, self.width, self.threads,
+                        self.progress.decoded, self.progress.emit, stop=timestamp(index+count),
+                        hardware=self.hardware, share_process_group=self.share_process_group)
+        self.progress.emit("evaluating_frames")
+        sample = dict(sample=number_in_report, role=role, requested_start=str(start),
+                      first_pts=str(frames.pts[0]) if frames.pts else None,
+                      last_pts=str(frames.pts[-1]) if frames.pts else None,
+                      evaluated_frames=len(frames.pts), decoded_frames=frames.decoded, preroll_frames=frames.preroll,
+                      decode_seconds=round(frames.seconds, 3),
+                      **sample_statistics(frames, stream, self.manual))
+        self.samples.append(sample)
+        self.progress.completed(frames)
+        return sample
 
 
-def passes(results, forecast, duration):
-    supported = [result for result in results if result["supported"]]
-    if len(supported) < 2 or contradicted(results):
-        return False
-    models = {tuple(result["model"][k] for k in ("family", "period", "phase", "clock")) for result in supported}
-    starts = [Fraction(result["first_pts"]) for result in supported]
-    return max(starts)-min(starts) >= duration/6 and len(models) >= (2 if forecast.second else 1)
+def hint_key(hint):
+    phases = tuple(hint["phases"]) if "phases" in hint else (hint["phase"],)
+    return hint["period"], phases
 
 
-def contradicted(results):
-    return any(result["contradicts"] for result in results)
+def matches_request(hint, manual):
+    gaps = tuple(hint.get("gaps", (hint["period"],)))
+    return len(gaps) == len(manual) and any(gaps == manual[i:]+manual[:i] for i in range(len(manual)))
 
 
-def extend_checks(sampler, forecast, offsets, results, role, phase):
-    for offset in offsets:
-        if passes(results, forecast, sampler.stream.duration) or contradicted(results):
-            break
-        extra = sampler.take((offset,), role)
-        if extra:
-            check(sampler, forecast, extra, phase, results)
+def model(hint):
+    period, phases = hint_key(hint)
+    return dict(models=[dict(family="pattern" if len(phases) > 1 else "integer",
+                             clock="pts_frame_grid", period=str(period), phase=str(phases[0]),
+                             gaps=hint.get("gaps", []), rationale="relative_luma_phase_statistics")])
 
 
-def initial_forecast(sampler, manual, history):
-    samples = []
-    for offset in (0, 40, 90):
-        samples += sampler.take((offset,), "derive")
-        sampler.progress.emit("forming_hypothesis")
-        ranked = fit(samples, sampler.stream, manual, tick=sampler.progress.emit)
-        if ranked:
-            return ranked[0], samples
-        if manual and samples:
-            requested = [Forecast(model) for model in manual_models(manual)]
-            tests = [[assess(forecast, sample, sampler.stream) for sample in samples] for forecast in requested]
-            if all(contradicted(per_phase) for per_phase in tests):
-                history.append(dict(hypothesis=dict(requested_gaps=list(manual), phase="unknown"),
-                                    decision="all_requested_phases_contradicted", phase_checks=tests))
-                ranked = fit(samples, sampler.stream, tick=sampler.progress.emit)
-                if ranked:
-                    return ranked[0], samples
-                # The requested family was contradicted; future derivation may consider alternatives.
-                manual = ()
-    return None, samples
+def verify_hint(candidate, sample):
+    hints = sample.get("hints", ())
+    matching = next((hint for hint in hints if hint_key(candidate) == hint_key(hint)), None)
+    if matching is not None:
+        return dict(sample=sample["sample"], status="supported", **matching)
+    if hints:
+        return dict(sample=sample["sample"], status="different_cadence", **hints[0])
+    return dict(sample=sample["sample"], status=sample["status"])
 
 
 def search(sampler, manual):
-    history = []
+    progress = sampler.progress
+    history, checks = [], []
     if manual:
-        sampler.progress.emit("requested_hypothesis", hypothesis=dict(requested_gaps=list(manual), phase="unknown"))
-    forecast, training = initial_forecast(sampler, manual, history)
-    if forecast is None:
+        progress.emit("requested_hypothesis", hypothesis=dict(requested_gaps=list(manual)))
+    while (sample := sampler.take("derive")) is not None:
+        if sample["status"] == "off_frame_grid":
+            return None, "off_frame_grid", history, None
+        if sample.get("hints"):
+            break
+    if sample is None:
         return None, "no_supported_initial_hypothesis", history, None
-    first_seconds = sampler.progress.elapsed
-    sampler.progress.emit("hypothesis_formed", hypothesis=forecast.record())
-    # The audit positions stay unobserved until a candidate survives screening.
-    screened = sampler.take(BASE_SCREEN, "screen")
-    results = check(sampler, forecast, screened, "screening")
-    attempt = dict(hypothesis=forecast.record(), screen=results)
-    history.append(attempt)
-    if contradicted(results):
-        attempt["decision"] = "contradicted_in_screen"
-        sampler.progress.emit("refining_from_contradictions")
-        alternative = refine(training+screened, sampler.stream, forecast, tick=sampler.progress.emit)
-        if alternative is None:
-            # An additional window can distinguish a local change from a broadly wrong model.
-            screened += sampler.take((50,), "refine")
-            alternative = refine(training+screened, sampler.stream, forecast, tick=sampler.progress.emit)
-        if alternative is None:
-            return None, "no_supported_alternative", history, first_seconds
-        forecast = alternative
-        sampler.progress.emit("hypothesis_refined", hypothesis=forecast.record())
-        screened = sampler.take((10, 70), "rescreen")
-        results = check(sampler, forecast, screened, "screening")
-        attempt = dict(hypothesis=forecast.record(), screen=results)
+
+    ranked = sample["hints"]
+    if manual:
+        requested = [hint for hint in ranked if matches_request(hint, manual)]
+        if requested:
+            ranked = requested + [hint for hint in ranked if hint not in requested]
+        else:
+            history.append(dict(hypothesis=dict(requested_gaps=list(manual)), fit=sample["sample"],
+                                decision="all_requested_phases_contradicted", audit=[]))
+    first_seconds = progress.elapsed
+    for index, candidate in enumerate(ranked[:MAX_ATTEMPTS-len(history)]):
+        hypothesis = model(candidate)
+        progress.emit("hypothesis_formed" if index == 0 else "hypothesis_refined", hypothesis=hypothesis,
+                      supporting_samples=0, conflicting_samples=0)
+        audit, supported = [], 0
+        attempt = dict(hypothesis=hypothesis, fit=sample["sample"], statistics=candidate, audit=audit)
         history.append(attempt)
-    extend_checks(sampler, forecast, (50, 90, 10, 70), results, "screen_extension", "screening")
-    if not passes(results, forecast, sampler.stream.duration):
-        attempt["decision"] = "contradicted_in_screen" if contradicted(results) else "insufficient_screen_evidence"
-        return None, attempt["decision"], history, first_seconds
-
-    audit_samples = sampler.take(BASE_AUDIT, "audit")
-    audit = check(sampler, forecast, audit_samples, "independent_audit")
-    # Never use audit evidence to change a hypothesis or its parameters.
-    extend_checks(sampler, forecast, (50, 90), audit, "audit_extension", "independent_audit")
-    attempt["audit"] = audit
-    if not passes(audit, forecast, sampler.stream.duration):
-        attempt["decision"] = "contradicted_in_audit" if contradicted(audit) else "insufficient_audit_evidence"
-        return None, attempt["decision"], history, first_seconds
-    attempt["decision"] = "supported_by_independent_samples"
-    return forecast, attempt["decision"], history, first_seconds
-
-
-def rates(model, stream):
-    if model.family == "time":
-        rate = stream.average_rate
-        repeat_share = 1/(model.period*rate) if rate else None
-    else:
-        rate = stream.raster_rate
-        repeat_share = max(1, len(model.motif))/model.period
-    if rate and repeat_share is not None and 0 < repeat_share < 1:
-        return dict(estimated_original_rate=str((rate*(1-repeat_share)).limit_denominator(10000)),
-                    estimated_repeated_fraction=str(repeat_share.limit_denominator(10000)))
-    return dict(estimated_original_rate=None, estimated_repeated_fraction=None)
+        while True:
+            if len(audit) == len(checks):
+                independent = sampler.take("audit")
+                if independent is None:
+                    attempt["decision"] = "insufficient_audit_evidence"
+                    break
+                checks.append(independent)
+            check = verify_hint(candidate, checks[len(audit)])
+            audit.append(check)
+            supported += check["status"] == "supported"
+            conflict = check["status"] in ("different_cadence", "off_frame_grid")
+            progress.emit("independent_audit", supporting_samples=supported, conflicting_samples=int(conflict))
+            if conflict:
+                attempt["decision"] = "contradicted_in_audit"
+                break
+            if supported >= REQUIRED_CHECKS and len(audit) == len(checks):
+                attempt["decision"] = "supported_by_independent_samples"
+                return hypothesis, attempt["decision"], history, first_seconds
+    return None, history[-1]["decision"], history, first_seconds
 
 
-def analyze(source, sink=lambda _: None, *, manual=(), threads=4, width=320, count=48, hardware=False,
-            stream_index=None, share_process_group=False):
+def analyze(source, sink=lambda _: None, *, manual=(), threads=4, width=320, count=INITIAL_FRAMES,
+            hardware=False, stream_index=None, share_process_group=False):
     progress = Progress(sink)
     progress.emit("probing_metadata")
     original = signature(source)
-    cv.setNumThreads(1)
-    cv.ocl.setUseOpenCL(False)
     stream = probe(source, progress.emit, stream_index, share_process_group=share_process_group)
-    searched = None
-    history, samples, first_seconds = [], [], None
+    cadence, history, samples, first_seconds = None, [], [], None
     decision = "source_duration_unavailable"
     if stream.duration and stream.duration > 0:
-        count = max(count, 4*max(manual)+4) if manual else count
-        sampler = Sampler(source, stream, progress, threads, width, count, hardware, share_process_group)
-        searched, decision, history, first_seconds = search(sampler, manual)
-        samples = [sample.record() for sample in sampler.samples]
+        sampler = Sampler(source, stream, progress, threads, width, count, hardware, share_process_group, manual)
+        cadence, decision, history, first_seconds = search(sampler, manual)
+        samples = [{key: value for key, value in sample.items() if key != "hints"} for sample in sampler.samples]
     if signature(source) != original:
         raise MediaError("The source changed during diagnosis")
-    estimates = dict(estimated_original_rate=None, estimated_repeated_fraction=None)
-    local = []
-    if searched and searched.second:
-        local = [dict(model=m, **rates(model, stream))
-                 for m, model in zip(searched.record()["models"], (searched.first, searched.second))]
-    elif searched:
-        estimates = rates(searched.first, stream)
+    original_rate = repeated = None
+    if cadence:
+        accepted = cadence["models"][0]
+        repeated = Fraction(len(accepted["gaps"]) or 1, int(accepted["period"]))
+        original_rate = stream.raster_rate*(1-repeated)
     totals = {key: progress.state[key] for key in ("decoded_frames", "evaluated_frames", "preroll_frames")}
     progress.emit("finished", decision=decision)
-    return dict(format=FORMAT, version=1, decision=decision,
+    return dict(format=FORMAT, version=2, decision=decision,
                 stream=dict(index=stream.index, codec=stream.codec, width=stream.width, height=stream.height,
                             declared_rate=str(stream.declared_rate) if stream.declared_rate else None,
                             container_average_rate=str(stream.average_rate) if stream.average_rate else None,
                             native_time_base=str(stream.time_base), start_pts_seconds=str(stream.start),
                             duration_seconds=str(stream.duration) if stream.duration else None),
-                requested_gaps=list(manual), cadence=searched.record() if searched else None,
-                **estimates, local_estimates=local, samples=samples, hypotheses=history,
-                evidence_metric="confirmation and coverage describe sampled observations, not probabilities",
+                requested_gaps=list(manual), cadence=cadence,
+                estimated_original_rate=str(original_rate) if original_rate else None,
+                estimated_repeated_fraction=str(repeated) if repeated else None,
+                samples=samples, hypotheses=history,
+                evidence_metric="relative luma phase statistics on independent samples",
                 verification=dict(required=True, automatic=False,
                                   command="analyze_cadence.py analyze <source> --report <analysis.json>"),
                 processing=dict(**totals, sample_count=len(samples), first_hypothesis_seconds=first_seconds,

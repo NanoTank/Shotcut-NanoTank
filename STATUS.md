@@ -8,6 +8,11 @@ Phasenstatistik der Offline-Diagnose. Er bildet die Hypothese aus
 Fenstern auf derselben absoluten Phase. Konkrete Wiederholungspositionen
 werden weiterhin im ausdrücklich gestarteten Vollprüflauf verifiziert.
 
+Das kumulative Test-AppImage `out/Shotcut-NanoTank-30dc582f-x86_64.AppImage`
+enthält die bisherige Timeline-Performance Phase 2 und die neue Schnellanalyse.
+Im Paket fand Shotcut die 2er-Kadenz des erzeugten 2160p60-Prüfclips in 1,43 s.
+CTest bestand 11/11. Die manuelle Abnahme steht aus.
+
 [Verfahren und Abnahme](extensions/docs/ADAPTIVE-CADENCE-STATISTICAL-QUICK.md)
 
 ---

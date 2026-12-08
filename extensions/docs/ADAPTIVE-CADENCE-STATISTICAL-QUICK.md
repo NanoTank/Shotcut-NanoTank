@@ -46,3 +46,57 @@ Anzahl stützender Prüffenster und in den Details Phasenkontrast und
 Autokorrelation. **Vollständig verifizieren** ist der eigene Schritt
 für konkrete native Wiederholungspositionen. Dessen Ergebnis trägt
 weiterhin Reparaturplan und Freigabe.
+
+## Test-AppImage
+
+| Merkmal | Wert |
+|---|---|
+| Datei | `out/Shotcut-NanoTank-30dc582f-x86_64.AppImage` |
+| Quellcommit | `30dc582f` |
+| SHA-256 | `e1b15bad3ecdbcc2cee7b47fe698196ab1d75505c4ba27ecf5a264277e66df66` |
+| Dateigröße | 371.816.952 Bytes |
+
+Der Paketquellstand basiert auf `8e97bbdb` und schließt
+`8ec572f5` mit Timeline-Performance Phase 2 ein. Die Paketprüfung
+verglich die eingebettete Shotcut-Binärdatei mit dem SDK-Build und
+prüfte das gepinnte MLT-Overlay, 643 Ausgabeframes, die native Framewahl
+204/205 und identisches PCM für beide Pitch-Modi.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Statistischer Skalartest | 240 ruhige Startframes übersprungen, absolute Phase 1 über gerade und ungerade Fensterstarts bestätigt. Wiederholungspaare hatten eine Luminanzdifferenz größer als null. |
+| Gezielte CLI-Regression | Erzeugter 1080p60-AV1-Clip mit erwarteter Periode und Phase in 0,79 s. Statischer Clip und Phasenwechsel ohne globale Diagnose. |
+| GUI im Test-AppImage | 2160p60 H.264. Erste Hypothese nach 0,83 s, sichtbares Ergebnis nach 1,43 s. 480 Frames in drei Fenstern. Periode 2, Phase 1, geschätzte 30 fps. |
+| Falsche manuelle Vorgabe | Periode 6 in der unabhängigen Prüfung widerlegt, anschließend Periode 2 bestätigt. |
+| Separater GUI-Ablauf | Vollprüfung und Plan mit 76 Vorschlägen. Eine native Position ausdrücklich freigegeben. |
+| SDK-CTest | 11 von 11 bestanden. |
+| Offline-Diagnosestarter | Start mit verifizierter Laufzeit des neuen AppImages und Aufräumen beim Schließen geprüft. |
+
+Alle Medienprüfungen verwendeten erzeugte Dateien. Zeiten für private
+2160p60-AV1-Quellen und die praktische Erkennung stehen zur manuellen
+Abnahme durch NanoTank aus.
+
+Die kompakten Nachweise liegen unter `test-work/reports/`. CLI
+`674b926f118c491b8a760b0841125c47`, GUI
+`fddd6439711d454aa2e175c3548a24ed`, MLT-Paket
+`d2a05adccf22466fa5a33859138b5160`, Starter
+`9dce572c9e754010a2146748102a52c0` sowie SDK und Bereinigung
+`cadence-statistical-delivery/`.
+
+## Speicherbilanz
+
+| Messpunkt | Belegte Bytes |
+|---|---:|
+| Projekt vor der abschließenden Bereinigung | 6.446.530.560 |
+| Projekt nach der Bereinigung | 3.113.635.840 |
+| Freigegebener Speicher im Projekt | 3.332.894.720 |
+
+Entfernt wurden der SDK-Build, die temporäre Installation, die
+reproduzierbaren Paketeingaben, fünf freigegebene registrierte Prüfläufe
+und die abgelösten Test-AppImages `513bb351`, `22d606ce` und
+`8e97bbdb`. Der Diagnoseordner ist dem neuen Test-AppImage zugeordnet.
+Das produktive AppImage mit der abgenommenen Audio-Exportoberfläche
+`be5df469` belegt 265.617.408 Bytes. Das neue Test-AppImage belegt
+371.822.592 Bytes und bleibt bis zur manuellen Abnahme erhalten.
+Vorhandene Git-Checkouts sowie registrierte Fehlerdiagnosen und
+manuelle Prüfläufe bleiben für deren Entwicklung und Abnahme verfügbar.

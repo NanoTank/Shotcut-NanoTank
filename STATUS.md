@@ -9,6 +9,11 @@ verbleibenden Originalbilder mit der rational berechneten Bildrate aus.
 Der Shotcut-Dialog bestand die kontrollierten Fälle 60 → 30 und 30 → 25 fps
 einschließlich Dauer, Originalbildfolge und jeweils zweier Audiospuren.
 
+Das kumulative Test-AppImage `out/Shotcut-NanoTank-3a36bb8b-x86_64.AppImage`
+bestand die verpackte 2er-GUI-Prüfung. Ein erzeugter 2160p60-AV1-Clip mit
+10 Bit ergab 2160p30 bei gleicher Videodauer und zwei übernommenen Audiospuren.
+Die manuelle Abnahme steht aus.
+
 [Bedienung, Zeitachse und Prüfnachweise](extensions/docs/ADAPTIVE-CADENCE-REPAIR.md)
 
 ---

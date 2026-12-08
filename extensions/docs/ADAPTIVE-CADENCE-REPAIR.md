@@ -61,6 +61,7 @@ Prüfung an. Der Vorgang lässt sich abbrechen.
 | 60 → 30 fps, Phase 0 | Führender und letzter Frame je 1/60 s. Alle 241 behaltenen Bilder in exakt 8 s. |
 | Abweichende Phase | Der Gegenbeleg sperrt einen globalen Bereinigungsplan. |
 | MKV mit Opus | Zwei Opus-Spuren und 8 s unverändert im kontrollierten Durchlauf. |
+| 2160p60-AV1 → 2160p30-AV1 | Erzeugter 10-Bit-Clip, 3840 × 2160 Pixel, 241 Bilder bei 481/60 s, beide Audiospuren übernommen. |
 
 Die beiden ersten Fälle liefen im Shotcut-Dialog mit SVT. Die Bildkennungen
 belegen die Reihenfolge der verbleibenden Originalbilder. Die decodierten
@@ -73,3 +74,32 @@ SDK-CTest bestand 11 von 11 Prüfungen.
 Eine nutzbare NVIDIA-GPU stand für die Funktionsprüfung nicht zur
 Verfügung. NVENC und die 2160p60-AV1-Bereinigung mit dem privaten
 Abnahmematerial bleiben Teil der praktischen Prüfung durch NanoTank.
+
+## Test-AppImage und Speicherbilanz
+
+| Merkmal | Wert |
+|---|---|
+| Test-AppImage | `out/Shotcut-NanoTank-3a36bb8b-x86_64.AppImage` |
+| Paketquellstand | `3a36bb8b7a2ebffa7912cf433c12cb4fd5efbbea` |
+| SHA-256 | `f0dafe7b5556cb6d4db42c33376dda1b980095b31fc82f4da4b3d234684fae9a` |
+| Dateigröße | 371.907.064 Bytes |
+
+Die Shotcut-Binärdatei im AppImage ist mit dem geprüften SDK-Build
+bytegleich. Das gepinnte FFmpeg enthält SVT-AV1 und AV1-NVENC.
+Der 2er-GUI-Test bestand erneut direkt im AppImage
+(`test-work/reports/23d85b03bfdd4499953ff0801661b2fb/`).
+Der Nachweis zum erzeugten 2160p60-Clip liegt unter
+`test-work/reports/c4d2cefa7c004f3d9e0851038ce3ea2d/`.
+
+| Speicherbilanz | Belegte Bytes |
+|---|---:|
+| Projekt vor der abschließenden Bereinigung | 5.603.823.616 |
+| Projekt nach der Bereinigung | 3.181.355.008 |
+| Freigegebener Speicher im Projekt | 2.422.468.608 |
+
+Der SDK-Build, die temporäre Installation, reproduzierbare Paketeingaben
+und technische Zwischenprotokolle wurden entfernt. Das produktive
+`out/Shotcut-NanoTank.AppImage` belegt 371.822.592 Bytes. Das neue
+Test-AppImage belegt 371.912.704 Bytes und bleibt bis zur manuellen
+Abnahme erhalten. Die kompakten Nachweise und die Dateiliste der
+Bereinigung stehen unter `test-work/reports/cadence-repair-delivery/`.

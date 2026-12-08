@@ -1,3 +1,19 @@
+# Adaptive Frame Repair · Lokale Kadenzdiagnose
+
+Copyright (C) 2026 NanoTank.
+
+Das eigenständige Diagnosefenster startet über
+`out/NanoTank-Kadenzdiagnose/start.sh` mit der vorhandenen Laufzeit aus dem
+AppImage `8e97bbdb`. Es exportiert Bildpaarmesswerte, Phasenstatistik und
+die bisherigen Klassifizierungsentscheidungen als anonymisierten JSON-Bericht
+sowie die Bildpaartabelle als CSV. Die statistischen Hinweise gehen von einer
+durchgängigen Kadenz aus. Der nächste Entwicklungsschritt wartet auf
+anonymisierte Messberichte.
+
+[Start, Datenschutz und Prüfung](extensions/docs/ADAPTIVE-CADENCE-DIAGNOSTICS.md)
+
+---
+
 # Adaptive Frame Repair · Kumulative Integration
 
 Copyright (C) 2026 NanoTank.
